@@ -19,7 +19,7 @@ from pandoscope.reinset.order import (
     validate_order,
 )
 from pandoscope.reinset.role import RoleRefused
-from pandoscope.stamp import TEMPLATE_URL, parse_data, stamp
+from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp
 
 # `pandoscope compose --declare` exits with this code when the role line
 # sets nothing. meta's prompt hook reads it (environment/hooks/role-gate-prompt.sh).
@@ -170,6 +170,12 @@ def add_org_parser(
         "--plan",
         default=None,
         help="the org's repo plan file (org.yml in its meta repo)",
+    )
+    init_parser.add_argument(
+        "--template-ref",
+        default=TEMPLATE_REF,
+        help="the template ref to stamp at: a tag, branch or commit "
+        f"(default: {TEMPLATE_REF})",
     )
     plan_parser = org_sub.add_parser(
         "plan",
