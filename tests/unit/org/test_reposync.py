@@ -5,14 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+import yaml
 
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Outcome
 from pandoscope.org.reposync import StepReport, check_step, reconcile_report, repo_sync
-from pandoscope.org.seed import ANSWERS_FILE
-from pandoscope.stamp import TEMPLATE_URL
+from pandoscope.org.seed import ANSWERS_FILE, resolve_template_ref
+from pandoscope.stamp import TEMPLATE_URL, copier_version
 
-from .fakes import FakeRun
+from .fakes import MAIN_COMMIT, TAG_COMMIT, FakeRun
 
 APP = Repo(
     "app",
@@ -26,9 +27,13 @@ BRANCHES = ("gh", "api", "repos/o/app/branches")
 HELPER = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
 
 
+DESCRIBE = {TAG_COMMIT: "v5.0.2", MAIN_COMMIT: "v5.0.2-3-g1b77b88"}
+
+
 class FakeStamp:
-    def __init__(self) -> None:
+    def __init__(self, describe: str | None = None) -> None:
         self.calls: list[tuple[str, dict[str, str], str | None]] = []
+        self.describe = describe
 
     def __call__(
         self,
@@ -40,12 +45,28 @@ class FakeStamp:
     ) -> None:
         self.calls.append((directory, dict(data or {}), vcs_ref))
         Path(directory).mkdir(parents=True, exist_ok=True)  # as copier does
-        (Path(directory) / ANSWERS_FILE).write_text("_commit: v5.0.2-3-gabc1234\n")
+        # As copier records it: `git describe --tags --always` of the commit,
+        # every answer including those a default gave, and where it came from.
+        answers = {
+            "_commit": self.describe or DESCRIBE.get(vcs_ref or "", "v5.0.2"),
+            "_src_path": TEMPLATE_URL,
+            **(data or {}),
+            "agentic_max_file_tokens": 10000,
+        }
+        (Path(directory) / ANSWERS_FILE).write_text(yaml.safe_dump(answers))
 
 
-def sync(fake: FakeRun, stamp: FakeStamp, tmp_path: Path, repo: Repo = APP, *, dry_run: bool = False) -> dict[str, StepReport]:
+def sync(
+    fake: FakeRun,
+    stamp: FakeStamp,
+    tmp_path: Path,
+    repo: Repo = APP,
+    *,
+    dry_run: bool = False,
+    ref: str = "v5.0.2",
+) -> dict[str, StepReport]:
     reports = repo_sync(
-        "o", repo, tmp_path, run=fake, stamp=stamp, template_ref="v5.0.2", dry_run=dry_run
+        "o", repo, tmp_path, run=fake, stamp=stamp, template_ref=ref, dry_run=dry_run
     )
     return {report.step: report for report in reports}
 
@@ -65,15 +86,98 @@ def test_an_absent_repo_is_created_and_stamped_as_main_s_first_commit(tmp_path: 
     assert push == ("git", *HELPER, "push", "https://github.com/o/app.git", "main")
 
 
-def test_the_stamp_commit_names_the_template_commit_and_every_input(tmp_path: Path) -> None:
+def stamp_message(fake: FakeRun) -> str:
+    commit = next(cmd for cmd in fake.commands() if cmd[:2] == ("git", "commit"))
+    return commit[commit.index("-m") + 1]
+
+
+@pytest.mark.xfail(strict=True, reason="finding 5: the stamp names no full commit")
+def test_a_stamp_at_a_tag_is_made_at_and_names_the_tag_s_full_commit(
+    tmp_path: Path,
+) -> None:
     fake, stamp = FakeRun(errors={VIEW: NOT_FOUND}), FakeStamp()
     sync(fake, stamp, tmp_path)
 
-    commit = next(cmd for cmd in fake.commands() if cmd[:2] == ("git", "commit"))
-    message = commit[commit.index("-m") + 1]
-    assert f"{TEMPLATE_URL} at v5.0.2 (v5.0.2-3-gabc1234)" in message
-    assert "agentic_subtemplate: template" in message
-    assert "agentic_project_name: App" in message
+    assert [vcs_ref for _, _, vcs_ref in stamp.calls] == [TAG_COMMIT]
+    message = stamp_message(fake)
+    assert f"Template: {TEMPLATE_URL}\n" in message
+    assert "Ref: v5.0.2\n" in message
+    assert f"Commit: {TAG_COMMIT} (v5.0.2)\n" in message
+
+
+@pytest.mark.xfail(strict=True, reason="finding 5: the stamp names no full commit")
+def test_a_stamp_between_tags_names_the_full_commit_beside_its_description(
+    tmp_path: Path,
+) -> None:
+    fake, stamp = FakeRun(errors={VIEW: NOT_FOUND}), FakeStamp()
+    sync(fake, stamp, tmp_path, ref="main")
+
+    assert [vcs_ref for _, _, vcs_ref in stamp.calls] == [MAIN_COMMIT]
+    assert f"Commit: {MAIN_COMMIT} (v5.0.2-3-g1b77b88)\n" in stamp_message(fake)
+
+
+@pytest.mark.xfail(strict=True, reason="finding 5: the stamp lists the entry only")
+def test_the_stamp_commit_lists_every_recorded_answer_the_defaults_and_copier(
+    tmp_path: Path,
+) -> None:
+    fake, stamp = FakeRun(errors={VIEW: NOT_FOUND}), FakeStamp()
+    sync(fake, stamp, tmp_path)
+
+    message = stamp_message(fake)
+    inputs = message.split("\nInputs:\n")[1]
+    inputs, answers = inputs.split(f"\nAnswers ({ANSWERS_FILE}):\n")
+    assert "agentic_project_name: App" in inputs
+    assert "agentic_max_file_tokens" not in inputs
+    assert "  agentic_max_file_tokens: 10000\n" in answers
+    assert "  agentic_project_name: App\n" in answers
+    assert "_commit" not in answers
+    assert f"Copier: {copier_version()}, with defaults" in message
+
+
+def test_a_full_commit_ref_is_stamped_at_as_it_is(tmp_path: Path) -> None:
+    fake, stamp = FakeRun(errors={VIEW: NOT_FOUND}), FakeStamp()
+    sync(fake, stamp, tmp_path, ref=MAIN_COMMIT)
+
+    assert [vcs_ref for _, _, vcs_ref in stamp.calls] == [MAIN_COMMIT]
+    assert not any(cmd[:2] == ("git", "ls-remote") for cmd in fake.commands())
+
+
+@pytest.mark.xfail(strict=True, reason="finding 5: the ref is resolved by copier only")
+def test_a_ref_the_template_lacks_is_refused_before_the_repo_is_created(
+    tmp_path: Path,
+) -> None:
+    fake = FakeRun(errors={VIEW: NOT_FOUND})
+    with pytest.raises(ValueError, match="'v9'"):
+        sync(fake, FakeStamp(), tmp_path, ref="v9")
+    assert not any(cmd[:3] == ("gh", "repo", "create") for cmd in fake.commands())
+
+
+@pytest.mark.xfail(strict=True, reason="finding 5: copier's commit is not compared")
+def test_a_stamp_copier_made_at_another_commit_is_never_pushed(tmp_path: Path) -> None:
+    fake = FakeRun(errors={VIEW: NOT_FOUND})
+    with pytest.raises(ValueError, match="v5.0.2-4-gdeadbee"):
+        sync(fake, FakeStamp(describe="v5.0.2-4-gdeadbee"), tmp_path, ref="main")
+    assert not any("push" in cmd for cmd in fake.commands())
+
+
+@pytest.mark.xfail(strict=True, reason="finding 5: the ref is resolved by copier only")
+@pytest.mark.parametrize(
+    ("refs", "ref", "commit"),
+    [
+        ({"refs/tags/v1": "a" * 40, "refs/tags/v1^{}": "b" * 40}, "v1", "b" * 40),
+        ({"refs/tags/v1": "a" * 40}, "v1", "a" * 40),
+        ({"refs/heads/main": "c" * 40}, "main", "c" * 40),
+        ({"refs/heads/v1": "c" * 40, "refs/tags/v1": "a" * 40}, "v1", "a" * 40),
+        ({}, "d" * 40, "d" * 40),
+    ],
+)
+def test_the_template_ref_resolves_as_git_resolves_it(
+    refs: dict[str, str], ref: str, commit: str
+) -> None:
+    """An annotated tag peels to its commit; a tag wins over a branch of its name."""
+    fake = FakeRun()
+    fake.template_refs = refs
+    assert resolve_template_ref(ref, fake) == commit
 
 
 def test_a_second_run_changes_nothing(tmp_path: Path) -> None:

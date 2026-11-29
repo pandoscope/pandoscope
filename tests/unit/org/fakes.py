@@ -3,6 +3,17 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+# The template's commits as the fake template remote holds them:
+# v5.0.2 is an annotated tag, and main is three commits past it.
+TAG_OBJECT = "cdc98b2d5539c5d6f224c6b888273781e790ec14"
+TAG_COMMIT = "6f1e0c9a4b2d8e7f3a5c1b9d0e2f4a6c8b0d1e3f"
+MAIN_COMMIT = "1b77b88a2c4e6f8091a3b5c7d9e1f2a4b6c8d0e2"
+TEMPLATE_REFS = {
+    "refs/heads/main": MAIN_COMMIT,
+    "refs/tags/v5.0.2": TAG_OBJECT,
+    "refs/tags/v5.0.2^{}": TAG_COMMIT,
+}
+
 
 class FakeRun:
     """
@@ -20,6 +31,7 @@ class FakeRun:
         self.calls: list[tuple[tuple[str, ...], Path | None]] = []
         self.answers = answers or {}
         self.errors = errors or {}
+        self.template_refs = dict(TEMPLATE_REFS)
 
     def __call__(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
         self.calls.append((tuple(cmd), cwd))
@@ -29,6 +41,13 @@ class FakeRun:
         for prefix, out in self.answers.items():
             if tuple(cmd[: len(prefix)]) == prefix:
                 return out
+        if tuple(cmd[:2]) == ("git", "ls-remote"):
+            # As git does: every ref whose full name is one of the patterns.
+            return "".join(
+                f"{sha}\t{name}\n"
+                for name, sha in self.template_refs.items()
+                if name in cmd[3:]
+            )
         if _repo_lookup(cmd):
             # Unless a table says otherwise, the fake forge is a new org.
             msg = f"command failed (exit 1): {' '.join(cmd)}\nstderr: Not Found (HTTP 404)"
