@@ -55,20 +55,28 @@ def read_plan(path: Path, org: str) -> list[Repo]:
     # PyYAML is already a dependency and also writes the file (render_plan);
     # TOML would need a writer.
     data = yaml.safe_load(path.read_text())
+    if not isinstance(data, dict):
+        msg = f"plan file {path} holds no mapping"
+        raise ValueError(msg)
+    _require(path, "the plan file", data, ("org", "approvers", "repos"))
     if data["org"] != org:
         msg = f"plan file {path} is for org={data['org']!r}, not org={org!r}"
         raise ValueError(msg)
     gate = _gate(path, data["approvers"])
-    names = [entry["name"] for entry in data["repos"]]
-    for name in names:
-        _check_name(path, name)
+    entries = data["repos"]
+    if not isinstance(entries, list):
+        msg = f"plan file {path} has repos={entries!r}; expected a list of entries"
+        raise ValueError(msg)
+    for index, entry in enumerate(entries, 1):
+        _check_entry(path, entry, f"repos entry {index}")
+    names = [entry["name"] for entry in entries]
     # The forge treats repo names case-insensitively, so App and app are twins.
     folded = [name.lower() for name in names]
     twins = sorted({name for name in names if folded.count(name.lower()) > 1})
     if twins:
         msg = f"plan file {path} names repos more than once: {twins}"
         raise ValueError(msg)
-    return [_repo(org, entry, gate) for entry in data["repos"]]
+    return [_repo(org, entry, gate) for entry in entries]
 
 
 def read_entry(path: Path) -> tuple[str, Repo]:
@@ -96,7 +104,7 @@ def read_entry(path: Path) -> tuple[str, Repo]:
         msg = f"repo-mode file {path} has no repo entry"
         raise ValueError(msg)
     gate = _gate(path, data.get("approvers"))
-    _check_name(path, entry.get("name"))
+    _check_entry(path, entry, "the repo entry")
     return owner, _repo(owner, entry, gate)
 
 
@@ -135,6 +143,26 @@ def _gate(path: Path, approvers: object) -> dict[str, str]:
         "agentic_merge_approval_gate": "true",
         "agentic_merge_approvers": ",".join(approvers),
     }
+
+
+def _require(
+    path: Path, where: str, data: dict[str, Any], fields: tuple[str, ...]
+) -> None:
+    """Refuse ``data`` when it lacks any of ``fields``, naming every one it lacks."""
+    missing = [name for name in fields if name not in data]
+    if missing:
+        msg = f"{path}: {where} lacks {', '.join(missing)}"
+        raise ValueError(msg)
+
+
+def _check_entry(path: Path, entry: object, where: str) -> None:
+    """Refuse an entry that is no mapping, lacks a required field or has a bad name."""
+    if not isinstance(entry, dict):
+        msg = f"{path}: {where} is {entry!r}, not a mapping of its fields"
+        raise ValueError(msg)
+    _require(path, where, entry, ("name",))
+    _check_name(path, entry["name"])
+    _require(path, f"repo={entry['name']!r}", entry, ("kind", "purpose"))
 
 
 def _check_name(path: Path, name: object) -> None:

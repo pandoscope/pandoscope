@@ -81,7 +81,6 @@ def test_an_agent_that_is_no_login_is_refused(tmp_path: Path) -> None:
         read_agent(entry_file(tmp_path, ENTRY.replace("helper-bot", '"x$(id)"')))
 
 
-@pytest.mark.xfail(strict=True, reason="finding 10: required fields are read bare")
 @pytest.mark.parametrize(
     ("text", "named"),
     [
