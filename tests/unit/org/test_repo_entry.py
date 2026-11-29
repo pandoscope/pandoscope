@@ -79,3 +79,18 @@ def test_a_file_names_the_agent_login_its_sessions_act_as(tmp_path: Path) -> Non
 def test_an_agent_that_is_no_login_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="agent"):
         read_agent(entry_file(tmp_path, ENTRY.replace("helper-bot", '"x$(id)"')))
+
+
+@pytest.mark.xfail(strict=True, reason="finding 10: required fields are read bare")
+@pytest.mark.parametrize(
+    ("text", "named"),
+    [
+        (ENTRY.replace("  kind: code\n", ""), "kind"),
+        (ENTRY.replace("  purpose: A trial project.\n", ""), "purpose"),
+    ],
+)
+def test_a_repo_entry_without_a_required_field_is_refused_by_name(
+    tmp_path: Path, text: str, named: str
+) -> None:
+    with pytest.raises(ValueError, match=f"repo='lean'.*{named}"):
+        read_entry(entry_file(tmp_path, text))
