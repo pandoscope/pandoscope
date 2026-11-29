@@ -200,7 +200,6 @@ def test_an_approver_that_is_no_login_is_refused(tmp_path: Path, login: str) -> 
         read_plan(plan_file(tmp_path, text), "o")
 
 
-@pytest.mark.xfail(strict=True, reason="finding 10: required fields are read bare")
 @pytest.mark.parametrize(
     ("text", "named"),
     [
