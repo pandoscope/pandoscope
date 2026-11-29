@@ -198,3 +198,24 @@ def test_an_approver_that_is_no_login_is_refused(tmp_path: Path, login: str) -> 
     )
     with pytest.raises(ValueError, match="approver"):
         read_plan(plan_file(tmp_path, text), "o")
+
+
+@pytest.mark.xfail(strict=True, reason="finding 10: required fields are read bare")
+@pytest.mark.parametrize(
+    ("text", "named"),
+    [
+        (TWO_PROJECTS.replace("    kind: code\n    purpose: The app.", ""), "kind"),
+        (TWO_PROJECTS.replace("    purpose: The app.\n", ""), "purpose"),
+        (TWO_PROJECTS.replace("  - name: app\n", "  -\n"), "name"),
+        (TWO_PROJECTS.replace("org: o\n", ""), "org"),
+        (TWO_PROJECTS.replace("approvers: [human]\n", ""), "approvers"),
+        ("org: o\napprovers: [human]\n", "repos"),
+        ("org: o\napprovers: [human]\nrepos:\n  - app\n", "mapping"),
+        ("- org\n", "mapping"),
+    ],
+)
+def test_a_missing_required_field_is_refused_by_name(
+    tmp_path: Path, text: str, named: str
+) -> None:
+    with pytest.raises(ValueError, match=named):
+        read_plan(plan_file(tmp_path, text), "o")
