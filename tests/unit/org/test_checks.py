@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from pandoscope.org.checks import check_repo
+from pandoscope.org.checks import check_repo, requirements
 from pandoscope.org.plan import Repo
 
 from .fakes import FakeRun
@@ -80,3 +80,19 @@ def test_without_an_agent_the_agent_line_is_missing() -> None:
 
     assert report.state == "MISSING"
     assert any(line.startswith("MISSING") and "agent" in line for line in report.lines)
+
+
+@pytest.mark.xfail(strict=True, reason="finding 6: a dry run names no requirement")
+def test_the_requirements_are_the_check_s_points_read_from_the_entry() -> None:
+    assert requirements("o", APP, "bot") == [
+        "o/app is public",
+        "o/app's default branch is main",
+        "o/app has ruleset verified-signatures",
+        "o/app has ruleset protect-main",
+        "o/app has ruleset require-ci-ok",
+        "bot can push to o/app (write, maintain or admin)",
+    ]
+    assert requirements("o", STORE, None)[-2:] == [
+        "o/ledger has ruleset verified-signatures",
+        "an agent named in the file (agent: <login>) that can push to o/ledger",
+    ]
