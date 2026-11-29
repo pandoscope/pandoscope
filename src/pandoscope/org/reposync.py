@@ -17,7 +17,7 @@ from pandoscope.org import forge
 from pandoscope.org.forge import Run
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Outcome
-from pandoscope.org.seed import Stamp, stamp_first_commit
+from pandoscope.org.seed import Stamp, resolve_template_ref, stamp_first_commit
 
 
 @dataclass(frozen=True)
@@ -57,6 +57,14 @@ def repo_sync(
     Raises what ``run`` and ``stamp`` raise; a failed step stops the run.
     """
     present = forge.repo_present(owner, repo.name, run)
+    names = forge.branches(owner, repo.name, run) if present and repo.stamped else []
+    # The ref is resolved before the repo is created,
+    # so a ref the template lacks leaves no empty repo behind.
+    commit = (
+        resolve_template_ref(template_ref, run)
+        if repo.stamped and not names and not dry_run
+        else None
+    )
     if present:
         exists = StepReport("exists", "exists")
     elif dry_run:
@@ -66,9 +74,7 @@ def repo_sync(
         exists = StepReport("exists", "created")
     reports = [
         exists,
-        _first_commit(
-            owner, repo, workdir, run, stamp, template_ref, present=present, dry_run=dry_run
-        ),
+        _first_commit(owner, repo, workdir, run, stamp, template_ref, names, commit),
     ]
     if isinstance(reconcile, StepReport):
         reports.append(reconcile)
@@ -131,19 +137,19 @@ def _first_commit(
     run: Run,
     stamp: Stamp,
     template_ref: str,
-    *,
-    present: bool,
-    dry_run: bool,
+    names: list[str],
+    commit: str | None,
 ) -> StepReport:
     """
     Make the stamp main's first commit, unless main has commits already.
 
+    ``names`` are the repo's branches; ``commit`` is the full hash
+    ``template_ref`` resolved to, None under a dry run.
     A repository with commits but no main is the principal's to sort out:
     stamping it would put an unrelated history beside its own.
     """
     if not repo.stamped:
         return StepReport("first commit", "not stamped", ["a plain entry carries no stamp"])
-    names = forge.branches(owner, repo.name, run) if present else []
     if "main" in names:
         return StepReport("first commit", "present")
     if names:
@@ -152,7 +158,8 @@ def _first_commit(
             "MANUAL",
             [f"{owner}/{repo.name} has commits on {', '.join(names)} but no main; not stamped"],
         )
-    if dry_run:
+    if commit is None:
         return StepReport("first commit", "would stamp", [f"at {template_ref}"])
-    stamp_first_commit(owner, repo, workdir, run, stamp, template_ref)
-    return StepReport("first commit", "stamped", [f"at {template_ref}"])
+    stamp_first_commit(owner, repo, workdir, run, stamp, template_ref, commit)
+    lines = [f"at {template_ref}, commit {commit}"]
+    return StepReport("first commit", "stamped", lines)

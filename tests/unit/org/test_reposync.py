@@ -81,7 +81,7 @@ def test_an_absent_repo_is_created_and_stamped_as_main_s_first_commit(tmp_path: 
     assert ("gh", "repo", "create", "o/app", "--private", "--description", "The app.") in commands
     checkout = tmp_path / "app"
     assert ("git", "init", "-b", "main", str(checkout)) in commands
-    assert stamp.calls == [(str(checkout), APP.answers, "v5.0.2")]
+    assert stamp.calls == [(str(checkout), APP.answers, TAG_COMMIT)]
     push = next(cmd for cmd in commands if "push" in cmd)
     assert push == ("git", *HELPER, "push", "https://github.com/o/app.git", "main")
 
@@ -91,7 +91,6 @@ def stamp_message(fake: FakeRun) -> str:
     return commit[commit.index("-m") + 1]
 
 
-@pytest.mark.xfail(strict=True, reason="finding 5: the stamp names no full commit")
 def test_a_stamp_at_a_tag_is_made_at_and_names_the_tag_s_full_commit(
     tmp_path: Path,
 ) -> None:
@@ -105,7 +104,6 @@ def test_a_stamp_at_a_tag_is_made_at_and_names_the_tag_s_full_commit(
     assert f"Commit: {TAG_COMMIT} (v5.0.2)\n" in message
 
 
-@pytest.mark.xfail(strict=True, reason="finding 5: the stamp names no full commit")
 def test_a_stamp_between_tags_names_the_full_commit_beside_its_description(
     tmp_path: Path,
 ) -> None:
@@ -116,7 +114,6 @@ def test_a_stamp_between_tags_names_the_full_commit_beside_its_description(
     assert f"Commit: {MAIN_COMMIT} (v5.0.2-3-g1b77b88)\n" in stamp_message(fake)
 
 
-@pytest.mark.xfail(strict=True, reason="finding 5: the stamp lists the entry only")
 def test_the_stamp_commit_lists_every_recorded_answer_the_defaults_and_copier(
     tmp_path: Path,
 ) -> None:
@@ -142,7 +139,6 @@ def test_a_full_commit_ref_is_stamped_at_as_it_is(tmp_path: Path) -> None:
     assert not any(cmd[:2] == ("git", "ls-remote") for cmd in fake.commands())
 
 
-@pytest.mark.xfail(strict=True, reason="finding 5: the ref is resolved by copier only")
 def test_a_ref_the_template_lacks_is_refused_before_the_repo_is_created(
     tmp_path: Path,
 ) -> None:
@@ -152,7 +148,6 @@ def test_a_ref_the_template_lacks_is_refused_before_the_repo_is_created(
     assert not any(cmd[:3] == ("gh", "repo", "create") for cmd in fake.commands())
 
 
-@pytest.mark.xfail(strict=True, reason="finding 5: copier's commit is not compared")
 def test_a_stamp_copier_made_at_another_commit_is_never_pushed(tmp_path: Path) -> None:
     fake = FakeRun(errors={VIEW: NOT_FOUND})
     with pytest.raises(ValueError, match="v5.0.2-4-gdeadbee"):
@@ -160,7 +155,6 @@ def test_a_stamp_copier_made_at_another_commit_is_never_pushed(tmp_path: Path) -
     assert not any("push" in cmd for cmd in fake.commands())
 
 
-@pytest.mark.xfail(strict=True, reason="finding 5: the ref is resolved by copier only")
 @pytest.mark.parametrize(
     ("refs", "ref", "commit"),
     [

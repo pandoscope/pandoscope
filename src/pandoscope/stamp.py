@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from importlib.metadata import version
+
 TEMPLATE_URL = "https://github.com/pandoscope/agentic-engineering-template"
 # The template ref a repo sync stamps at unless told otherwise: any ref git resolves.
 TEMPLATE_REF = "v5.0.2"
@@ -25,7 +27,7 @@ def parse_data(pairs: list[str]) -> dict[str, str]:
 
 def copier_version() -> str:
     """Return the version of the copier that ``stamp`` runs."""
-    raise NotImplementedError
+    return version("copier")
 
 
 def stamp(

@@ -258,6 +258,11 @@ pandoscope repo sync pandoscope.yml --meta ~/src/meta --dry-run
 The command runs four steps, each checking state before it acts:
 it creates the repository, **stamps** `main`'s first commit,
 reconciles the repository, and checks it.
+The **stamp** is made at the full commit `--template-ref` resolves to,
+and its commit message holds what a verifier needs to **stamp** again and compare:
+the template, the ref, that commit with copier's `git describe` of it,
+the copier version and that defaults were on,
+the inputs from the entry, and every answer copier recorded.
 The check prints one line per point, starting `OK`, `MISSING` or `MANUAL`.
 
 With `--meta`, the reconcile step runs meta's reconcilers in `org init`'s order
