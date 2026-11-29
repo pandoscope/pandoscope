@@ -239,3 +239,18 @@ def test_a_failed_step_is_printed_after_the_steps_done_and_fails_the_run(
     assert "someone/lean: exists created\nsomeone/lean: first commit FAILED\n" in out
     assert "\n  disambiguate --lint" in out
     assert code == 1
+
+
+@pytest.mark.xfail(strict=True, reason="finding 2: a skipped step reads converged")
+def test_without_the_release_bot_flags_the_reconcile_is_incomplete(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = build_parser().parse_args(with_meta(tmp_path))
+    run, fake_exec = existing_repo(), FakeExec()
+    code = run_repo_sync(args, run=run, exec_=fake_exec, stamp_with=stamp_answers)
+
+    out = capsys.readouterr().out
+    assert "someone/lean: reconcile incomplete\n" in out
+    assert "--release-bot-client-id" in out
+    # Open question 1 (#71): which states fail the run; a skipped step keeps exit 0.
+    assert code == 0
