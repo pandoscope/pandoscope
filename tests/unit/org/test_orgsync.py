@@ -71,3 +71,36 @@ def test_without_a_check_there_are_no_checks() -> None:
     result = sync_org("o", PLAN, sync_repo=recorder.sync, reconcile=recorder.reconcile)
     assert result.checks == {}
     assert recorder.events[-1] == "reconcile o ['meta', 'app']"
+
+
+@pytest.mark.xfail(strict=True, reason="finding 1: a failing step is a traceback")
+def test_a_repo_whose_sync_failed_stops_the_run_before_the_reconcile() -> None:
+    """The reconcile would protect the main that the failed stamp has yet to push to."""
+    recorder = Recorder()
+
+    def sync(repo: Repo) -> list[StepReport]:
+        recorder.events.append(f"sync {repo.name}")
+        return [StepReport("exists", "created"), StepReport("first commit", "FAILED")]
+
+    result = sync_org(
+        "o", PLAN, sync_repo=sync, reconcile=recorder.reconcile, check=recorder.check
+    )
+    assert recorder.events == ["sync meta"]
+    assert list(result.repos) == ["meta"]
+    assert result.outcomes == []
+
+
+@pytest.mark.xfail(strict=True, reason="finding 1: a failing step is a traceback")
+def test_a_reconcile_that_fails_is_reported_and_nothing_is_checked() -> None:
+    recorder = Recorder()
+
+    def reconcile(org: str, plan: list[Repo]) -> list[Outcome]:
+        msg = "sync-gh-repo-rulesets.sh for org='o' failed (exit 2): bad conf"
+        raise RuntimeError(msg)
+
+    result = sync_org(
+        "o", PLAN, sync_repo=recorder.sync, reconcile=reconcile, check=recorder.check
+    )
+    failure = "sync-gh-repo-rulesets.sh for org='o' failed (exit 2): bad conf"
+    assert result.failed == StepReport("reconcile", "FAILED", [failure])
+    assert not any(event.startswith("check") for event in recorder.events)

@@ -222,3 +222,21 @@ def test_the_board_url_goes_into_the_credentials(tmp_path: Path) -> None:
     args = build_parser().parse_args(with_meta(tmp_path, *BOT, "--board-url", board))
     run_repo_sync(args, run=existing_repo(), exec_=fake_exec, stamp_with=stamp_answers)
     assert f'"var|PROJECT_BOARD_URL|all|{board}"' in credentials_conf(fake_exec)
+
+
+@pytest.mark.xfail(strict=True, reason="finding 1: a failing step is a traceback")
+def test_a_failed_step_is_printed_after_the_steps_done_and_fails_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "pandoscope.yml"
+    path.write_text(ENTRY)
+    prek = ("prek", "run", "--all-files")
+    fake = FakeRun(errors={prek: "stdout: disambiguate --lint.....Failed\nstderr:"})
+    args = build_parser().parse_args(["repo", "sync", str(path)])
+
+    code = run_repo_sync(args, run=fake, stamp_with=stamp_answers)
+
+    out = capsys.readouterr().out
+    assert "someone/lean: exists created\nsomeone/lean: first commit FAILED\n" in out
+    assert "\n  disambiguate --lint" in out
+    assert code == 1

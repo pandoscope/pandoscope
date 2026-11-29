@@ -5,7 +5,13 @@ from pathlib import Path
 
 import pytest
 
-from pandoscope.org.forge import create_repo, ensure_board, find_board, run
+from pandoscope.org.forge import (
+    CommandNotFound,
+    create_repo,
+    ensure_board,
+    find_board,
+    run,
+)
 from pandoscope.org.plan import Repo
 
 from .fakes import FakeRun
@@ -112,3 +118,16 @@ def test_find_board_refuses_to_guess_between_open_projects() -> None:
     fake = FakeRun({PROJECTS: f"{BOARD}\tRoadmap\n{OTHER}\tBugs\n"})
     with pytest.raises(ValueError, match="--board-url"):
         find_board("o", fake)
+
+
+@pytest.mark.xfail(strict=True, reason="finding 1: stdout is dropped")
+def test_run_failure_carries_stdout_too(tmp_path: Path) -> None:
+    """prek reports a failing hook on stdout."""
+    with pytest.raises(RuntimeError, match=r"(?s)stdout: hook failed.*stderr: boom"):
+        run(["sh", "-c", "echo hook failed; echo boom >&2; exit 1"], tmp_path)
+
+
+@pytest.mark.xfail(strict=True, reason="finding 1: a missing command is a bare OSError")
+def test_a_command_that_is_not_installed_raises_command_not_found() -> None:
+    with pytest.raises(CommandNotFound, match="no-such-command-here"):
+        run(["no-such-command-here", "--version"])
