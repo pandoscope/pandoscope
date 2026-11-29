@@ -20,8 +20,10 @@ from pandoscope.org.reconcile import Outcome
 from pandoscope.org.seed import Stamp, resolve_template_ref, stamp_first_commit
 
 
-# How the forge refuses a create whose name the owner already holds.
+# How the forge refuses a create whose name the owner already holds,
+# and a create the caller has no right to (lower case, as matched).
 NAME_TAKEN = "name already exists"
+NOT_PERMITTED = ("http 403", "not accessible", "permission")
 
 
 @dataclass(frozen=True)
@@ -115,6 +117,7 @@ def _create(owner: str, repo: Repo, run: Run, *, dry_run: bool) -> StepReport:
 
     The caller does not see a repo that is absent, or private and unreadable to it,
     so a create that the forge refuses because the name exists is reported as such.
+    A create the caller has no right to is MANUAL: the owner creates the repo.
     Raises what ``run`` raises for any other refusal.
     """
     login = forge.caller(run)
@@ -124,7 +127,18 @@ def _create(owner: str, repo: Repo, run: Run, *, dry_run: bool) -> StepReport:
     try:
         forge.create_repo(owner, repo, run)
     except RuntimeError as error:
-        if NAME_TAKEN not in str(error).lower():
+        said = str(error).lower()
+        if any(refusal in said for refusal in NOT_PERMITTED):
+            # Ticket #71: a step the caller has no right to perform is MANUAL;
+            # repositories are created under the owner's login only.
+            lines = [
+                f"{login} may not create repositories under {owner}:"
+                f" an owner of {owner} creates {owner}/{repo.name}"
+                " (repo sync under that login), then re-run",
+                *str(error).splitlines(),
+            ]
+            return StepReport("exists", "MANUAL", lines)
+        if NAME_TAKEN not in said:
             raise
         lines = [
             f"{owner}/{repo.name} exists, but {login} cannot see it:"
@@ -143,11 +157,11 @@ def failed(step: str, error: Exception) -> StepReport:
 
 def check_step(repo: Repo, check: Callable[[Repo], StepReport], exists: StepReport) -> StepReport:
     """
-    Run ``check`` for ``repo``, unless its ``exists`` step says a dry run found no repo.
+    Run ``check`` for ``repo``, unless its ``exists`` step found no repo and made none.
 
     Returns the check's report, a skipped one, or a FAILED one when the check raised.
     """
-    if exists.state == "would create":
+    if exists.state in ("would create", "MANUAL"):
         return StepReport("check", "skipped", ["the repo does not exist yet"])
     try:
         return check(repo)
