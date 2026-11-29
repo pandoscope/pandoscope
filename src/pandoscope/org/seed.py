@@ -2,19 +2,23 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 import yaml
 
 from pandoscope.org.forge import Run
 from pandoscope.org.plan import Repo
-from pandoscope.stamp import TEMPLATE_URL
+from pandoscope.stamp import TEMPLATE_URL, copier_version
 
 ANSWERS_FILE = ".copier-answers.agentic.yml"
 STAMP_MESSAGE = "chore: stamp agentic-engineering-template scaffold"
 # The push takes gh's credential, whatever git protocol gh is set to (#53).
 GH_CREDENTIAL = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
+FULL_HASH = re.compile(r"[0-9a-f]{40}")
+# `git describe --tags --always` past a tag (`v5.0.2-3-g1b77b88`), or with no tag.
+ABBREVIATED = re.compile(r"(?:-\d+-g|^)([0-9a-f]{7,40})$")
 
 
 class Stamp(Protocol):
@@ -33,11 +37,31 @@ class Stamp(Protocol):
 
 def resolve_template_ref(ref: str, run: Run) -> str:
     """
-    Return the full commit hash the template's ``ref`` names: a tag, a branch or a commit.
+    Return the full commit hash of the template's ``ref``: a tag, a branch or a commit.
 
-    Raises ValueError when the template has no such ref.
+    A full hash is its own commit.
+    A tag wins over a branch of the same name, as in git;
+    an annotated tag is peeled to its commit.
+    Raises ValueError when the template has no tag or branch ``ref``,
+    and what ``run`` raises.
     """
-    raise NotImplementedError
+    if FULL_HASH.fullmatch(ref):
+        return ref
+    tag, branch = f"refs/tags/{ref}", f"refs/heads/{ref}"
+    peeled = f"{tag}^{{}}"
+    out = run(["git", "ls-remote", TEMPLATE_URL, tag, peeled, branch], None)
+    refs: dict[str, str] = {}
+    for line in out.splitlines():
+        sha, _, name = line.partition("\t")
+        refs[name] = sha
+    for name in (peeled, tag, branch):
+        if FULL_HASH.fullmatch(refs.get(name, "")):
+            return refs[name]
+    msg = (
+        f"the template {TEMPLATE_URL} has no tag or branch {ref!r};"
+        " pass --template-ref a tag, a branch or a full 40-hex commit"
+    )
+    raise ValueError(msg)
 
 
 def stamp_first_commit(
@@ -47,36 +71,75 @@ def stamp_first_commit(
     run: Run,
     stamp: Stamp,
     template_ref: str,
+    commit: str,
 ) -> None:
     """
-    Stamp ``repo`` at ``template_ref`` and push the stamp as ``owner/repo``'s first commit on main.
+    Stamp ``repo`` at ``commit``; push it as ``owner/repo``'s first commit on main.
 
+    ``commit`` is the full hash ``template_ref`` resolved to (``resolve_template_ref``);
+    stamping at the hash, not the ref, pins what copier renders.
     The stamp is made in a new directory under ``workdir``, prepared with
     ``git init -b main``, because the template's stamp tasks need a git work tree.
-    The commit message names the template ref, the commit it resolved to,
-    and every stamp input.
+    The commit message is what a verifier needs to stamp again and compare
+    (``stamp_message``).
     The push goes over HTTPS with gh's credential, whatever git protocol gh is set to.
-    Raises ValueError when the directory exists already
-    or the stamp records no template commit, and what ``run`` and ``stamp`` raise.
+    Raises ValueError when the directory exists already,
+    or when the stamp records no template commit or another one than ``commit``;
+    and what ``run`` and ``stamp`` raise.
     """
     checkout = workdir / repo.name
     if checkout.exists():
         msg = f"stamp directory {checkout} exists already; remove it or pass another workdir"
         raise ValueError(msg)
     run(["git", "init", "-b", "main", str(checkout)], None)
-    stamp(str(checkout), repo.answers, defaults=True, vcs_ref=template_ref)
+    stamp(str(checkout), repo.answers, defaults=True, vcs_ref=commit)
     answers = yaml.safe_load((checkout / ANSWERS_FILE).read_text()) or {}
-    resolved = answers.get("_commit")
-    if not resolved:
+    described = answers.get("_commit")
+    if not described:
         msg = f"the stamp of {owner}/{repo.name} records no _commit in {ANSWERS_FILE}"
         raise ValueError(msg)
-    inputs = "\n".join(f"  {key}: {value}" for key, value in sorted(repo.answers.items()))
-    message = (
-        f"{STAMP_MESSAGE}\n\n"
-        f"Template: {TEMPLATE_URL} at {template_ref} ({resolved})\n"
-        f"Inputs:\n{inputs}\n"
-    )
+    abbreviated = ABBREVIATED.search(str(described))
+    if abbreviated and not commit.startswith(abbreviated.group(1)):
+        msg = (
+            f"the stamp of {owner}/{repo.name} records _commit={described!r},"
+            f" not the commit {commit} that {template_ref!r} resolved to"
+        )
+        raise ValueError(msg)
+    message = stamp_message(repo, template_ref, commit, str(described), answers)
     run(["git", "add", "-A"], checkout)
     run(["git", "commit", "-m", message], checkout)
     url = f"https://github.com/{owner}/{repo.name}.git"
     run(["git", *GH_CREDENTIAL, "push", url, "main"], checkout)
+
+
+def stamp_message(
+    repo: Repo,
+    template_ref: str,
+    commit: str,
+    described: str,
+    answers: dict[str, Any],
+) -> str:
+    """
+    Return the stamp commit's message: every input a verifier needs to stamp again.
+
+    It names the template, the ref, the full commit and copier's description of it,
+    the copier version and its defaults, the inputs the entry passed,
+    and every answer copier recorded, those a default gave included.
+    """
+    recorded = {key: value for key, value in answers.items() if not key.startswith("_")}
+    return (
+        f"{STAMP_MESSAGE}\n\n"
+        f"Template: {TEMPLATE_URL}\n"
+        f"Ref: {template_ref}\n"
+        f"Commit: {commit} ({described})\n"
+        f"Copier: {copier_version()}, with defaults:"
+        " a question the inputs leave open takes its default\n"
+        f"Inputs:\n{_block(repo.answers)}"
+        f"Answers ({ANSWERS_FILE}):\n{_block(recorded)}"
+    )
+
+
+def _block(values: dict[str, Any]) -> str:
+    """``values`` as YAML, sorted and indented by two: exact for every value type."""
+    text = yaml.safe_dump(values, sort_keys=True, default_flow_style=False, width=1000)
+    return "".join(f"  {line}\n" for line in text.splitlines())
