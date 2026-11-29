@@ -95,7 +95,6 @@ def test_a_repo_entry_without_a_required_field_is_refused_by_name(
         read_entry(entry_file(tmp_path, text))
 
 
-@pytest.mark.xfail(strict=True, reason="finding 11: the file is read loosely")
 @pytest.mark.parametrize(
     ("text", "named"),
     [
@@ -113,7 +112,7 @@ def test_a_repo_entry_without_a_required_field_is_refused_by_name(
                 "repo:\n  name: lean\n  kind: code\n  purpose: A trial project.\n",
                 "repo:\n  - {name: lean, kind: code, purpose: p}\n",
             ),
-            "one entry, not a list",
+            "a list under repo",
         ),
     ],
 )
