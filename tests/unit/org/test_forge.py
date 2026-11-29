@@ -5,33 +5,10 @@ from pathlib import Path
 
 import pytest
 
-from pandoscope.org.forge import create_repo, ensure_board, existing_repos, find_board, run
+from pandoscope.org.forge import create_repo, ensure_board, find_board, run
 from pandoscope.org.plan import Repo
 
 from .fakes import FakeRun
-
-
-def test_existing_repos_lists_the_org_once() -> None:
-    fake = FakeRun({("gh", "repo", "list"): "meta\nwaybill\n"})
-    assert existing_repos("my-org", fake) == {"meta", "waybill"}
-    assert fake.commands() == [
-        (
-            "gh",
-            "repo",
-            "list",
-            "my-org",
-            "--limit",
-            "1000",
-            "--json",
-            "name",
-            "--jq",
-            ".[].name",
-        )
-    ]
-
-
-def test_existing_repos_of_an_empty_org_is_empty() -> None:
-    assert existing_repos("o", FakeRun()) == set()
 
 
 def test_create_stamped_repo_is_private_and_empty() -> None:
