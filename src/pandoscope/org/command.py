@@ -166,8 +166,20 @@ def _print_org(org: str, result: OrgResult) -> int:
         for report in reports:
             if report.state == "FAILED":
                 _print_report(f"{org}/{name}", report)
+    absent = [
+        name
+        for name, reports in result.repos.items()
+        if any(report.state == "would reconcile" for report in reports)
+    ]
     for outcome in result.outcomes:
-        print(f"{outcome.name}: {_verdict(outcome)}")
+        verdict = _verdict(outcome)
+        if verdict == "converged" and absent:
+            # Converged says nothing of a repo the reconcilers could not see.
+            verdict += (
+                f" on the repos that exist; {', '.join(absent)}"
+                " would be reconciled once created"
+            )
+        print(f"{outcome.name}: {verdict}")
         for line in outcome.lines:
             print(f"  {line}")
     if result.failed is not None:
