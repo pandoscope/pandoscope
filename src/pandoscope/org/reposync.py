@@ -173,9 +173,11 @@ def reconcile_report(outcomes: list[Outcome]) -> StepReport:
     """
     Report what the reconcilers did as the "reconcile" step.
 
-    The state is "converged" when every reconciler that ran exited 0,
-    else MANUAL when every one that did not reported MANUAL lines only,
-    else DRIFT.
+    The state is DRIFT when a reconciler that ran did not converge
+    and reported anything but MANUAL lines,
+    else MANUAL when one did not converge,
+    else "incomplete" when a reconciler was skipped,
+    else "converged": every reconciler ran and exited 0.
     Each line names its reconciler.
     """
     lines: list[str] = []
@@ -185,7 +187,11 @@ def reconcile_report(outcomes: list[Outcome]) -> StepReport:
         lines += [f"{outcome.name}: {line}" for line in outcome.lines]
     unconverged = [outcome for outcome in outcomes if outcome.code == 1]
     if not unconverged:
-        return StepReport("reconcile", "converged", lines)
+        # A skipped reconciler never reads as converged (finding 2 of the #72 review).
+        # Whether it fails the run is open question 1 of #71: for now it does not,
+        # as before, so "incomplete" is not among the states that exit 1.
+        skipped = any(outcome.code is None for outcome in outcomes)
+        return StepReport("reconcile", "incomplete" if skipped else "converged", lines)
     if all(_manual_only(outcome) for outcome in unconverged):
         return StepReport("reconcile", "MANUAL", lines)
     return StepReport("reconcile", "DRIFT", lines)

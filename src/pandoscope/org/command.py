@@ -19,8 +19,9 @@ from pandoscope.org.seed import Stamp
 from pandoscope.stamp import stamp
 
 # The states of a reconcile or check step that ran, as opposed to one skipped.
-RAN = ("OK", "MISSING", "MANUAL", "converged", "DRIFT")
-# The states that fail repo sync.
+RAN = ("OK", "MISSING", "MANUAL", "converged", "incomplete", "DRIFT")
+# The states that fail repo sync; "incomplete" (a skipped reconciler) is not
+# among them until open question 1 of #71 rules on exit codes.
 FAILING = ("MISSING", "DRIFT", "FAILED")
 
 
