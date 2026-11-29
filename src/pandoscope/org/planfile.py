@@ -21,6 +21,66 @@ KINDS = ("code", "docs", "store", "plain")
 # What the forge accepts; `.` and `..` match but are no repo names.
 REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
+# The keys each kind of file and each entry may hold; any other is a typo.
+ORG_FILE_KEYS = ("org", "agent", "approvers", "repos")
+REPO_FILE_KEYS = ("owner", "agent", "approvers", "repo")
+ENTRY_KEYS = (
+    "name",
+    "purpose",
+    "kind",
+    "store",
+    "title",
+    "description",
+    "private",
+    "direct_pushes",
+)
+FLAGS = ("private", "direct_pushes")
+
+
+class _StrictLoader(yaml.SafeLoader):
+    """A safe loader that refuses a mapping naming one key more than once."""
+
+
+def _unique_mapping(
+    loader: _StrictLoader, node: yaml.MappingNode, deep: bool = False
+) -> dict[Any, Any]:
+    loader.flatten_mapping(node)
+    seen: set[Any] = set()
+    for key_node, _ in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        if key in seen:
+            msg = f"line {key_node.start_mark.line + 1} names {key!r} more than once"
+            raise ValueError(msg)
+        seen.add(key)
+    return loader.construct_mapping(node, deep)
+
+
+_StrictLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _unique_mapping
+)
+
+
+def _load(path: Path) -> object:
+    """
+    Return the YAML document at ``path``.
+
+    Raises ValueError naming ``path`` for a key named twice in one mapping,
+    where plain YAML would let the last one win, and for YAML that does not parse.
+    """
+    try:
+        # _StrictLoader is a SafeLoader that only adds the duplicate-key refusal.
+        return yaml.load(path.read_text(), Loader=_StrictLoader)  # noqa: S506
+    except (ValueError, yaml.YAMLError) as error:
+        msg = f"{path}: {error}"
+        raise ValueError(msg) from error
+
+
+def _known(path: Path, where: str, data: dict[str, Any], keys: tuple[str, ...]) -> None:
+    """Refuse ``data`` when it holds a key outside ``keys``, naming every such key."""
+    unknown = [str(key) for key in data if key not in keys]
+    if unknown:
+        msg = f"{path}: {where} has unknown keys {unknown}; expected some of {keys}"
+        raise ValueError(msg)
 
 
 def read_plan(path: Path, org: str) -> list[Repo]:
@@ -49,16 +109,19 @@ def read_plan(path: Path, org: str) -> list[Repo]:
     - ``direct_pushes``, optional: false by default.
 
     Raises ValueError naming the offending value
-    when the file does not hold a valid plan for ``org``.
+    when the file does not hold a valid plan for ``org``:
+    a required key missing, a key named twice in one mapping, a key not listed here,
+    or a ``private`` or ``direct_pushes`` that is not a boolean.
     """
     # DECISION:IFACE — YAML, not TOML as #46 sketched:
     # PyYAML is already a dependency and also writes the file (render_plan);
     # TOML would need a writer.
-    data = yaml.safe_load(path.read_text())
+    data = _load(path)
     if not isinstance(data, dict):
         msg = f"plan file {path} holds no mapping"
         raise ValueError(msg)
     _require(path, "the plan file", data, ("org", "approvers", "repos"))
+    _known(path, "the plan file", data, ORG_FILE_KEYS)
     if data["org"] != org:
         msg = f"plan file {path} is for org={data['org']!r}, not org={org!r}"
         raise ValueError(msg)
@@ -86,20 +149,25 @@ def read_entry(path: Path) -> tuple[str, Repo]:
     A repo-mode file is how one repository is managed without an org file:
     ``owner`` (an org or a user account), ``approvers``,
     and one entry under ``repo`` in the same fields an org file's entries have.
+    It is read as strictly as ``read_plan`` reads an org file.
     Raises ValueError naming the offending value.
     """
-    data = yaml.safe_load(path.read_text())
+    data = _load(path)
     if not isinstance(data, dict):
         msg = f"repo-mode file {path} holds no mapping"
         raise ValueError(msg)
     if "repos" in data or "org" in data:
         msg = f"{path} is an org file, not a repo-mode file; give it to the org commands"
         raise ValueError(msg)
+    _known(path, "the repo-mode file", data, REPO_FILE_KEYS)
     owner = data.get("owner")
     if not isinstance(owner, str) or not LOGIN.fullmatch(owner):
         msg = f"repo-mode file {path} has owner={owner!r}; expected a forge login"
         raise ValueError(msg)
     entry = data.get("repo")
+    if isinstance(entry, list):
+        msg = f"{path} has a list under repo; a repo-mode file holds one entry"
+        raise ValueError(msg)
     if not isinstance(entry, dict):
         msg = f"repo-mode file {path} has no repo entry"
         raise ValueError(msg)
@@ -117,7 +185,7 @@ def read_agent(path: Path) -> str | None:
     Returns None when the file names none.
     Raises ValueError when ``agent`` is not a forge login.
     """
-    data = yaml.safe_load(path.read_text())
+    data = _load(path)
     agent = data.get("agent") if isinstance(data, dict) else None
     if agent is None:
         return None
@@ -162,7 +230,13 @@ def _check_entry(path: Path, entry: object, where: str) -> None:
         raise ValueError(msg)
     _require(path, where, entry, ("name",))
     _check_name(path, entry["name"])
-    _require(path, f"repo={entry['name']!r}", entry, ("kind", "purpose"))
+    where = f"repo={entry['name']!r}"
+    _require(path, where, entry, ("kind", "purpose"))
+    _known(path, where, entry, ENTRY_KEYS)
+    for flag in FLAGS:
+        if flag in entry and not isinstance(entry[flag], bool):
+            msg = f"{path}: {where} has {flag}={entry[flag]!r}; expected true or false"
+            raise ValueError(msg)
 
 
 def _check_name(path: Path, name: object) -> None:

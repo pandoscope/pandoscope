@@ -247,6 +247,9 @@ Bring one repository to its entry in a repo-mode file,
 for a project managed without an org file.
 The file names the `owner` (an org or a personal account), the `agent`, the `approvers`,
 and one entry under `repo`, in the fields an org file's entries have.
+Both kinds of file are read strictly:
+a key named twice, a key the format does not know,
+and a `private` or `direct_pushes` that is not `true` or `false` are refused by name.
 
 ```sh
 pandoscope repo sync pandoscope.yml --meta ~/src/meta --dry-run
