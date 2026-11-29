@@ -20,6 +20,10 @@ from pandoscope.org.reconcile import Outcome
 from pandoscope.org.seed import Stamp, resolve_template_ref, stamp_first_commit
 
 
+# How the forge refuses a create whose name the owner already holds.
+NAME_TAKEN = "name already exists"
+
+
 @dataclass(frozen=True)
 class StepReport:
     """What one step found and did: the reported ``state`` word and its ``lines``."""
@@ -73,14 +77,13 @@ def repo_sync(
     )
     if present:
         exists = StepReport("exists", "exists")
-    elif dry_run:
-        exists = StepReport("exists", "would create")
     else:
         try:
-            forge.create_repo(owner, repo, run)
+            exists = _create(owner, repo, run, dry_run=dry_run)
         except RuntimeError as error:
             return [failed("exists", error)]
-        exists = StepReport("exists", "created")
+    if exists.state not in ("exists", "created", "would create"):
+        return [exists]
     reports = [exists]
     try:
         reports.append(
@@ -104,6 +107,32 @@ def repo_sync(
     if check is not None:
         reports.append(check_step(repo, check, exists))
     return reports
+
+
+def _create(owner: str, repo: Repo, run: Run, *, dry_run: bool) -> StepReport:
+    """
+    Create ``owner/repo``, which the caller does not see; report the "exists" step.
+
+    The caller does not see a repo that is absent, or private and unreadable to it,
+    so a create that the forge refuses because the name exists is reported as such.
+    Raises what ``run`` raises for any other refusal.
+    """
+    login = forge.caller(run)
+    if dry_run:
+        unseen = f"not visible to {login}: absent, or private and unreadable"
+        return StepReport("exists", "would create", [unseen])
+    try:
+        forge.create_repo(owner, repo, run)
+    except RuntimeError as error:
+        if NAME_TAKEN not in str(error).lower():
+            raise
+        lines = [
+            f"{owner}/{repo.name} exists, but {login} cannot see it:"
+            " it is private; get read access to it, or rename the entry",
+            *str(error).splitlines(),
+        ]
+        return StepReport("exists", "FAILED", lines)
+    return StepReport("exists", "created")
 
 
 def failed(step: str, error: Exception) -> StepReport:

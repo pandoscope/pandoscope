@@ -8,6 +8,9 @@ from pathlib import Path
 TAG_OBJECT = "cdc98b2d5539c5d6f224c6b888273781e790ec14"
 TAG_COMMIT = "6f1e0c9a4b2d8e7f3a5c1b9d0e2f4a6c8b0d1e3f"
 MAIN_COMMIT = "1b77b88a2c4e6f8091a3b5c7d9e1f2a4b6c8d0e2"
+# The login the fake gh acts as, and how a dry run reports a repo it does not see.
+CALLER = "principal"
+UNSEEN = f"would create (not visible to {CALLER}: absent, or private and unreadable)"
 TEMPLATE_REFS = {
     "refs/heads/main": MAIN_COMMIT,
     "refs/tags/v5.0.2": TAG_OBJECT,
@@ -44,6 +47,8 @@ class FakeRun:
         for prefix, out in self.answers.items():
             if tuple(cmd[: len(prefix)]) == prefix:
                 return out
+        if tuple(cmd[:3]) == ("gh", "api", "user"):
+            return f"{CALLER}\n"
         if tuple(cmd[:2]) == ("git", "ls-remote"):
             # As git does: every ref whose full name is one of the patterns.
             return "".join(

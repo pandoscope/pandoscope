@@ -132,7 +132,6 @@ def test_a_command_that_is_not_installed_raises_command_not_found() -> None:
         run(["no-such-command-here", "--version"])
 
 
-@pytest.mark.xfail(strict=True, reason="finding 8: no caller lookup")
 def test_caller_is_the_login_gh_acts_as() -> None:
     fake = FakeRun({("gh", "api", "user"): "helper-bot\n"})
     assert caller(fake) == "helper-bot"
