@@ -495,3 +495,13 @@ def test_a_repo_left_to_its_owner_is_not_checked() -> None:
     manual = StepReport("exists", "MANUAL", ["an owner of o creates o/app"])
     report = check_step(APP, lambda repo: StepReport("check", "OK"), manual)
     assert report == StepReport("check", "skipped", ["the repo does not exist yet"])
+
+
+@pytest.mark.xfail(strict=True, reason="finding 2: a skipped step reads converged")
+def test_a_reconcile_with_a_skipped_reconciler_is_incomplete_never_converged() -> None:
+    skipped = Outcome("credentials", None, ["skipped: no release-bot app given"])
+    report = reconcile_report([Outcome("settings", 0, []), skipped])
+    assert report.state == "incomplete"
+    assert report.lines == ["credentials: skipped: no release-bot app given"]
+    drift = Outcome("rulesets", 1, ["DRIFT  app  protect-main"])
+    assert reconcile_report([drift, skipped]).state == "DRIFT"

@@ -301,3 +301,15 @@ def test_the_contract_line_is_what_the_guard_accepts(tmp_path: Path) -> None:
     scope = meta / "scripts" / "lib" / "scope.sh"
     scope.write_text(f"#!/usr/bin/env bash\n{CONTRACT}")
     require_narrowing(meta)
+
+
+@pytest.mark.xfail(strict=True, reason="finding 2: the hint assumes no app exists")
+def test_a_skipped_credentials_run_names_the_two_flags(tmp_path: Path) -> None:
+    meta, secrets = fake_meta(tmp_path), tmp_path / "secrets"
+    secrets.mkdir()
+    outcomes = reconcile("o", PLAN, meta, secrets, None, dry_run=True, exec_=FakeExec())
+    line = next(o for o in outcomes if o.name == "credentials").lines[0]
+    assert "--release-bot-app" in line
+    assert "--release-bot-client-id" in line
+    assert "variables" in line
+    assert "then re-run" not in line
