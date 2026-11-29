@@ -346,6 +346,10 @@ and it takes the reconcile options `org init` takes;
 without `--board-url` the credentials name no board.
 Without `--meta` the reconcile step is skipped.
 A dry run neither reconciles nor checks a repository that does not exist yet.
+The forge answers "not found" for a private repository the caller cannot read,
+so a repository the caller does not see is reported as
+`would create (not visible to <caller>: absent, or private and unreadable)`,
+and a create refused because the name exists says so.
 The command exits 1 when a step reports MISSING, DRIFT or FAILED;
 a MANUAL line names what someone else must do and does not fail the run.
 A refusal, such as an invalid file, prints `error: <message>` and exits 2,

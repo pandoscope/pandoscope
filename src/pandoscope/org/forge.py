@@ -153,13 +153,15 @@ def ensure_board(org: str, run: Run, *, dry_run: bool) -> tuple[str | None, str]
 
 def caller(run: Run) -> str:
     """Return the login gh acts as; raises what ``run`` raises."""
-    raise NotImplementedError
+    return run(["gh", "api", "user", "--jq", ".login"], None).strip()
 
 
 def repo_present(owner: str, name: str, run: Run) -> bool:
     """
-    Return whether ``owner/name`` exists on the forge; ``owner`` is an org or a user.
+    Return whether the caller sees ``owner/name``; ``owner`` is an org or a user.
 
+    A repo the caller does not see is absent, or private and unreadable to the caller:
+    the forge answers "not found" for both.
     Raises what ``run`` raises for any answer but "not found",
     so a missing permission is never read as an absent repo,
     and ValueError when the lookup answers with anything but the repo's name.

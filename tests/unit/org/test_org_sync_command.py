@@ -9,7 +9,7 @@ import pytest
 from pandoscope.cli import build_parser, main
 from pandoscope.org.command import run_org_sync
 
-from .fakes import FakeRun
+from .fakes import UNSEEN, FakeRun
 from .test_command import BOT, answered, credentials_conf
 from .test_reconcile import FakeExec, fake_meta
 
@@ -67,8 +67,8 @@ def test_a_dry_run_reports_every_repo_every_reconciler_and_changes_nothing(
         stamp_with=stamp_answers,
     )
     out = capsys.readouterr().out
-    assert "o/meta: exists would create; first commit would stamp" in out
-    assert "o/app: exists would create; first commit would stamp" in out
+    assert f"o/meta: exists {UNSEEN}; first commit would stamp" in out
+    assert f"o/app: exists {UNSEEN}; first commit would stamp" in out
     assert "settings: converged" in out
     assert "o/app: check skipped (the repo does not exist yet)" in out
     assert code == 0

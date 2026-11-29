@@ -25,6 +25,8 @@ PLAIN = Repo("notes", "Plain notes.", {})
 NOT_FOUND = "command failed (exit 1): gh api repos/o/app\nstderr: gh: Not Found (HTTP 404)"
 VIEW = ("gh", "api", "repos/o/app")
 BRANCHES = ("gh", "api", "repos/o/app/branches")
+USER = ("gh", "api", "user")
+CREATE = ("gh", "repo", "create")
 HELPER = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
 
 
@@ -211,7 +213,7 @@ def test_dry_run_reports_every_change_and_makes_none(tmp_path: Path) -> None:
 
     assert reports["exists"].state == "would create"
     assert reports["first commit"].state == "would stamp"
-    assert [cmd[:3] for cmd in fake.commands()] == [VIEW]
+    assert [cmd[:3] for cmd in fake.commands()] == [VIEW, USER]
     assert stamp.calls == []
 
 
@@ -435,11 +437,7 @@ def test_a_reconcile_that_fails_is_reported_and_nothing_is_checked(
     assert checked == []
 
 
-USER = ("gh", "api", "user")
-CREATE = ("gh", "repo", "create")
 
-
-@pytest.mark.xfail(strict=True, reason="finding 8: a 404 reads as absent")
 def test_a_dry_run_says_an_unseen_repo_may_be_private_not_only_absent(
     tmp_path: Path,
 ) -> None:
@@ -454,7 +452,6 @@ def test_a_dry_run_says_an_unseen_repo_may_be_private_not_only_absent(
     )
 
 
-@pytest.mark.xfail(strict=True, reason="finding 8: a taken name is a bare forge error")
 def test_a_create_refused_because_the_name_exists_says_so(tmp_path: Path) -> None:
     taken = "command failed (exit 1)\nstderr: Name already exists on this account"
     fake = FakeRun({USER: "helper-bot\n"}, errors={VIEW: NOT_FOUND, CREATE: taken})

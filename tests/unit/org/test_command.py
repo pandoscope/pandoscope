@@ -12,7 +12,7 @@ from pandoscope.org.planfile import read_plan
 
 from pandoscope.org.seed import ANSWERS_FILE
 
-from .fakes import FakeRun
+from .fakes import UNSEEN, FakeRun
 from .test_reconcile import FakeExec, fake_meta
 
 # o/meta is on the forge with a main; every other repo is absent.
@@ -54,7 +54,7 @@ def test_dry_run_prints_the_plan_and_every_reconciler(
     out = capsys.readouterr().out
     assert code == 0
     assert "o/meta: exists exists; first commit present" in out
-    assert "o/app: exists would create; first commit would stamp" in out
+    assert f"o/app: exists {UNSEEN}; first commit would stamp" in out
     assert "settings: converged" in out
     assert "credentials: skipped" in out
 
@@ -223,8 +223,8 @@ def test_a_plan_file_brings_every_repo_it_names(
     out = capsys.readouterr().out
     assert code == 0
     assert "o/meta: exists exists; first commit present" in out
-    assert "o/app: exists would create; first commit would stamp" in out
-    assert "o/helper: exists would create; first commit would stamp" in out
+    assert f"o/app: exists {UNSEEN}; first commit would stamp" in out
+    assert f"o/helper: exists {UNSEEN}; first commit would stamp" in out
     assert "session-memory" not in out
 
 
