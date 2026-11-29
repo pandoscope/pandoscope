@@ -324,8 +324,9 @@ The check prints one line per point, starting `OK`, `MISSING` or `MANUAL`.
 
 With `--meta`, the reconcile step runs meta's reconcilers in `org init`'s order
 with `SYNC_REPOS=only:<name>`, so they touch this repository and nothing else.
-It refuses a meta checkout whose reconcilers do not honour `SYNC_REPOS`,
-because they would reconcile the whole org instead.
+It refuses a meta checkout whose `scripts/lib/scope.sh` does not declare
+the contract line `SYNC_REPOS_CONTRACT=1` (pandoscope/meta#212),
+because its reconcilers might ignore `SYNC_REPOS` and reconcile the whole org instead.
 It also refuses a `--secrets` directory that does not exist (`org init` makes it),
 and it takes the reconcile options `org init` takes;
 without `--board-url` the credentials name no board.

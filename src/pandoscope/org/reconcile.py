@@ -29,13 +29,10 @@ from pandoscope.org.plan import Repo
 
 Exec = Callable[[list[str], dict[str, str]], tuple[int, str]]
 REPORTED = ("DRIFT", "MANUAL", "FIXED")
-SCRIPTS = (
-    "sync-gh-repo-settings.sh",
-    "sync-gh-repo-rulesets.sh",
-    "sync-gh-actions-credentials.sh",
-    "sync-gh-repo-collaborators.sh",
-)
-SCOPE_DEFINITION = re.compile(r"^sync_repos_scope\(\)", re.MULTILINE)
+# meta's scripts/lib/scope.sh declares with this top-level line that every
+# reconciler narrows its repos to SYNC_REPOS (pandoscope/meta#212).
+CONTRACT = "SYNC_REPOS_CONTRACT=1"
+CONTRACT_LINE = re.compile(rf"^{CONTRACT}$", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -84,33 +81,30 @@ def require_seeded(org: str, secrets: Path) -> None:
 
 def require_narrowing(meta: Path) -> None:
     """
-    Refuse a meta checkout whose reconcilers would ignore ``SYNC_REPOS``.
+    Refuse a meta checkout that does not declare the ``SYNC_REPOS`` contract.
 
-    The checkout must define ``sync_repos_scope`` in ``scripts/lib/scope.sh``,
-    and every reconciler must filter its repos with ``sync_repos_filter``.
-    Mirrored pair: meta's ``scripts/lib/scope.sh`` is the authority on these names.
-    Raises ValueError naming each gap.
+    The contract is the top-level line ``SYNC_REPOS_CONTRACT=1``
+    in ``scripts/lib/scope.sh``:
+    meta declares with it that every reconciler narrows its repos to ``SYNC_REPOS``.
+    Mirrored pair: meta's ``scripts/lib/scope.sh`` is the authority on the line.
+    Raises ValueError naming the contract.
     """
     # DECISION:SEC — a reconciler that ignores SYNC_REPOS reconciles the whole org,
     # and the rulesets sync deletes managed rulesets on every repo it reads as
-    # out of scope; so an old checkout is refused before anything runs.
-    scripts = meta / "scripts"
-    scope = scripts / "lib" / "scope.sh"
-    gaps = []
-    if not scope.exists():
-        gaps.append(f"{scope} is missing")
-    elif not SCOPE_DEFINITION.search(scope.read_text()):
-        gaps.append(f"{scope} defines no sync_repos_scope")
-    for script in SCRIPTS:
-        path = scripts / script
-        if not path.exists() or "sync_repos_filter" not in path.read_text():
-            gaps.append(f"{path} does not filter its repos with sync_repos_filter")
-    if gaps:
-        msg = (
-            f"meta checkout {meta} cannot narrow a reconcile with SYNC_REPOS,"
-            f" so it would reconcile the whole org: {'; '.join(gaps)}"
-        )
-        raise ValueError(msg)
+    # out of scope; so a checkout that does not declare the contract is refused
+    # before anything runs. A name found in the scripts is no proof (a comment,
+    # or a commit of meta#212 whose narrowed runs are not yet correct).
+    scope = meta / "scripts" / "lib" / "scope.sh"
+    if scope.exists() and CONTRACT_LINE.search(scope.read_text()):
+        return
+    found = "does not declare it" if scope.exists() else "is missing"
+    msg = (
+        f"meta checkout {meta} cannot narrow a reconcile with SYNC_REPOS,"
+        f" so it would reconcile the whole org: {scope} {found};"
+        f" the reconcilers honour SYNC_REPOS from the meta that declares {CONTRACT}"
+        " there (pandoscope/meta#212)"
+    )
+    raise ValueError(msg)
 
 
 def reconcile(
