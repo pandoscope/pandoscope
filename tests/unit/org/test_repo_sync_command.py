@@ -35,7 +35,7 @@ def test_dry_run_reports_every_step_and_changes_nothing(
     assert "someone/lean: exists would create" in out
     assert "someone/lean: first commit would stamp" in out
     assert "someone/lean: reconcile skipped (no meta checkout)" in out
-    assert "someone/lean: check skipped (the repo does not exist yet)" in out
+    assert "someone/lean: check skipped\n  the repo does not exist yet\n" in out
     assert code == 0
     assert not any(cmd[:3] == ("gh", "repo", "create") for cmd in fake.commands())
 
@@ -156,9 +156,8 @@ def test_a_dry_run_for_a_repo_that_does_not_exist_runs_no_reconciler(
     args = build_parser().parse_args(with_meta(tmp_path, "--dry-run"))
     run_repo_sync(args, run=FakeRun(), exec_=fake_exec, stamp_with=stamp_answers)
     assert fake_exec.calls == []
-    assert "someone/lean: reconcile would reconcile (the repo does not exist yet)" in (
-        capsys.readouterr().out
-    )
+    out = capsys.readouterr().out
+    assert "reconcile would reconcile\n  the repo does not exist yet\n" in out
 
 
 def test_drift_fails_the_run_and_prints_its_lines(
@@ -255,7 +254,6 @@ def test_without_the_release_bot_flags_the_reconcile_is_incomplete(
     assert code == 0
 
 
-@pytest.mark.xfail(strict=True, reason="finding 6: a dry run names no requirement")
 def test_a_dry_run_for_an_absent_repo_names_what_its_first_run_needs(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

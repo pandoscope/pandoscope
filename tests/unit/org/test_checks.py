@@ -82,7 +82,6 @@ def test_without_an_agent_the_agent_line_is_missing() -> None:
     assert any(line.startswith("MISSING") and "agent" in line for line in report.lines)
 
 
-@pytest.mark.xfail(strict=True, reason="finding 6: a dry run names no requirement")
 def test_the_requirements_are_the_check_s_points_read_from_the_entry() -> None:
     assert requirements("o", APP, "bot") == [
         "o/app is public",

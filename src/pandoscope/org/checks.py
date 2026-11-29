@@ -21,8 +21,21 @@ PLAN_REFUSAL = "Upgrade to GitHub Pro"
 
 
 def requirements(owner: str, repo: Repo, agent: str | None) -> list[str]:
-    """Return what ``check_repo`` will require of ``owner/repo``, read from the entry alone."""
-    raise NotImplementedError
+    """
+    Return what ``check_repo`` will require of ``owner/repo``, from the entry alone.
+
+    One line per point, in the check's order; no forge call.
+    """
+    full = f"{owner}/{repo.name}"
+    wanted = DIRECT_PUSH_RULESETS if repo.direct_pushes else RULESETS
+    return [
+        f"{full} is {'private' if repo.private else 'public'}",
+        f"{full}'s default branch is main",
+        *(f"{full} has ruleset {name}" for name in wanted),
+        f"{agent} can push to {full} ({', '.join(PUSH[:-1])} or {PUSH[-1]})"
+        if agent
+        else f"an agent named in the file (agent: <login>) that can push to {full}",
+    ]
 
 
 def check_repo(owner: str, repo: Repo, agent: str | None, run: Run) -> StepReport:

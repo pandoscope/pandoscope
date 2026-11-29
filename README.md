@@ -291,7 +291,12 @@ Without `--release-bot-app` and `--release-bot-client-id`
 the credentials reconciler is skipped, so the repository gets no Actions variables,
 secrets or merge-bot switch, and the reconcile step reports `incomplete`, never `converged`.
 Without `--meta` the reconcile step is skipped.
-A dry run neither reconciles nor checks a repository that does not exist yet.
+A dry run neither reconciles nor checks a repository that does not exist yet;
+without a forge call it says what the first real run needs instead:
+the commit the template ref resolves to,
+the secret files the credentials reconciler reads and whether each exists
+(looked at for existence only, never read),
+and every point the check will require, the agent's push access among them.
 The forge answers "not found" for a private repository the caller cannot read,
 so a repository the caller does not see is reported as
 `would create (not visible to <caller>: absent, or private and unreadable)`,

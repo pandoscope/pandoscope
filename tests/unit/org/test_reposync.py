@@ -213,7 +213,8 @@ def test_dry_run_reports_every_change_and_makes_none(tmp_path: Path) -> None:
 
     assert reports["exists"].state == "would create"
     assert reports["first commit"].state == "would stamp"
-    assert [cmd[:3] for cmd in fake.commands()] == [VIEW, USER]
+    ls_remote = ("git", "ls-remote", TEMPLATE_URL)
+    assert [cmd[:3] for cmd in fake.commands()] == [VIEW, ls_remote, USER]
     assert stamp.calls == []
 
 
@@ -509,7 +510,6 @@ def test_a_reconcile_with_a_skipped_reconciler_is_incomplete_never_converged() -
     assert reconcile_report([drift, skipped]).state == "DRIFT"
 
 
-@pytest.mark.xfail(strict=True, reason="finding 6: a dry run resolves no ref")
 def test_a_dry_run_names_the_commit_the_ref_resolves_to(tmp_path: Path) -> None:
     fake = FakeRun(errors={VIEW: NOT_FOUND})
     reports = sync(fake, FakeStamp(), tmp_path, dry_run=True)
@@ -520,7 +520,6 @@ def test_a_dry_run_names_the_commit_the_ref_resolves_to(tmp_path: Path) -> None:
     assert not any(cmd[:3] == CREATE for cmd in fake.commands())
 
 
-@pytest.mark.xfail(strict=True, reason="finding 6: a dry run names no requirement")
 def test_a_dry_run_for_an_absent_repo_says_what_reconcile_and_check_need(
     tmp_path: Path,
 ) -> None:
