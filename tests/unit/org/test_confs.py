@@ -7,6 +7,7 @@ from pandoscope.org.confs import (
     credentials_conf,
     retarget,
     retarget_excepts,
+    secret_files,
     with_setting,
 )
 from pandoscope.org.plan import Repo
@@ -154,3 +155,14 @@ def test_with_setting_replaces_an_existing_declaration() -> None:
 def test_with_setting_refuses_a_conf_without_settings() -> None:
     with pytest.raises(ValueError, match="SETTINGS"):
         with_setting('ORG="o"\n', "default_branch", "main", "all")
+
+
+@pytest.mark.xfail(strict=True, reason="finding 6: no secret files are listed")
+def test_secret_files_are_the_files_a_credentials_conf_reads() -> None:
+    conf = credentials_conf("somnus-app", PLAN, full())
+    assert secret_files(conf) == [
+        "RELEASE_BOT_PRIVATE_KEY.pem",
+        "LABELS_TOKEN",
+        "PUSH_BLOCKLIST",
+        "PROJECT_BOARD_TOKEN",
+    ]

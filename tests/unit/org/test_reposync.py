@@ -507,3 +507,35 @@ def test_a_reconcile_with_a_skipped_reconciler_is_incomplete_never_converged() -
     assert report.lines == ["credentials: skipped: no release-bot app given"]
     drift = Outcome("rulesets", 1, ["DRIFT  app  protect-main"])
     assert reconcile_report([drift, skipped]).state == "DRIFT"
+
+
+@pytest.mark.xfail(strict=True, reason="finding 6: a dry run resolves no ref")
+def test_a_dry_run_names_the_commit_the_ref_resolves_to(tmp_path: Path) -> None:
+    fake = FakeRun(errors={VIEW: NOT_FOUND})
+    reports = sync(fake, FakeStamp(), tmp_path, dry_run=True)
+
+    assert reports["first commit"] == StepReport(
+        "first commit", "would stamp", [f"at v5.0.2, commit {TAG_COMMIT}"]
+    )
+    assert not any(cmd[:3] == CREATE for cmd in fake.commands())
+
+
+@pytest.mark.xfail(strict=True, reason="finding 6: a dry run names no requirement")
+def test_a_dry_run_for_an_absent_repo_says_what_reconcile_and_check_need(
+    tmp_path: Path,
+) -> None:
+    reports = repo_sync(
+        "o", APP, tmp_path, run=FakeRun(errors={VIEW: NOT_FOUND}), stamp=FakeStamp(),
+        template_ref="v5.0.2", dry_run=True,
+        reconcile=lambda repo: StepReport("reconcile", "converged"),
+        check=lambda repo: StepReport("check", "OK"),
+        reconcile_needs=lambda repo: [f"needs a secret for {repo.name}"],
+        check_needs=lambda repo: [f"will require {repo.name} to be private"],
+    )
+    by_step = {report.step: report for report in reports}
+    assert by_step["reconcile"].lines == [
+        "the repo does not exist yet", "needs a secret for app"
+    ]
+    assert by_step["check"].lines == [
+        "the repo does not exist yet", "will require app to be private"
+    ]

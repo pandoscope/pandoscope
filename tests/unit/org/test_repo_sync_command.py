@@ -10,7 +10,7 @@ from pandoscope.cli import build_parser
 from pandoscope.org.command import run_repo_sync
 from pandoscope.org.seed import ANSWERS_FILE
 
-from .fakes import FakeRun
+from .fakes import TAG_COMMIT, FakeRun
 from .test_command import BOT, credentials_conf
 from .test_reconcile import FakeExec, narrowing_meta
 from .test_repo_entry import ENTRY
@@ -252,4 +252,30 @@ def test_without_the_release_bot_flags_the_reconcile_is_incomplete(
     assert "someone/lean: reconcile incomplete\n" in out
     assert "--release-bot-client-id" in out
     # Open question 1 (#71): which states fail the run; a skipped step keeps exit 0.
+    assert code == 0
+
+
+@pytest.mark.xfail(strict=True, reason="finding 6: a dry run names no requirement")
+def test_a_dry_run_for_an_absent_repo_names_what_its_first_run_needs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = with_meta(tmp_path, *BOT, "--dry-run")
+    secrets = tmp_path / "s"
+    (secrets / "LABELS_TOKEN").write_text("")  # existence is all that is looked at
+    fake, fake_exec = FakeRun(), FakeExec()
+
+    args = build_parser().parse_args(argv)
+    code = run_repo_sync(args, run=fake, exec_=fake_exec, stamp_with=stamp_answers)
+
+    out = capsys.readouterr().out
+    stamp = f"someone/lean: first commit would stamp (at v5.0.2, commit {TAG_COMMIT})"
+    assert stamp in out
+    reconcile = "someone/lean: reconcile would reconcile\n  the repo does not exist yet\n"
+    assert reconcile in out
+    assert f"  needs {secrets / 'RELEASE_BOT_PRIVATE_KEY.pem'}: missing\n" in out
+    assert f"  needs {secrets / 'LABELS_TOKEN'}: present\n" in out
+    assert "someone/lean: check skipped\n  the repo does not exist yet\n" in out
+    assert "  will check: helper-bot can push to someone/lean (write, maintain" in out
+    assert fake_exec.calls == []
+    assert {cmd[:2] for cmd in fake.commands()} <= {("gh", "api"), ("git", "ls-remote")}
     assert code == 0
