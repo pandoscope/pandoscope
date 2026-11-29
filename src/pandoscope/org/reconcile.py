@@ -68,13 +68,16 @@ def require_seeded(org: str, secrets: Path) -> None:
     Org init seeds the directory it finds missing, laying out the placeholders
     for the secret material; a run that made the directory instead
     would leave it unseeded for good.
-    Raises ValueError naming org init when ``secrets`` does not exist.
+    Raises ValueError when ``secrets`` does not exist,
+    asking for the directory that holds the org's secret material.
     """
     if not secrets.exists():
         msg = (
-            f"secrets dir {secrets} does not exist; only `pandoscope org init` makes it,"
-            f" because it seeds a dir it finds missing: run org init for org={org!r},"
-            " or pass the dir it made with --secrets"
+            f"secrets dir {secrets} does not exist for org={org!r}:"
+            " pass the directory that holds this org's secret material with --secrets;"
+            " the run writes its generated confs there."
+            " Only `pandoscope org init` makes a fresh one, for a new org,"
+            " because it seeds a directory it finds missing"
         )
         raise ValueError(msg)
 
