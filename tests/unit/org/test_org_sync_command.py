@@ -189,3 +189,24 @@ def test_the_cli_routes_org_sync(tmp_path: Path) -> None:
     meta = fake_meta(tmp_path)
     with pytest.raises(FileNotFoundError, match="org.yml"):
         main(sync_args(meta))
+
+
+@pytest.mark.xfail(strict=True, reason="finding 1: a failing step is a traceback")
+def test_a_failed_repo_is_printed_with_what_was_done_and_fails_the_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    prek = ("prek", "run", "--all-files")
+    failed = "stdout: lint.....Failed\nstderr:"
+    fake = FakeRun({RECORDED: f"{BOARD}\n"}, errors={prek: failed})
+    fake_exec = FakeExec()
+    code = run_org_sync(
+        build_parser().parse_args(sync_args(org_meta(tmp_path))),
+        run=fake,
+        exec_=fake_exec,
+        stamp_with=stamp_answers,
+    )
+    out = capsys.readouterr().out
+    assert "o/meta: exists created\no/meta: first commit FAILED\n  lint" in out
+    assert "o/app" not in out
+    assert fake_exec.calls == []
+    assert code == 1

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from pandoscope.org.forge import CommandNotFound
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Outcome
 from pandoscope.org.reposync import StepReport, check_step, reconcile_report, repo_sync
@@ -326,3 +327,111 @@ def test_the_check_step_skips_a_repo_a_dry_run_found_absent() -> None:
     assert checked == []
     assert check_step(APP, check, StepReport("exists", "exists")) == StepReport("check", "OK")
     assert checked == ["app"]
+
+
+PREK = ("prek", "run", "--all-files")
+PREK_FAILED = """\
+command failed (exit 1) in cwd=/w/app: prek run --all-files
+stdout: check json...............................................Passed
+disambiguate --lint......................................Failed
+- hook id: disambiguate-lint
+- exit code: 1
+
+  docs/glossary: README.md is missing
+disambiguate --drift.....................................Failed
+- hook id: disambiguate-drift
+- exit code: 1
+stderr:"""
+
+
+@pytest.mark.xfail(strict=True, reason="finding 1: the stamp's hooks never run")
+def test_the_stamp_s_hooks_run_over_every_file_before_the_commit(
+    tmp_path: Path,
+) -> None:
+    fake, stamp = FakeRun(errors={VIEW: NOT_FOUND}), FakeStamp()
+    sync(fake, stamp, tmp_path)
+
+    commands = fake.commands()
+    assert fake.calls[commands.index(PREK)][1] == tmp_path / "app"
+    add = commands.index(("git", "add", "-A"))
+    commit = next(i for i, cmd in enumerate(commands) if cmd[:2] == ("git", "commit"))
+    assert add < commands.index(PREK) < commit
+
+
+@pytest.mark.xfail(strict=True, reason="finding 1: the stamp's hooks never run")
+def test_a_stamp_that_fails_its_hooks_is_never_pushed_and_the_run_stops(
+    tmp_path: Path,
+) -> None:
+    fake = FakeRun(errors={VIEW: NOT_FOUND, PREK: PREK_FAILED})
+    reconciled: list[str] = []
+
+    def reconcile(repo: Repo) -> StepReport:
+        reconciled.append(repo.name)
+        return StepReport("reconcile", "converged")
+
+    reports = repo_sync(
+        "o", APP, tmp_path, run=fake, stamp=FakeStamp(), template_ref="v5.0.2",
+        reconcile=reconcile,
+    )
+
+    assert [(report.step, report.state) for report in reports] == [
+        ("exists", "created"),
+        ("first commit", "FAILED"),
+    ]
+    text = "\n".join(reports[1].lines)
+    assert "disambiguate --lint" in text
+    assert "disambiguate-drift" in text
+    assert "Passed" not in text
+    commands = fake.commands()
+    assert not any(cmd[:2] == ("git", "commit") or "push" in cmd for cmd in commands)
+    assert reconciled == []
+
+
+@pytest.mark.xfail(strict=True, reason="finding 1: the stamp's hooks never run")
+def test_without_prek_the_stamp_is_never_pushed(tmp_path: Path) -> None:
+    """Without prek the template installs no hooks: git commit would check nothing."""
+    missing = CommandNotFound("command not found: prek")
+    fake = FakeRun(errors={VIEW: NOT_FOUND, PREK: missing})
+    reports = sync(fake, FakeStamp(), tmp_path)
+
+    assert reports["first commit"].state == "FAILED"
+    assert "prek" in " ".join(reports["first commit"].lines)
+    assert not any("push" in cmd for cmd in fake.commands())
+
+
+@pytest.mark.xfail(strict=True, reason="finding 1: a failing step is a traceback")
+def test_a_step_that_fails_is_reported_after_the_steps_already_done(
+    tmp_path: Path,
+) -> None:
+    push = ("git", *HELPER, "push")
+    denied = "command failed (exit 128)\nstderr: denied"
+    fake = FakeRun(errors={VIEW: NOT_FOUND, push: denied})
+    reports = sync(fake, FakeStamp(), tmp_path)
+
+    assert list(reports) == ["exists", "first commit"]
+    assert reports["exists"].state == "created"
+    assert reports["first commit"].state == "FAILED"
+    assert "denied" in " ".join(reports["first commit"].lines)
+
+
+@pytest.mark.xfail(strict=True, reason="finding 1: a failing step is a traceback")
+def test_a_reconcile_that_fails_is_reported_and_nothing_is_checked(
+    tmp_path: Path,
+) -> None:
+    checked: list[str] = []
+
+    def reconcile(repo: Repo) -> StepReport:
+        msg = "sync-gh-repo-rulesets.sh for org='o' failed (exit 2): bad conf"
+        raise RuntimeError(msg)
+
+    def check(repo: Repo) -> StepReport:
+        checked.append(repo.name)
+        return StepReport("check", "OK")
+
+    reports = repo_sync(
+        "o", APP, tmp_path, run=FakeRun({VIEW: "app\n", BRANCHES: "main\n"}),
+        stamp=FakeStamp(), template_ref="v5.0.2", reconcile=reconcile, check=check,
+    )
+    assert (reports[-1].step, reports[-1].state) == ("reconcile", "FAILED")
+    assert "bad conf" in reports[-1].lines[0]
+    assert checked == []

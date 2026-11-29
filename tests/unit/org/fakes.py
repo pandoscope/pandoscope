@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 # The template's commits as the fake template remote holds them:
@@ -20,23 +20,26 @@ class FakeRun:
     Record every command; answer from a table keyed by the command's prefix.
 
     A prefix in ``errors`` raises RuntimeError with its message instead,
-    as `forge.run` does for a command that exits non-zero.
+    as `forge.run` does for a command that exits non-zero,
+    or the exception it maps to.
     """
 
     def __init__(
         self,
         answers: dict[tuple[str, ...], str] | None = None,
-        errors: dict[tuple[str, ...], str] | None = None,
+        errors: Mapping[tuple[str, ...], str | Exception] | None = None,
     ) -> None:
         self.calls: list[tuple[tuple[str, ...], Path | None]] = []
         self.answers = answers or {}
-        self.errors = errors or {}
+        self.errors = dict(errors or {})
         self.template_refs = dict(TEMPLATE_REFS)
 
     def __call__(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
         self.calls.append((tuple(cmd), cwd))
         for prefix, message in self.errors.items():
             if tuple(cmd[: len(prefix)]) == prefix:
+                if isinstance(message, Exception):
+                    raise message
                 raise RuntimeError(message)
         for prefix, out in self.answers.items():
             if tuple(cmd[: len(prefix)]) == prefix:
