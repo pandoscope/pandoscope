@@ -20,6 +20,8 @@ from pandoscope.stamp import stamp
 
 # The states of a reconcile or check step that ran, as opposed to one skipped.
 RAN = ("OK", "MISSING", "MANUAL", "converged", "DRIFT")
+# The states that fail repo sync.
+FAILING = ("MISSING", "DRIFT", "FAILED")
 
 
 def run_org_init(
@@ -153,19 +155,32 @@ def _print_org(org: str, result: OrgResult) -> int:
     Print what an org run did: repo sync per repo, each reconciler, each check.
 
     Returns 1 when any reconciler reported drift or a manual step,
-    or a check reported MISSING, else 0.
+    a check reported MISSING, or a step FAILED, else 0.
+    A repo's FAILED step is printed below the steps it had done.
     """
     for name, reports in result.repos.items():
-        print(f"{org}/{name}: {'; '.join(_step(report) for report in reports)}")
+        done = [report for report in reports if report.state != "FAILED"]
+        if done:
+            print(f"{org}/{name}: {'; '.join(_step(report) for report in done)}")
+        for report in reports:
+            if report.state == "FAILED":
+                _print_report(f"{org}/{name}", report)
     for outcome in result.outcomes:
         print(f"{outcome.name}: {_verdict(outcome)}")
         for line in outcome.lines:
+            print(f"  {line}")
+    if result.failed is not None:
+        print(f"reconcile: {result.failed.state}")
+        for line in result.failed.lines:
             print(f"  {line}")
     for name, report in result.checks.items():
         _print_report(f"{org}/{name}", report)
     drift = any(outcome.code == 1 for outcome in result.outcomes)
     missing = any(report.state == "MISSING" for report in result.checks.values())
-    return 1 if drift or missing else 0
+    steps = [step for reports in result.repos.values() for step in reports]
+    steps += result.checks.values()
+    failure = result.failed is not None or any(step.state == "FAILED" for step in steps)
+    return 1 if drift or missing or failure else 0
 
 
 def run_repo_sync(
@@ -180,8 +195,9 @@ def run_repo_sync(
 
     With ``--meta``, the reconcile step runs meta's reconcilers
     narrowed to this repo; without it, the step is skipped.
-    Returns 1 when a step reports MISSING or DRIFT, else 0: a MANUAL line names
+    Returns 1 when a step reports MISSING, DRIFT or FAILED, else 0: a MANUAL line names
     what someone else must do and does not fail the run.
+    A FAILED step is printed after the steps already done, and stops the run.
     Raises ValueError for an invalid repo-mode file or one that names no agent,
     and, before any forge call, for a ``--meta`` that cannot narrow a run
     or a secrets dir that does not exist;
@@ -210,7 +226,7 @@ def run_repo_sync(
         )
     for report in reports:
         _print_report(f"{owner}/{repo.name}", report)
-    return 1 if any(report.state in ("MISSING", "DRIFT") for report in reports) else 0
+    return 1 if any(report.state in FAILING for report in reports) else 0
 
 
 def _narrowed_reconcile(
@@ -326,7 +342,8 @@ def _board(args: argparse.Namespace, run: forge.Run) -> str | None:
 
 def _print_report(full: str, report: StepReport) -> None:
     """Print one step of ``full``'s repo: on one line, or a step that ran with its lines below."""
-    if report.step in ("reconcile", "check") and report.state in RAN:
+    ran = report.step in ("reconcile", "check") and report.state in RAN
+    if ran or report.state == "FAILED":
         print(f"{full}: {report.step} {report.state}")
         for line in report.lines:
             print(f"  {line}")

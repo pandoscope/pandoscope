@@ -8,7 +8,7 @@ from typing import Any, Protocol
 
 import yaml
 
-from pandoscope.org.forge import Run
+from pandoscope.org.forge import CommandNotFound, Run
 from pandoscope.org.plan import Repo
 from pandoscope.stamp import TEMPLATE_URL, copier_version
 
@@ -19,6 +19,10 @@ GH_CREDENTIAL = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth g
 FULL_HASH = re.compile(r"[0-9a-f]{40}")
 # `git describe --tags --always` past a tag (`v5.0.2-3-g1b77b88`), or with no tag.
 ABBREVIATED = re.compile(r"(?:-\d+-g|^)([0-9a-f]{7,40})$")
+
+
+class StampRefused(RuntimeError):
+    """The stamp fails its own hooks, so it is neither committed nor pushed."""
 
 
 class Stamp(Protocol):
@@ -85,7 +89,8 @@ def stamp_first_commit(
     The push goes over HTTPS with gh's credential, whatever git protocol gh is set to.
     Raises ValueError when the directory exists already,
     or when the stamp records no template commit or another one than ``commit``;
-    and what ``run`` and ``stamp`` raise.
+    StampRefused, before the commit, when the stamp fails its own hooks
+    (``check_hooks``); and what ``run`` and ``stamp`` raise.
     """
     checkout = workdir / repo.name
     if checkout.exists():
@@ -107,6 +112,9 @@ def stamp_first_commit(
         raise ValueError(msg)
     message = stamp_message(repo, template_ref, commit, str(described), answers)
     run(["git", "add", "-A"], checkout)
+    failed = check_hooks(checkout, run)
+    if failed:
+        raise StampRefused("\n".join(failed))
     run(["git", "commit", "-m", message], checkout)
     url = f"https://github.com/{owner}/{repo.name}.git"
     run(["git", *GH_CREDENTIAL, "push", url, "main"], checkout)
@@ -116,9 +124,47 @@ def check_hooks(checkout: Path, run: Run) -> list[str]:
     """
     Run the stamp's own hooks over every file of ``checkout``, as the template's CI does.
 
-    Returns the summary of what failed, empty when every hook passed.
+    Returns the summary of what failed, empty when every hook passed:
+    one line per failing hook, then why the stamp is not committed.
+    A host without prek fails too: the template installs no hooks without it,
+    so ``git commit`` would check nothing.
+    Raises what ``run`` raises for anything but a failing hook or a missing prek.
     """
-    raise NotImplementedError
+    try:
+        run(["prek", "run", "--all-files"], checkout)
+    except CommandNotFound:
+        return [
+            "not committed: prek is not installed, so the stamp's own hooks cannot run;"
+            " install prek and re-run"
+        ]
+    except RuntimeError as error:
+        return [
+            *_failed_hooks(str(error)),
+            "not committed: the stamp fails its own hooks"
+            " (prek run --all-files, as the template's CI runs them)",
+        ]
+    return []
+
+
+def _failed_hooks(output: str) -> list[str]:
+    """
+    The hooks prek's ``output`` reports as failed, one line each with its hook id.
+
+    Without such a report, the last lines of ``output``.
+    """
+    lines = [line.removeprefix("stdout: ").rstrip() for line in output.splitlines()]
+    failed = []
+    for index, line in enumerate(lines):
+        if not line.endswith("Failed"):
+            continue
+        name = line.removesuffix("Failed").rstrip(".").strip()
+        ids = [
+            following.removeprefix("- hook id: ")
+            for following in lines[index + 1 : index + 3]
+            if following.startswith("- hook id: ")
+        ]
+        failed.append(f"{name} (hook {ids[0]}) failed" if ids else f"{name} failed")
+    return failed or [line for line in lines if line.strip()][-10:]
 
 
 def stamp_message(

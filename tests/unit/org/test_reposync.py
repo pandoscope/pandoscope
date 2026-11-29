@@ -151,8 +151,9 @@ def test_a_ref_the_template_lacks_is_refused_before_the_repo_is_created(
 
 def test_a_stamp_copier_made_at_another_commit_is_never_pushed(tmp_path: Path) -> None:
     fake = FakeRun(errors={VIEW: NOT_FOUND})
-    with pytest.raises(ValueError, match="v5.0.2-4-gdeadbee"):
-        sync(fake, FakeStamp(describe="v5.0.2-4-gdeadbee"), tmp_path, ref="main")
+    reports = sync(fake, FakeStamp(describe="v5.0.2-4-gdeadbee"), tmp_path, ref="main")
+    assert reports["first commit"].state == "FAILED"
+    assert "v5.0.2-4-gdeadbee" in reports["first commit"].lines[0]
     assert not any("push" in cmd for cmd in fake.commands())
 
 
@@ -228,15 +229,17 @@ def test_a_plain_entry_is_created_with_a_readme_and_never_stamped(tmp_path: Path
 
 def test_a_forge_error_other_than_not_found_stops_the_run(tmp_path: Path) -> None:
     fake = FakeRun(errors={VIEW: "command failed (exit 1)\nstderr: HTTP 403"})
-    with pytest.raises(RuntimeError, match="403"):
-        sync(fake, FakeStamp(), tmp_path)
+    reports = sync(fake, FakeStamp(), tmp_path)
+    assert list(reports) == ["exists"]
+    assert reports["exists"].state == "FAILED"
+    assert "stderr: HTTP 403" in reports["exists"].lines
 
 
 def test_a_lookup_that_names_no_repo_is_refused(tmp_path: Path) -> None:
     """Only the repo's own name proves it exists; anything else is a failure, not a guess."""
-    fake = FakeRun({VIEW: ""})
-    with pytest.raises(ValueError, match="o/app"):
-        sync(fake, FakeStamp(), tmp_path)
+    reports = sync(FakeRun({VIEW: ""}), FakeStamp(), tmp_path)
+    assert reports["exists"].state == "FAILED"
+    assert "o/app" in reports["exists"].lines[0]
 
 
 SKIPPED = StepReport("reconcile", "skipped", ["no meta checkout"])
@@ -344,7 +347,6 @@ disambiguate --drift.....................................Failed
 stderr:"""
 
 
-@pytest.mark.xfail(strict=True, reason="finding 1: the stamp's hooks never run")
 def test_the_stamp_s_hooks_run_over_every_file_before_the_commit(
     tmp_path: Path,
 ) -> None:
@@ -358,7 +360,6 @@ def test_the_stamp_s_hooks_run_over_every_file_before_the_commit(
     assert add < commands.index(PREK) < commit
 
 
-@pytest.mark.xfail(strict=True, reason="finding 1: the stamp's hooks never run")
 def test_a_stamp_that_fails_its_hooks_is_never_pushed_and_the_run_stops(
     tmp_path: Path,
 ) -> None:
@@ -387,7 +388,6 @@ def test_a_stamp_that_fails_its_hooks_is_never_pushed_and_the_run_stops(
     assert reconciled == []
 
 
-@pytest.mark.xfail(strict=True, reason="finding 1: the stamp's hooks never run")
 def test_without_prek_the_stamp_is_never_pushed(tmp_path: Path) -> None:
     """Without prek the template installs no hooks: git commit would check nothing."""
     missing = CommandNotFound("command not found: prek")
@@ -399,7 +399,6 @@ def test_without_prek_the_stamp_is_never_pushed(tmp_path: Path) -> None:
     assert not any("push" in cmd for cmd in fake.commands())
 
 
-@pytest.mark.xfail(strict=True, reason="finding 1: a failing step is a traceback")
 def test_a_step_that_fails_is_reported_after_the_steps_already_done(
     tmp_path: Path,
 ) -> None:
@@ -414,7 +413,6 @@ def test_a_step_that_fails_is_reported_after_the_steps_already_done(
     assert "denied" in " ".join(reports["first commit"].lines)
 
 
-@pytest.mark.xfail(strict=True, reason="finding 1: a failing step is a traceback")
 def test_a_reconcile_that_fails_is_reported_and_nothing_is_checked(
     tmp_path: Path,
 ) -> None:

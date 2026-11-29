@@ -73,7 +73,6 @@ def test_without_a_check_there_are_no_checks() -> None:
     assert recorder.events[-1] == "reconcile o ['meta', 'app']"
 
 
-@pytest.mark.xfail(strict=True, reason="finding 1: a failing step is a traceback")
 def test_a_repo_whose_sync_failed_stops_the_run_before_the_reconcile() -> None:
     """The reconcile would protect the main that the failed stamp has yet to push to."""
     recorder = Recorder()
@@ -90,7 +89,6 @@ def test_a_repo_whose_sync_failed_stops_the_run_before_the_reconcile() -> None:
     assert result.outcomes == []
 
 
-@pytest.mark.xfail(strict=True, reason="finding 1: a failing step is a traceback")
 def test_a_reconcile_that_fails_is_reported_and_nothing_is_checked() -> None:
     recorder = Recorder()
 

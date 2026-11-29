@@ -120,14 +120,12 @@ def test_find_board_refuses_to_guess_between_open_projects() -> None:
         find_board("o", fake)
 
 
-@pytest.mark.xfail(strict=True, reason="finding 1: stdout is dropped")
 def test_run_failure_carries_stdout_too(tmp_path: Path) -> None:
     """prek reports a failing hook on stdout."""
     with pytest.raises(RuntimeError, match=r"(?s)stdout: hook failed.*stderr: boom"):
         run(["sh", "-c", "echo hook failed; echo boom >&2; exit 1"], tmp_path)
 
 
-@pytest.mark.xfail(strict=True, reason="finding 1: a missing command is a bare OSError")
 def test_a_command_that_is_not_installed_raises_command_not_found() -> None:
     with pytest.raises(CommandNotFound, match="no-such-command-here"):
         run(["no-such-command-here", "--version"])

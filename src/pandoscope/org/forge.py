@@ -19,17 +19,26 @@ def run(cmd: Sequence[str], cwd: Path | None = None) -> str:
     """
     Run ``cmd`` in ``cwd`` and return its stdout.
 
-    Raises RuntimeError naming the command, directory, exit code and stderr
-    when the command exits non-zero.
+    Raises RuntimeError naming the command, directory, exit code, stdout and stderr
+    when the command exits non-zero,
+    and CommandNotFound when the command is not installed.
     """
     try:
         done = subprocess.run(  # noqa: S603 - commands are built here, not from input
             list(cmd), cwd=cwd, check=True, capture_output=True, text=True
         )
+    except FileNotFoundError as error:
+        if error.filename != cmd[0]:
+            raise
+        msg = f"command not found: {cmd[0]}, which `{' '.join(cmd)}` needs"
+        raise CommandNotFound(msg) from error
     except subprocess.CalledProcessError as error:
+        # Some tools report on stdout: prek names its failing hooks there.
+        stdout = error.stdout.strip()
         msg = (
-            f"command failed (exit {error.returncode}) in cwd={cwd}: "
-            f"{' '.join(cmd)}\nstderr: {error.stderr.strip()}"
+            f"command failed (exit {error.returncode}) in cwd={cwd}: {' '.join(cmd)}"
+            + (f"\nstdout: {stdout}" if stdout else "")
+            + f"\nstderr: {error.stderr.strip()}"
         )
         raise RuntimeError(msg) from error
     return done.stdout

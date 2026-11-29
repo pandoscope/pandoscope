@@ -191,7 +191,6 @@ def test_the_cli_routes_org_sync(tmp_path: Path) -> None:
         main(sync_args(meta))
 
 
-@pytest.mark.xfail(strict=True, reason="finding 1: a failing step is a traceback")
 def test_a_failed_repo_is_printed_with_what_was_done_and_fails_the_run(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
