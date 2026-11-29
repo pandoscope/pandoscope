@@ -11,6 +11,10 @@ from pandoscope.org.plan import Repo
 Run = Callable[[Sequence[str], Path | None], str]
 
 
+class CommandNotFound(RuntimeError):
+    """The command a run names is not installed on this host."""
+
+
 def run(cmd: Sequence[str], cwd: Path | None = None) -> str:
     """
     Run ``cmd`` in ``cwd`` and return its stdout.
