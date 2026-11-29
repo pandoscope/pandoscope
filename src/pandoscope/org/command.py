@@ -7,12 +7,12 @@ import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
-from pandoscope.org import forge, reconcile
-from pandoscope.org.confs import Credentials
+from pandoscope.org import confs, forge, reconcile
+from pandoscope.org.confs import Credentials, secret_files
 from pandoscope.org.init import init_org
 from pandoscope.org.orgsync import OrgResult, sync_org
 from pandoscope.org.plan import Repo, default_plan
-from pandoscope.org.checks import check_repo
+from pandoscope.org.checks import check_repo, requirements
 from pandoscope.org.planfile import read_agent, read_entry, read_plan, render_plan
 from pandoscope.org.reposync import StepReport, reconcile_report, repo_sync
 from pandoscope.org.seed import Stamp
@@ -224,10 +224,43 @@ def run_repo_sync(
             reconcile=step,
             check=lambda entry: check_repo(owner, entry, agent, run),
             dry_run=args.dry_run,
+            reconcile_needs=_reconcile_needs(args, owner),
+            check_needs=lambda entry: [
+                f"will check: {point}" for point in requirements(owner, entry, agent)
+            ],
         )
     for report in reports:
         _print_report(f"{owner}/{repo.name}", report)
     return 1 if any(report.state in FAILING for report in reports) else 0
+
+
+def _reconcile_needs(
+    args: argparse.Namespace, owner: str
+) -> Callable[[Repo], list[str]] | None:
+    """
+    Return what the narrowed reconcile will need of a repo it cannot run on yet.
+
+    The secret files its credentials conf reads, each looked at for existence only,
+    or that the credentials would be skipped. None without ``--meta``.
+    """
+    if not args.meta:
+        return None
+    creds = _credentials(_release_bot(args), args.board_url)
+    secrets = _secrets(args, _meta(args), owner)
+
+    def needs(entry: Repo) -> list[str]:
+        if creds is None:
+            return [
+                "credentials would be skipped:"
+                " pass --release-bot-app and --release-bot-client-id"
+            ]
+        # DECISION:SEC — existence only: a dry run never reads secret material.
+        files = secret_files(confs.credentials_conf(owner, [entry], creds))
+        found = {True: "present", False: "missing"}
+        paths = [secrets / name for name in files]
+        return [f"needs {path}: {found[path.exists()]}" for path in paths]
+
+    return needs
 
 
 def _narrowed_reconcile(
@@ -342,9 +375,14 @@ def _board(args: argparse.Namespace, run: forge.Run) -> str | None:
 
 
 def _print_report(full: str, report: StepReport) -> None:
-    """Print one step of ``full``'s repo: on one line, or a step that ran with its lines below."""
+    """
+    Print one step of ``full``'s repo, on one line or with its lines below.
+
+    Below go the lines of a reconcile or check that ran, of a FAILED step,
+    and of any step with more than one line.
+    """
     ran = report.step in ("reconcile", "check") and report.state in RAN
-    if ran or report.state == "FAILED":
+    if ran or report.state == "FAILED" or len(report.lines) > 1:
         print(f"{full}: {report.step} {report.state}")
         for line in report.lines:
             print(f"  {line}")

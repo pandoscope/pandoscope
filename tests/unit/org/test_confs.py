@@ -157,7 +157,6 @@ def test_with_setting_refuses_a_conf_without_settings() -> None:
         with_setting('ORG="o"\n', "default_branch", "main", "all")
 
 
-@pytest.mark.xfail(strict=True, reason="finding 6: no secret files are listed")
 def test_secret_files_are_the_files_a_credentials_conf_reads() -> None:
     conf = credentials_conf("my-org", PLAN, full())
     assert secret_files(conf) == [

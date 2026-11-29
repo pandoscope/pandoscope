@@ -46,6 +46,8 @@ def repo_sync(
     reconcile: Callable[[Repo], StepReport] | StepReport | None = None,
     check: Callable[[Repo], StepReport] | None = None,
     dry_run: bool = False,
+    reconcile_needs: Callable[[Repo], list[str]] | None = None,
+    check_needs: Callable[[Repo], list[str]] | None = None,
 ) -> list[StepReport]:
     """
     Bring ``owner/repo`` to ``repo``, one step at a time; return one report per step.
@@ -56,7 +58,9 @@ def repo_sync(
     a StepReport is reported as it is, for a step that cannot run (no meta checkout);
     None leaves the step out, for a caller that reconciles the org as a whole.
     ``check`` runs the check step last; None leaves it out.
-    Under ``dry_run``, a repo that does not exist yet is neither reconciled nor checked.
+    Under ``dry_run``, a repo that does not exist yet is neither reconciled nor checked;
+    ``reconcile_needs`` and ``check_needs`` then say, without a forge call,
+    what those steps will need of it, and the template ref is still resolved.
 
     Each step checks state first and acts only when the state differs.
     ``dry_run`` reports every change and makes none.
@@ -72,11 +76,8 @@ def repo_sync(
         return [failed("exists", error)]
     # The ref is resolved before the repo is created,
     # so a ref the template lacks leaves no empty repo behind.
-    commit = (
-        resolve_template_ref(template_ref, run)
-        if repo.stamped and not names and not dry_run
-        else None
-    )
+    unstamped = repo.stamped and not names
+    commit = resolve_template_ref(template_ref, run) if unstamped else None
     if present:
         exists = StepReport("exists", "exists")
     else:
@@ -89,7 +90,10 @@ def repo_sync(
     reports = [exists]
     try:
         reports.append(
-            _first_commit(owner, repo, workdir, run, stamp, template_ref, names, commit)
+            _first_commit(
+                owner, repo, workdir, run, stamp, template_ref, names, commit,
+                dry_run=dry_run,
+            )
         )
     except (RuntimeError, ValueError) as error:
         return [*reports, failed("first commit", error)]
@@ -103,11 +107,11 @@ def repo_sync(
                 return [*reports, failed("reconcile", error)]
         else:
             # Its reconcilers would find no repo and read that as converged.
-            reports.append(
-                StepReport("reconcile", "would reconcile", ["the repo does not exist yet"])
-            )
+            needs = reconcile_needs(repo) if reconcile_needs else []
+            lines = ["the repo does not exist yet", *needs]
+            reports.append(StepReport("reconcile", "would reconcile", lines))
     if check is not None:
-        reports.append(check_step(repo, check, exists))
+        reports.append(check_step(repo, check, exists, check_needs))
     return reports
 
 
@@ -155,14 +159,21 @@ def failed(step: str, error: Exception) -> StepReport:
     return StepReport(step, "FAILED", lines)
 
 
-def check_step(repo: Repo, check: Callable[[Repo], StepReport], exists: StepReport) -> StepReport:
+def check_step(
+    repo: Repo,
+    check: Callable[[Repo], StepReport],
+    exists: StepReport,
+    needs: Callable[[Repo], list[str]] | None = None,
+) -> StepReport:
     """
     Run ``check`` for ``repo``, unless its ``exists`` step found no repo and made none.
 
-    Returns the check's report, a skipped one, or a FAILED one when the check raised.
+    Returns the check's report, a FAILED one when the check raised,
+    or a skipped one, which carries the lines ``needs`` gives.
     """
     if exists.state in ("would create", "MANUAL"):
-        return StepReport("check", "skipped", ["the repo does not exist yet"])
+        lines = ["the repo does not exist yet", *(needs(repo) if needs else [])]
+        return StepReport("check", "skipped", lines)
     try:
         return check(repo)
     except (RuntimeError, ValueError) as error:
@@ -212,12 +223,14 @@ def _first_commit(
     template_ref: str,
     names: list[str],
     commit: str | None,
+    *,
+    dry_run: bool,
 ) -> StepReport:
     """
     Make the stamp main's first commit, unless main has commits already.
 
     ``names`` are the repo's branches; ``commit`` is the full hash
-    ``template_ref`` resolved to, None under a dry run.
+    ``template_ref`` resolved to, None when main has commits.
     A repository with commits but no main is the principal's to sort out:
     stamping it would put an unrelated history beside its own.
     """
@@ -232,7 +245,10 @@ def _first_commit(
             [f"{owner}/{repo.name} has commits on {', '.join(names)} but no main; not stamped"],
         )
     if commit is None:
-        return StepReport("first commit", "would stamp", [f"at {template_ref}"])
-    stamp_first_commit(owner, repo, workdir, run, stamp, template_ref, commit)
+        msg = f"no template commit resolved to stamp {owner}/{repo.name} at"
+        raise ValueError(msg)
     lines = [f"at {template_ref}, commit {commit}"]
+    if dry_run:
+        return StepReport("first commit", "would stamp", lines)
+    stamp_first_commit(owner, repo, workdir, run, stamp, template_ref, commit)
     return StepReport("first commit", "stamped", lines)
