@@ -151,6 +151,11 @@ def ensure_board(org: str, run: Run, *, dry_run: bool) -> tuple[str | None, str]
     return created.strip(), "created"
 
 
+def caller(run: Run) -> str:
+    """Return the login gh acts as; raises what ``run`` raises."""
+    raise NotImplementedError
+
+
 def repo_present(owner: str, name: str, run: Run) -> bool:
     """
     Return whether ``owner/name`` exists on the forge; ``owner`` is an org or a user.
