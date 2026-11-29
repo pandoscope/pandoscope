@@ -211,7 +211,6 @@ def test_a_failed_repo_is_printed_with_what_was_done_and_fails_the_run(
     assert code == 1
 
 
-@pytest.mark.xfail(strict=True, reason="finding 12: an absent repo reads as reconciled")
 def test_a_dry_run_never_calls_a_repo_that_does_not_exist_converged(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

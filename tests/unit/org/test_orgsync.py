@@ -104,7 +104,6 @@ def test_a_reconcile_that_fails_is_reported_and_nothing_is_checked() -> None:
     assert not any(event.startswith("check") for event in recorder.events)
 
 
-@pytest.mark.xfail(strict=True, reason="finding 12: an absent repo reads as reconciled")
 def test_a_dry_run_reports_a_repo_it_found_absent_as_reconciled_once_created() -> None:
     """The org's reconcilers filter the live listing, so an absent repo is not in it."""
     recorder = Recorder(exists="would create")

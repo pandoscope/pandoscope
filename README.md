@@ -302,6 +302,9 @@ and it refuses a `--secrets` directory that does not exist,
 because `org init` seeds the one it finds missing.
 It exits 1 while any reconciler reports DRIFT or MANUAL lines,
 a check reports MISSING, or a step fails.
+A dry run reports a planned repo that does not exist yet as
+`reconcile would reconcile (the repo does not exist yet)`,
+and a reconciler's `converged` then covers only the repos that exist, and says so.
 A repo whose `repo sync` fails ends the run before the next repo and the reconcile,
 because the reconcile would protect a `main` its **stamp** has yet to reach.
 

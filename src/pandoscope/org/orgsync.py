@@ -48,6 +48,8 @@ def sync_org(
     because the reconcile protects main and the stamp is a direct push to it;
     the check runs last, so it sees what the reconcile placed.
     ``check`` None leaves the checks out.
+    A repo a dry run found absent gets a "would reconcile" step of its own,
+    because the org's reconcile cannot reach it.
     ``sync_repo``, ``reconcile`` and ``check`` carry ``--dry-run`` through their own bindings.
     A failed step stops the run: a repo whose sync reports FAILED
     ends it before the next repo and the reconcile,
@@ -63,6 +65,12 @@ def sync_org(
         repos[repo.name] = sync_repo(repo)
         if any(report.state == "FAILED" for report in repos[repo.name]):
             return OrgResult(repos, [])
+        if repos[repo.name][0].state == "would create":
+            # As repo sync does: the reconcilers filter the live listing,
+            # so a repo a dry run found absent is not reconciled, and not converged.
+            repos[repo.name].append(
+                StepReport("reconcile", "would reconcile", ["the repo does not exist yet"])
+            )
     try:
         outcomes = reconcile(org, plan)
     except (RuntimeError, ValueError) as error:
