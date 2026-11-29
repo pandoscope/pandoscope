@@ -112,6 +112,15 @@ def stamp_first_commit(
     run(["git", *GH_CREDENTIAL, "push", url, "main"], checkout)
 
 
+def check_hooks(checkout: Path, run: Run) -> list[str]:
+    """
+    Run the stamp's own hooks over every file of ``checkout``, as the template's CI does.
+
+    Returns the summary of what failed, empty when every hook passed.
+    """
+    raise NotImplementedError
+
+
 def stamp_message(
     repo: Repo,
     template_ref: str,
