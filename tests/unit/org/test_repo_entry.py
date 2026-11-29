@@ -93,3 +93,37 @@ def test_a_repo_entry_without_a_required_field_is_refused_by_name(
 ) -> None:
     with pytest.raises(ValueError, match=f"repo='lean'.*{named}"):
         read_entry(entry_file(tmp_path, text))
+
+
+@pytest.mark.xfail(strict=True, reason="finding 11: the file is read loosely")
+@pytest.mark.parametrize(
+    ("text", "named"),
+    [
+        (ENTRY + "repo:\n  name: other\n", "repo.*more than once"),
+        (
+            ENTRY.replace("  kind: code\n", "  kind: code\n  kind: docs\n"),
+            "kind.*more than once",
+        ),
+        (ENTRY + "privat: false\n", "privat"),
+        (ENTRY + "  privat: false\n", "privat"),
+        (ENTRY + '  private: "false"\n', "private"),
+        (ENTRY + "  direct_pushes: 1\n", "direct_pushes"),
+        (
+            ENTRY.replace(
+                "repo:\n  name: lean\n  kind: code\n  purpose: A trial project.\n",
+                "repo:\n  - {name: lean, kind: code, purpose: p}\n",
+            ),
+            "one entry, not a list",
+        ),
+    ],
+)
+def test_a_loosely_written_repo_mode_file_is_refused_naming_the_key(
+    tmp_path: Path, text: str, named: str
+) -> None:
+    with pytest.raises(ValueError, match=named):
+        read_entry(entry_file(tmp_path, text))
+
+
+def test_a_boolean_private_is_read(tmp_path: Path) -> None:
+    _, repo = read_entry(entry_file(tmp_path, ENTRY + "  private: false\n"))
+    assert not repo.private
