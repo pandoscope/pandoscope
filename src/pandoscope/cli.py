@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 from pathlib import Path
 
 import yaml
@@ -309,26 +310,13 @@ def main(argv: list[str] | None = None) -> int:
         print(composition.render_text, end="")
     if args.command == "order":
         return run_order_check(args.files)
-    if args.command == "repo":
-        return run_repo_sync(args)
-    if args.command == "org" and args.org_command == "plan":
-        return run_org_plan(args)
-    if args.command == "org" and args.org_command == "sync":
-        return run_org_sync(args)
-    if args.command == "org" and not args.plan:
-        missing = [
-            flag
-            for flag, value in (
-                ("--project", args.project),
-                ("--description", args.description),
-                ("--approver", args.approver),
-            )
-            if not value
-        ]
-        if missing:
-            build_parser().error(f"without --plan, org init needs {', '.join(missing)}")
-    if args.command == "org":
-        return run_org_init(args)
+    if args.command in ("repo", "org"):
+        try:
+            return run_org_or_repo(args)
+        except ValueError as error:
+            # A refusal names what is wrong; a traceback would bury it (#71).
+            print(f"error: {error}", file=sys.stderr)
+            return 2
     if args.command == "shortcodes":
         return run_shortcodes_check(args.file)
     return 0
@@ -354,6 +342,33 @@ def run_shortcodes_check(file: str) -> int:
         return 1
     print(f"{path}: ok")
     return 0
+
+
+def run_org_or_repo(args: argparse.Namespace) -> int:
+    """
+    Run the ``repo`` or ``org`` command ``args`` names; return its exit code.
+
+    Raises ValueError for a refusal, and what the command raises.
+    """
+    if args.command == "repo":
+        return run_repo_sync(args)
+    if args.command == "org" and args.org_command == "plan":
+        return run_org_plan(args)
+    if args.command == "org" and args.org_command == "sync":
+        return run_org_sync(args)
+    if args.command == "org" and not args.plan:
+        missing = [
+            flag
+            for flag, value in (
+                ("--project", args.project),
+                ("--description", args.description),
+                ("--approver", args.approver),
+            )
+            if not value
+        ]
+        if missing:
+            build_parser().error(f"without --plan, org init needs {', '.join(missing)}")
+    return run_org_init(args)
 
 
 def run_order_check(files: list[str]) -> int:

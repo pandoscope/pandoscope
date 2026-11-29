@@ -330,6 +330,8 @@ Without `--meta` the reconcile step is skipped.
 A dry run neither reconciles nor checks a repository that does not exist yet.
 The command exits 1 when a step reports MISSING or DRIFT;
 a MANUAL line names what someone else must do and does not fail the run.
+A refusal, such as an invalid file, prints `error: <message>` and exits 2,
+as it does for the `org` commands.
 
 More commands land as the tool grows.
 
