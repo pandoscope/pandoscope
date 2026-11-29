@@ -157,7 +157,7 @@ def read_entry(path: Path) -> tuple[str, Repo]:
         msg = f"repo-mode file {path} holds no mapping"
         raise ValueError(msg)
     if "repos" in data or "org" in data:
-        msg = f"{path} is an org file, not a repo-mode file; give it to the org commands"
+        msg = f"{path} is an org file, not a repo-mode file; give it to org commands"
         raise ValueError(msg)
     _known(path, "the repo-mode file", data, REPO_FILE_KEYS)
     owner = data.get("owner")
@@ -240,7 +240,8 @@ def _check_entry(path: Path, entry: object, where: str) -> None:
 
 
 def _check_name(path: Path, name: object) -> None:
-    if not isinstance(name, str) or not REPO_NAME.fullmatch(name) or name in (".", ".."):
+    named = isinstance(name, str) and REPO_NAME.fullmatch(name)
+    if not named or name in (".", ".."):
         msg = (
             f"{path} has repo name={name!r};"
             " expected 1 to 100 of letters, digits, '.', '_' and '-'"
@@ -255,7 +256,10 @@ def _repo(org: str, entry: dict[str, Any], gate: dict[str, str]) -> Repo:
         msg = f"repo={name!r} has kind={kind!r}; expected one of {KINDS}"
         raise ValueError(msg)
     if kind != "store" and "store" in entry:
-        msg = f"repo={name!r} of kind={kind!r} has store={entry['store']!r}; only a store has one"
+        msg = (
+            f"repo={name!r} of kind={kind!r} has store={entry['store']!r};"
+            " only a store has one"
+        )
         raise ValueError(msg)
     if kind == "store" and entry.get("store") not in STORES:
         msg = (

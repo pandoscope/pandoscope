@@ -258,10 +258,13 @@ def narrowing(
     """
     names = [repo.name for repo in plan]
     if only not in names:
-        msg = f"cannot narrow the reconcile of org={org!r} to repo={only!r}: the plan holds {names}"
+        msg = (
+            f"cannot narrow the reconcile of org={org!r} to repo={only!r}:"
+            f" the plan holds {names}"
+        )
         raise ValueError(msg)
     require_narrowing(meta)
-    # DECISION:SCOPE — a narrowed run never seeds (meta skips the seed under SYNC_REPOS),
-    # and making the directory here would read as seeded to org init.
+    # DECISION:SCOPE — a narrowed run never seeds (meta skips the seed under
+    # SYNC_REPOS), and making the directory here would read as seeded to org init.
     require_seeded(org, secrets)
     return {"SYNC_REPOS": f"only:{only}"}

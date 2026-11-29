@@ -156,9 +156,10 @@ def test_a_store_field_on_an_entry_that_is_no_store_is_refused(tmp_path: Path) -
 
 def test_names_differing_only_in_case_are_refused_as_twins(tmp_path: Path) -> None:
     text = one_repo(
-        "  - {name: App, kind: code, purpose: p}\n  - {name: app, kind: docs, purpose: q}\n"
+        "  - {name: App, kind: code, purpose: p}\n"
+        "  - {name: app, kind: docs, purpose: q}\n"
     )
-    with pytest.raises(ValueError, match="(?i)app"):
+    with pytest.raises(ValueError, match=r"(?i)app"):
         read_plan(plan_file(tmp_path, text), "o")
 
 
@@ -179,7 +180,9 @@ def test_names_differing_only_in_case_are_refused_as_twins(tmp_path: Path) -> No
         "a" * 101,
     ],
 )
-def test_a_repo_name_the_forge_would_not_accept_is_refused(tmp_path: Path, name: str) -> None:
+def test_a_repo_name_the_forge_would_not_accept_is_refused(
+    tmp_path: Path, name: str
+) -> None:
     text = one_repo(f'  - {{name: "{name}", kind: plain, purpose: p}}\n')
     with pytest.raises(ValueError, match="repo name"):
         read_plan(plan_file(tmp_path, text), "o")
@@ -191,10 +194,13 @@ def test_every_name_the_forge_accepts_is_read(tmp_path: Path, name: str) -> None
     assert [repo.name for repo in read_plan(plan_file(tmp_path, text), "o")] == [name]
 
 
-@pytest.mark.parametrize("login", ["h$(id)", "a b", "-lead", "trail-", "a--b", "a_b", "a" * 40, ""])
+@pytest.mark.parametrize(
+    "login", ["h$(id)", "a b", "-lead", "trail-", "a--b", "a_b", "a" * 40, ""]
+)
 def test_an_approver_that_is_no_login_is_refused(tmp_path: Path, login: str) -> None:
     text = (
-        f'org: o\napprovers: [human, "{login}"]\nrepos:\n  - {{name: a, kind: plain, purpose: p}}\n'
+        f'org: o\napprovers: [human, "{login}"]\n'
+        "repos:\n  - {name: a, kind: plain, purpose: p}\n"
     )
     with pytest.raises(ValueError, match="approver"):
         read_plan(plan_file(tmp_path, text), "o")

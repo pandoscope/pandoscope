@@ -9,7 +9,6 @@ from pandoscope.cli import build_parser, main
 from pandoscope.org.command import run_org_init
 from pandoscope.org.plan import default_plan
 from pandoscope.org.planfile import read_plan
-
 from pandoscope.org.seed import ANSWERS_FILE
 
 from .fakes import UNSEEN, FakeRun

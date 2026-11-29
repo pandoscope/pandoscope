@@ -122,7 +122,7 @@ def test_find_board_refuses_to_guess_between_open_projects() -> None:
 
 
 def test_run_failure_carries_stdout_too(tmp_path: Path) -> None:
-    """prek reports a failing hook on stdout."""
+    """A failing hook is reported on stdout by prek."""
     with pytest.raises(RuntimeError, match=r"(?s)stdout: hook failed.*stderr: boom"):
         run(["sh", "-c", "echo hook failed; echo boom >&2; exit 1"], tmp_path)
 

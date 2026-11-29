@@ -42,7 +42,7 @@ def sync_org(
     check: Check | None = None,
 ) -> OrgResult:
     """
-    Bring ``org`` to ``plan``: repo sync for every entry, the org's reconcile, then the checks.
+    Bring ``org`` to ``plan``: repo sync per entry, the org's reconcile, the checks.
 
     Every repo is synced before the reconcile,
     because the reconcile protects main and the stamp is a direct push to it;
@@ -50,7 +50,7 @@ def sync_org(
     ``check`` None leaves the checks out.
     A repo a dry run found absent gets a "would reconcile" step of its own,
     because the org's reconcile cannot reach it.
-    ``sync_repo``, ``reconcile`` and ``check`` carry ``--dry-run`` through their own bindings.
+    ``sync_repo``, ``reconcile`` and ``check`` carry ``--dry-run`` in their bindings.
     A failed step stops the run: a repo whose sync reports FAILED
     ends it before the next repo and the reconcile,
     because the reconcile would protect a main its stamp has yet to reach;
@@ -69,7 +69,9 @@ def sync_org(
             # As repo sync does: the reconcilers filter the live listing,
             # so a repo a dry run found absent is not reconciled, and not converged.
             repos[repo.name].append(
-                StepReport("reconcile", "would reconcile", ["the repo does not exist yet"])
+                StepReport(
+                    "reconcile", "would reconcile", ["the repo does not exist yet"]
+                )
             )
     try:
         outcomes = reconcile(org, plan)
@@ -78,5 +80,7 @@ def sync_org(
     checks: dict[str, StepReport] = {}
     if check is not None:
         # repo sync reports its exists step first.
-        checks = {repo.name: check_step(repo, check, repos[repo.name][0]) for repo in plan}
+        checks = {
+            repo.name: check_step(repo, check, repos[repo.name][0]) for repo in plan
+        }
     return OrgResult(repos, outcomes, checks)

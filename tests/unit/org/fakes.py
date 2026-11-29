@@ -58,7 +58,8 @@ class FakeRun:
             )
         if _repo_lookup(cmd):
             # Unless a table says otherwise, the fake forge is a new org.
-            msg = f"command failed (exit 1): {' '.join(cmd)}\nstderr: Not Found (HTTP 404)"
+            msg = f"command failed (exit 1): {' '.join(cmd)}"
+            msg += "\nstderr: Not Found (HTTP 404)"
             raise RuntimeError(msg)
         return ""
 
@@ -67,7 +68,7 @@ class FakeRun:
 
 
 def _repo_lookup(cmd: Sequence[str]) -> bool:
-    """Whether ``cmd`` is repo sync's existence lookup, ``gh api repos/<owner>/<name> --jq .name``."""
+    """Whether ``cmd`` is the lookup ``gh api repos/<owner>/<name> --jq .name``."""
     return (
         tuple(cmd[:2]) == ("gh", "api")
         and len(cmd) == 5

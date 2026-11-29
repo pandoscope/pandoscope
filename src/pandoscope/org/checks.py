@@ -10,7 +10,6 @@ from pandoscope.org.forge import Run
 from pandoscope.org.plan import Repo
 from pandoscope.org.reposync import StepReport
 
-
 # The rulesets meta's repo-rulesets.conf places; a repo that takes direct pushes
 # carries only the first, as the conf's `except:` scopes say.
 RULESETS = ("verified-signatures", "protect-main", "require-ci-ok")
@@ -50,23 +49,42 @@ def check_repo(owner: str, repo: Repo, agent: str | None, run: Run) -> StepRepor
     """
     full = f"{owner}/{repo.name}"
     lines: list[str] = []
-    meta = run(["gh", "api", f"repos/{full}", "--jq", '"\\(.visibility) \\(.default_branch)"'], None)
+    meta = run(
+        ["gh", "api", f"repos/{full}", "--jq", '"\\(.visibility) \\(.default_branch)"'],
+        None,
+    )
     visibility, branch = meta.split()
     want = "private" if repo.private else "public"
-    lines.append(_line(visibility == want, f"{full} is {visibility}", f"the entry says {want}"))
     lines.append(
-        _line(branch == "main", f"{full}'s default branch is {branch}", "it should be main")
+        _line(visibility == want, f"{full} is {visibility}", f"the entry says {want}")
+    )
+    lines.append(
+        _line(
+            branch == "main",
+            f"{full}'s default branch is {branch}",
+            "it should be main",
+        )
     )
     lines.extend(_rulesets(full, repo, run))
     if agent is None:
         lines.append(f"MISSING {full}: no agent named; add agent: <login> to the file")
     else:
         permission = run(
-            ["gh", "api", f"repos/{full}/collaborators/{agent}/permission", "--jq", ".permission"],
+            [
+                "gh",
+                "api",
+                f"repos/{full}/collaborators/{agent}/permission",
+                "--jq",
+                ".permission",
+            ],
             None,
         ).strip()
         lines.append(
-            _line(permission in PUSH, f"{agent} has {permission} on {full}", "it needs write")
+            _line(
+                permission in PUSH,
+                f"{agent} has {permission} on {full}",
+                "it needs write",
+            )
         )
     for state in ("MISSING", "MANUAL"):
         if any(line.startswith(state) for line in lines):
@@ -86,7 +104,10 @@ def _rulesets(full: str, repo: Repo, run: Run) -> list[str]:
         ]
     present = set(out.split())
     wanted = DIRECT_PUSH_RULESETS if repo.direct_pushes else RULESETS
-    return [_line(name in present, f"{full} has ruleset {name}", "it is not there") for name in wanted]
+    return [
+        _line(name in present, f"{full} has ruleset {name}", "it is not there")
+        for name in wanted
+    ]
 
 
 def _line(ok: bool, fact: str, gap: str) -> str:
