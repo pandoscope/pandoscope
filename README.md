@@ -343,8 +343,11 @@ with `SYNC_REPOS=only:<name>`, so they touch this repository and nothing else.
 It refuses a meta checkout whose `scripts/lib/scope.sh` does not declare
 the contract line `SYNC_REPOS_CONTRACT=1` (pandoscope/meta#212),
 because its reconcilers might ignore `SYNC_REPOS` and reconcile the whole org instead.
-It also refuses a `--secrets` directory that does not exist (`org init` makes it),
-and it takes the reconcile options `org init` takes;
+It also refuses a `--secrets` directory that does not exist:
+pass the one that holds the org's secret material
+(`org init` makes a fresh one, for a new org).
+The run writes its generated confs and the reconcilers' state into that directory.
+The command takes the reconcile options `org init` takes;
 without `--board-url` the credentials name no board.
 Without `--release-bot-app` and `--release-bot-client-id`
 the credentials reconciler is skipped, so the repository gets no Actions variables,

@@ -314,7 +314,6 @@ def test_a_skipped_credentials_run_names_the_two_flags(tmp_path: Path) -> None:
     assert "then re-run" not in line
 
 
-@pytest.mark.xfail(strict=True, reason="finding 3: the refusal points at org init")
 def test_a_missing_secrets_dir_asks_for_the_org_s_own(tmp_path: Path) -> None:
     """An org that runs has its secret material; org init would reconcile it all."""
     with pytest.raises(ValueError) as refused:
