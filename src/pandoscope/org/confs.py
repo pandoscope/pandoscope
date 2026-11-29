@@ -121,3 +121,12 @@ def credentials_conf(org: str, plan: list[Repo], creds: Credentials) -> str:
         f'MANAGED_APPS=(\n    "{creds.app_slug}"\n)\n\n'
         f"CREDENTIALS=(\n{body}\n)\n"
     )
+
+
+def secret_files(conf: str) -> list[str]:
+    """
+    Return the files a credentials ``conf`` reads its secrets from.
+
+    Each is a name relative to the reconciler's secrets directory.
+    """
+    raise NotImplementedError

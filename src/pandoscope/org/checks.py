@@ -20,6 +20,11 @@ PUSH = ("write", "maintain", "admin")
 PLAN_REFUSAL = "Upgrade to GitHub Pro"
 
 
+def requirements(owner: str, repo: Repo, agent: str | None) -> list[str]:
+    """Return what ``check_repo`` will require of ``owner/repo``, read from the entry alone."""
+    raise NotImplementedError
+
+
 def check_repo(owner: str, repo: Repo, agent: str | None, run: Run) -> StepReport:
     """
     Check ``owner/repo`` against its entry and report it as the "check" step.
