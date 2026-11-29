@@ -58,7 +58,6 @@ def test_org_init_without_a_plan_file_reports_missing_flags_as_usage(
     assert exit_.value.code == 2
 
 
-@pytest.mark.xfail(strict=True, reason="finding 10: a refusal is a traceback")
 def test_a_refusal_prints_its_message_and_exits_two(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

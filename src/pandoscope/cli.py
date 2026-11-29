@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 from pathlib import Path
 
 import yaml
@@ -270,6 +271,22 @@ def main(argv: list[str] | None = None) -> int:
         print(run_compose(args.session_root).render_text, end="")
     if args.command == "order":
         return run_order_check(args.files)
+    if args.command in ("repo", "org"):
+        try:
+            return run_org_or_repo(args)
+        except ValueError as error:
+            # A refusal names what is wrong; a traceback would bury it (#71).
+            print(f"error: {error}", file=sys.stderr)
+            return 2
+    return 0
+
+
+def run_org_or_repo(args: argparse.Namespace) -> int:
+    """
+    Run the ``repo`` or ``org`` command ``args`` names; return its exit code.
+
+    Raises ValueError for a refusal, and what the command raises.
+    """
     if args.command == "repo":
         return run_repo_sync(args)
     if args.command == "org" and args.org_command == "plan":
@@ -288,9 +305,7 @@ def main(argv: list[str] | None = None) -> int:
         ]
         if missing:
             build_parser().error(f"without --plan, org init needs {', '.join(missing)}")
-    if args.command == "org":
-        return run_org_init(args)
-    return 0
+    return run_org_init(args)
 
 
 def run_order_check(files: list[str]) -> int:
