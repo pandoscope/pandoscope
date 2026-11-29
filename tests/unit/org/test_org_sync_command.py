@@ -209,3 +209,20 @@ def test_a_failed_repo_is_printed_with_what_was_done_and_fails_the_run(
     assert "o/app" not in out
     assert fake_exec.calls == []
     assert code == 1
+
+
+@pytest.mark.xfail(strict=True, reason="finding 12: an absent repo reads as reconciled")
+def test_a_dry_run_never_calls_a_repo_that_does_not_exist_converged(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    run_org_sync(
+        build_parser().parse_args(sync_args(org_meta(tmp_path), "--dry-run")),
+        run=FakeRun(),
+        exec_=FakeExec(),
+        stamp_with=stamp_answers,
+    )
+    out = capsys.readouterr().out
+    assert "; reconcile would reconcile (the repo does not exist yet)\n" in out
+    assert "settings: converged\n" not in out
+    once = "meta, app would be reconciled once created"
+    assert f"settings: converged on the repos that exist; {once}\n" in out
