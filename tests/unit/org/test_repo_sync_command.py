@@ -241,7 +241,6 @@ def test_a_failed_step_is_printed_after_the_steps_done_and_fails_the_run(
     assert code == 1
 
 
-@pytest.mark.xfail(strict=True, reason="finding 2: a skipped step reads converged")
 def test_without_the_release_bot_flags_the_reconcile_is_incomplete(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

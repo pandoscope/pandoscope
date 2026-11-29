@@ -308,9 +308,12 @@ def test_a_dry_run_does_not_reconcile_a_repo_that_does_not_exist_yet(tmp_path: P
         ),
         ([Outcome("settings", 1, [])], "DRIFT", ["settings: exit 1 with no DRIFT or MANUAL line"]),
         (
-            [Outcome("credentials", None, ["skipped: create the app"]), Outcome("settings", 0, [])],
-            "converged",
-            ["credentials: skipped: create the app"],
+            [
+                Outcome("credentials", None, ["skipped: no app"]),
+                Outcome("settings", 0, []),
+            ],
+            "incomplete",
+            ["credentials: skipped: no app"],
         ),
     ],
 )
@@ -497,7 +500,6 @@ def test_a_repo_left_to_its_owner_is_not_checked() -> None:
     assert report == StepReport("check", "skipped", ["the repo does not exist yet"])
 
 
-@pytest.mark.xfail(strict=True, reason="finding 2: a skipped step reads converged")
 def test_a_reconcile_with_a_skipped_reconciler_is_incomplete_never_converged() -> None:
     skipped = Outcome("credentials", None, ["skipped: no release-bot app given"])
     report = reconcile_report([Outcome("settings", 0, []), skipped])

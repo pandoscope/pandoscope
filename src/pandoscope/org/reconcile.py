@@ -206,7 +206,12 @@ def reconcile(
             Outcome(
                 "credentials",
                 None,
-                ["skipped: create the org's release-bot GitHub App, then re-run"],
+                [
+                    "skipped: no release-bot app given, so no Actions variables,"
+                    " secrets or merge-bot switch are placed; pass --release-bot-app"
+                    " and --release-bot-client-id with the org's release-bot GitHub App"
+                    " (created first if the org has none)"
+                ],
             )
         )
     else:

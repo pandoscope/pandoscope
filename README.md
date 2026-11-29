@@ -316,7 +316,9 @@ a key named twice, a key the format does not know,
 and a `private` or `direct_pushes` that is not `true` or `false` are refused by name.
 
 ```sh
-pandoscope repo sync pandoscope.yml --meta ~/src/meta --dry-run
+pandoscope repo sync pandoscope.yml --meta ~/src/meta \
+  --release-bot-app my-release-bot --release-bot-client-id Iv23... \
+  --dry-run
 ```
 
 The command runs four steps, each checking state before it acts:
@@ -344,6 +346,9 @@ because its reconcilers might ignore `SYNC_REPOS` and reconcile the whole org in
 It also refuses a `--secrets` directory that does not exist (`org init` makes it),
 and it takes the reconcile options `org init` takes;
 without `--board-url` the credentials name no board.
+Without `--release-bot-app` and `--release-bot-client-id`
+the credentials reconciler is skipped, so the repository gets no Actions variables,
+secrets or merge-bot switch, and the reconcile step reports `incomplete`, never `converged`.
 Without `--meta` the reconcile step is skipped.
 A dry run neither reconciles nor checks a repository that does not exist yet.
 The forge answers "not found" for a private repository the caller cannot read,

@@ -303,7 +303,6 @@ def test_the_contract_line_is_what_the_guard_accepts(tmp_path: Path) -> None:
     require_narrowing(meta)
 
 
-@pytest.mark.xfail(strict=True, reason="finding 2: the hint assumes no app exists")
 def test_a_skipped_credentials_run_names_the_two_flags(tmp_path: Path) -> None:
     meta, secrets = fake_meta(tmp_path), tmp_path / "secrets"
     secrets.mkdir()
