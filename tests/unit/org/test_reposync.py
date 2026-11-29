@@ -433,3 +433,70 @@ def test_a_reconcile_that_fails_is_reported_and_nothing_is_checked(
     assert (reports[-1].step, reports[-1].state) == ("reconcile", "FAILED")
     assert "bad conf" in reports[-1].lines[0]
     assert checked == []
+
+
+USER = ("gh", "api", "user")
+CREATE = ("gh", "repo", "create")
+
+
+@pytest.mark.xfail(strict=True, reason="finding 8: a 404 reads as absent")
+def test_a_dry_run_says_an_unseen_repo_may_be_private_not_only_absent(
+    tmp_path: Path,
+) -> None:
+    """The forge answers 404 for a private repository the caller cannot read."""
+    fake = FakeRun({USER: "helper-bot\n"}, errors={VIEW: NOT_FOUND})
+    reports = sync(fake, FakeStamp(), tmp_path, dry_run=True)
+
+    assert reports["exists"] == StepReport(
+        "exists",
+        "would create",
+        ["not visible to helper-bot: absent, or private and unreadable"],
+    )
+
+
+@pytest.mark.xfail(strict=True, reason="finding 8: a taken name is a bare forge error")
+def test_a_create_refused_because_the_name_exists_says_so(tmp_path: Path) -> None:
+    taken = "command failed (exit 1)\nstderr: Name already exists on this account"
+    fake = FakeRun({USER: "helper-bot\n"}, errors={VIEW: NOT_FOUND, CREATE: taken})
+    reports = sync(fake, FakeStamp(), tmp_path)
+
+    assert list(reports) == ["exists"]
+    assert reports["exists"].state == "FAILED"
+    first = reports["exists"].lines[0]
+    assert "o/app exists" in first
+    assert "helper-bot cannot see it" in first
+
+
+@pytest.mark.xfail(strict=True, reason="finding 9: a refused create is a failure")
+@pytest.mark.parametrize(
+    "refusal",
+    [
+        "stderr: HTTP 403: Resource not accessible by integration",
+        "stderr: GraphQL: helper-bot does not have the correct permissions"
+        " to execute `CreateRepository` (createRepository)",
+        "stderr: HTTP 422: Visibility can't be private: insufficient permissions",
+    ],
+)
+def test_a_caller_who_may_not_create_repos_gets_a_manual_step_naming_the_owner(
+    tmp_path: Path, refusal: str
+) -> None:
+    fake = FakeRun(
+        {USER: "helper-bot\n"},
+        errors={VIEW: NOT_FOUND, CREATE: f"command failed (exit 1)\n{refusal}"},
+    )
+    stamp = FakeStamp()
+    reports = sync(fake, stamp, tmp_path)
+
+    assert list(reports) == ["exists"]
+    assert reports["exists"].state == "MANUAL"
+    line = reports["exists"].lines[0]
+    assert "helper-bot may not create repositories under o" in line
+    assert "an owner of o creates o/app" in line
+    assert stamp.calls == []
+
+
+@pytest.mark.xfail(strict=True, reason="finding 9: a refused create is a failure")
+def test_a_repo_left_to_its_owner_is_not_checked() -> None:
+    manual = StepReport("exists", "MANUAL", ["an owner of o creates o/app"])
+    report = check_step(APP, lambda repo: StepReport("check", "OK"), manual)
+    assert report == StepReport("check", "skipped", ["the repo does not exist yet"])

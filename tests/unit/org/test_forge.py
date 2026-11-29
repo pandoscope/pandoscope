@@ -7,6 +7,7 @@ import pytest
 
 from pandoscope.org.forge import (
     CommandNotFound,
+    caller,
     create_repo,
     ensure_board,
     find_board,
@@ -129,3 +130,10 @@ def test_run_failure_carries_stdout_too(tmp_path: Path) -> None:
 def test_a_command_that_is_not_installed_raises_command_not_found() -> None:
     with pytest.raises(CommandNotFound, match="no-such-command-here"):
         run(["no-such-command-here", "--version"])
+
+
+@pytest.mark.xfail(strict=True, reason="finding 8: no caller lookup")
+def test_caller_is_the_login_gh_acts_as() -> None:
+    fake = FakeRun({("gh", "api", "user"): "helper-bot\n"})
+    assert caller(fake) == "helper-bot"
+    assert fake.commands() == [("gh", "api", "user", "--jq", ".login")]
