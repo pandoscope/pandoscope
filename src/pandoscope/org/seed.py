@@ -31,6 +31,15 @@ class Stamp(Protocol):
         """Render the scaffold into ``directory``."""
 
 
+def resolve_template_ref(ref: str, run: Run) -> str:
+    """
+    Return the full commit hash the template's ``ref`` names: a tag, a branch or a commit.
+
+    Raises ValueError when the template has no such ref.
+    """
+    raise NotImplementedError
+
+
 def stamp_first_commit(
     owner: str,
     repo: Repo,

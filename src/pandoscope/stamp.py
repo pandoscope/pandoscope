@@ -23,6 +23,11 @@ def parse_data(pairs: list[str]) -> dict[str, str]:
     return data
 
 
+def copier_version() -> str:
+    """Return the version of the copier that ``stamp`` runs."""
+    raise NotImplementedError
+
+
 def stamp(
     directory: str,
     data: dict[str, str] | None = None,
