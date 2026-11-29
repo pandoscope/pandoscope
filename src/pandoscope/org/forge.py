@@ -1,4 +1,4 @@
-"""The forge side of org init: list and create repos through the gh CLI."""
+"""The forge side of the org and repo commands: look up and create repos through the gh CLI."""
 
 from __future__ import annotations
 
@@ -29,26 +29,6 @@ def run(cmd: Sequence[str], cwd: Path | None = None) -> str:
         )
         raise RuntimeError(msg) from error
     return done.stdout
-
-
-def existing_repos(org: str, run: Run) -> set[str]:
-    """Return the names of the repos ``org`` already holds."""
-    out = run(
-        [
-            "gh",
-            "repo",
-            "list",
-            org,
-            "--limit",
-            "1000",
-            "--json",
-            "name",
-            "--jq",
-            ".[].name",
-        ],
-        None,
-    )
-    return {line for line in out.splitlines() if line}
 
 
 def create_repo(org: str, repo: Repo, run: Run) -> None:

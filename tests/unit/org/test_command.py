@@ -15,6 +15,12 @@ from pandoscope.org.seed import ANSWERS_FILE
 from .fakes import FakeRun
 from .test_reconcile import FakeExec, fake_meta
 
+# o/meta is on the forge with a main; every other repo is absent.
+META_EXISTS = {
+    ("gh", "api", "repos/o/meta", "--jq", ".name"): "meta\n",
+    ("gh", "api", "repos/o/meta/branches"): "main\n",
+}
+
 
 def args(meta: Path, *extra: str) -> argparse.Namespace:
     return build_parser().parse_args(
@@ -39,7 +45,7 @@ def test_dry_run_prints_the_plan_and_every_reconciler(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     meta = fake_meta(tmp_path)
-    fake = FakeRun({("gh", "repo", "list"): "meta\n"})
+    fake = FakeRun(META_EXISTS)
     code = run_org_init(
         args(meta, "--dry-run", "--secrets", str(tmp_path / "s")),
         run=fake,
@@ -47,7 +53,7 @@ def test_dry_run_prints_the_plan_and_every_reconciler(
     )
     out = capsys.readouterr().out
     assert code == 0
-    assert "o/meta: exists" in out
+    assert "o/meta: exists exists; first commit present" in out
     assert "o/app: exists would create; first commit would stamp" in out
     assert "settings: converged" in out
     assert "credentials: skipped" in out
@@ -208,7 +214,7 @@ def test_a_plan_file_brings_every_repo_it_names(
     meta = fake_meta(tmp_path)
     plan = tmp_path / "org.yml"
     plan.write_text(PLAN_FILE)
-    fake = FakeRun({("gh", "repo", "list"): "meta\n"})
+    fake = FakeRun(META_EXISTS)
     code = run_org_init(
         plan_args(meta, plan, "--dry-run", "--secrets", str(tmp_path / "s")),
         run=fake,
@@ -216,7 +222,7 @@ def test_a_plan_file_brings_every_repo_it_names(
     )
     out = capsys.readouterr().out
     assert code == 0
-    assert "o/meta: exists" in out
+    assert "o/meta: exists exists; first commit present" in out
     assert "o/app: exists would create; first commit would stamp" in out
     assert "o/helper: exists would create; first commit would stamp" in out
     assert "session-memory" not in out
