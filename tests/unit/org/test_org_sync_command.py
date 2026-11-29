@@ -1,4 +1,4 @@
-"""`pandoscope org sync ORG`: repo sync for every entry of the org file, then the org (#71)."""
+"""`pandoscope org sync ORG`: repo sync for each entry of the org file, then the org."""
 
 from __future__ import annotations
 
@@ -42,17 +42,27 @@ def stamp_answers(directory: str, data: object = None, **_: object) -> None:
 
 
 def stamped_org() -> FakeRun:
-    """A forge where o/meta and o/app exist, stamped and private, and the agent can push."""
+    """A forge where o/meta and o/app exist, stamped and private; the agent can push."""
     answers: dict[tuple[str, ...], str] = {RECORDED: f"{BOARD}\n"}
     errors: dict[tuple[str, ...], str] = {}
     for name in ("meta", "app"):
         answers[("gh", "api", f"repos/o/{name}", "--jq", ".name")] = f"{name}\n"
         answers[("gh", "api", f"repos/o/{name}/branches")] = "main\n"
         answers[
-            ("gh", "api", f"repos/o/{name}", "--jq", '"\\(.visibility) \\(.default_branch)"')
+            (
+                "gh",
+                "api",
+                f"repos/o/{name}",
+                "--jq",
+                '"\\(.visibility) \\(.default_branch)"',
+            )
         ] = "private main\n"
-        answers[("gh", "api", f"repos/o/{name}/collaborators/helper-bot/permission")] = "write\n"
-        errors[("gh", "api", f"repos/o/{name}/rulesets")] = "Upgrade to GitHub Pro (HTTP 403)"
+        answers[
+            ("gh", "api", f"repos/o/{name}/collaborators/helper-bot/permission")
+        ] = "write\n"
+        errors[("gh", "api", f"repos/o/{name}/rulesets")] = (
+            "Upgrade to GitHub Pro (HTTP 403)"
+        )
     return FakeRun(answers, errors)
 
 
@@ -73,7 +83,10 @@ def test_a_dry_run_reports_every_repo_every_reconciler_and_changes_nothing(
     assert "o/app: check skipped (the repo does not exist yet)" in out
     assert code == 0
     assert all(cmd[-1] == "--dry-run" for cmd, _ in fake_exec.calls)
-    assert not any(cmd[:3] in {("gh", "repo", "create"), ("gh", "project", "create")} for cmd in fake.commands())
+    assert not any(
+        cmd[:3] in {("gh", "repo", "create"), ("gh", "project", "create")}
+        for cmd in fake.commands()
+    )
 
 
 def test_the_reconcile_runs_once_for_the_whole_org(tmp_path: Path) -> None:
@@ -113,7 +126,9 @@ def test_a_missing_check_point_fails_the_run(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     fake = stamped_org()
-    fake.answers[("gh", "api", "repos/o/app/collaborators/helper-bot/permission")] = "read\n"
+    fake.answers[("gh", "api", "repos/o/app/collaborators/helper-bot/permission")] = (
+        "read\n"
+    )
     code = run_org_sync(
         build_parser().parse_args(sync_args(org_meta(tmp_path))),
         run=fake,
@@ -140,7 +155,9 @@ def test_sync_keeps_the_recorded_board_and_creates_none(
 
     fake_exec = FakeExec()
     run_org_sync(
-        build_parser().parse_args(sync_args(org_meta(tmp_path / "x"), *BOT, "--dry-run")),
+        build_parser().parse_args(
+            sync_args(org_meta(tmp_path / "x"), *BOT, "--dry-run")
+        ),
         run=FakeRun({RECORDED: f"{BOARD}\n"}),
         exec_=fake_exec,
         stamp_with=stamp_answers,
@@ -153,7 +170,9 @@ def test_the_org_file_must_name_the_agent(tmp_path: Path) -> None:
     meta = org_meta(tmp_path, ORG_FILE.replace("agent: helper-bot\n", ""))
     fake = FakeRun()
     with pytest.raises(ValueError, match="agent"):
-        run_org_sync(build_parser().parse_args(sync_args(meta)), run=fake, exec_=FakeExec())
+        run_org_sync(
+            build_parser().parse_args(sync_args(meta)), run=fake, exec_=FakeExec()
+        )
     assert fake.commands() == []
 
 
@@ -165,16 +184,25 @@ def test_a_secrets_dir_org_init_has_not_made_is_refused_before_any_forge_call(
     (meta / "org.yml").write_text(ORG_FILE)
     fake, fake_exec = FakeRun(), FakeExec()
     with pytest.raises(ValueError, match="org init"):
-        run_org_sync(build_parser().parse_args(sync_args(meta)), run=fake, exec_=fake_exec)
+        run_org_sync(
+            build_parser().parse_args(sync_args(meta)), run=fake, exec_=fake_exec
+        )
     assert fake.commands() == []
     assert fake_exec.calls == []
     assert not (meta / ".secrets").exists()
 
 
-def test_plan_names_an_org_file_outside_meta(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_plan_names_an_org_file_outside_meta(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     meta = org_meta(tmp_path)
     plan = tmp_path / "elsewhere.yml"
-    plan.write_text(ORG_FILE.replace("{name: app, kind: code, purpose: The app.}", "{name: lib, kind: code, purpose: The lib.}"))
+    plan.write_text(
+        ORG_FILE.replace(
+            "{name: app, kind: code, purpose: The app.}",
+            "{name: lib, kind: code, purpose: The lib.}",
+        )
+    )
     run_org_sync(
         build_parser().parse_args(sync_args(meta, "--plan", str(plan), "--dry-run")),
         run=FakeRun(),
@@ -185,9 +213,9 @@ def test_plan_names_an_org_file_outside_meta(tmp_path: Path, capsys: pytest.Capt
 
 
 def test_the_cli_routes_org_sync(tmp_path: Path) -> None:
-    """org sync takes no --project: the org file is its only plan."""
+    """The org file is org sync's only plan: it takes no --project."""
     meta = fake_meta(tmp_path)
-    with pytest.raises(FileNotFoundError, match="org.yml"):
+    with pytest.raises(FileNotFoundError, match=r"org\.yml"):
         main(sync_args(meta))
 
 

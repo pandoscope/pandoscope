@@ -19,7 +19,6 @@ from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Outcome
 from pandoscope.org.seed import Stamp, resolve_template_ref, stamp_first_commit
 
-
 # How the forge refuses a create whose name the owner already holds,
 # and a create the caller has no right to (lower case, as matched).
 NAME_TAKEN = "name already exists"
@@ -53,7 +52,7 @@ def repo_sync(
     Bring ``owner/repo`` to ``repo``, one step at a time; return one report per step.
 
     ``owner`` is an org or a user account.
-    ``template_ref`` is any ref the template's git resolves: a tag, a branch or a commit.
+    ``template_ref`` is any ref the template's git names: a tag, a branch or a commit.
     ``reconcile`` runs the reconcile step and reports it;
     a StepReport is reported as it is, for a step that cannot run (no meta checkout);
     None leaves the step out, for a caller that reconciles the org as a whole.
@@ -91,7 +90,14 @@ def repo_sync(
     try:
         reports.append(
             _first_commit(
-                owner, repo, workdir, run, stamp, template_ref, names, commit,
+                owner,
+                repo,
+                workdir,
+                run,
+                stamp,
+                template_ref,
+                names,
+                commit,
                 dry_run=dry_run,
             )
         )
@@ -235,14 +241,19 @@ def _first_commit(
     stamping it would put an unrelated history beside its own.
     """
     if not repo.stamped:
-        return StepReport("first commit", "not stamped", ["a plain entry carries no stamp"])
+        return StepReport(
+            "first commit", "not stamped", ["a plain entry carries no stamp"]
+        )
     if "main" in names:
         return StepReport("first commit", "present")
     if names:
         return StepReport(
             "first commit",
             "MANUAL",
-            [f"{owner}/{repo.name} has commits on {', '.join(names)} but no main; not stamped"],
+            [
+                f"{owner}/{repo.name} has commits on {', '.join(names)}"
+                " but no main; not stamped"
+            ],
         )
     if commit is None:
         msg = f"no template commit resolved to stamp {owner}/{repo.name} at"

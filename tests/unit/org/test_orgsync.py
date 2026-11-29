@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from pandoscope.org.orgsync import OrgResult, sync_org
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Outcome
@@ -38,7 +36,11 @@ class Recorder:
 def test_sync_runs_repo_sync_per_entry_then_the_reconcile_then_the_checks() -> None:
     recorder = Recorder()
     result = sync_org(
-        "o", PLAN, sync_repo=recorder.sync, reconcile=recorder.reconcile, check=recorder.check
+        "o",
+        PLAN,
+        sync_repo=recorder.sync,
+        reconcile=recorder.reconcile,
+        check=recorder.check,
     )
     assert recorder.events == [
         "sync meta",
@@ -48,7 +50,10 @@ def test_sync_runs_repo_sync_per_entry_then_the_reconcile_then_the_checks() -> N
         "check app",
     ]
     assert result == OrgResult(
-        {"meta": [StepReport("exists", "exists")], "app": [StepReport("exists", "exists")]},
+        {
+            "meta": [StepReport("exists", "exists")],
+            "app": [StepReport("exists", "exists")],
+        },
         [Outcome("settings", 0, [])],
         {
             "meta": StepReport("check", "OK", ["OK meta"]),
@@ -60,10 +65,16 @@ def test_sync_runs_repo_sync_per_entry_then_the_reconcile_then_the_checks() -> N
 def test_a_dry_run_checks_no_repo_it_found_absent() -> None:
     recorder = Recorder(exists="would create")
     result = sync_org(
-        "o", PLAN, sync_repo=recorder.sync, reconcile=recorder.reconcile, check=recorder.check
+        "o",
+        PLAN,
+        sync_repo=recorder.sync,
+        reconcile=recorder.reconcile,
+        check=recorder.check,
     )
     assert not any(event.startswith("check") for event in recorder.events)
-    assert result.checks["app"] == StepReport("check", "skipped", ["the repo does not exist yet"])
+    assert result.checks["app"] == StepReport(
+        "check", "skipped", ["the repo does not exist yet"]
+    )
 
 
 def test_without_a_check_there_are_no_checks() -> None:

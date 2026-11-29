@@ -43,22 +43,54 @@ def test_dry_run_reports_every_step_and_changes_nothing(
 def test_repo_sync_creates_and_stamps_the_repo_of_the_file(tmp_path: Path) -> None:
     path = tmp_path / "pandoscope.yml"
     path.write_text(ENTRY)
-    meta = ("gh", "api", "repos/someone/lean", "--jq", '"\\(.visibility) \\(.default_branch)"')
+    meta = (
+        "gh",
+        "api",
+        "repos/someone/lean",
+        "--jq",
+        '"\\(.visibility) \\(.default_branch)"',
+    )
     fake = FakeRun(
         {
             meta: "private main\n",
-            ("gh", "api", "repos/someone/lean/collaborators/helper-bot/permission"): "write\n",
+            (
+                "gh",
+                "api",
+                "repos/someone/lean/collaborators/helper-bot/permission",
+            ): "write\n",
         },
-        errors={("gh", "api", "repos/someone/lean/rulesets"): "Upgrade to GitHub Pro (HTTP 403)"},
+        errors={
+            (
+                "gh",
+                "api",
+                "repos/someone/lean/rulesets",
+            ): "Upgrade to GitHub Pro (HTTP 403)"
+        },
     )
     args = build_parser().parse_args(
-        ["repo", "sync", str(path), "--workdir", str(tmp_path / "w"), "--template-ref", "main"]
+        [
+            "repo",
+            "sync",
+            str(path),
+            "--workdir",
+            str(tmp_path / "w"),
+            "--template-ref",
+            "main",
+        ]
     )
 
     run_repo_sync(args, run=fake, stamp_with=stamp_answers)
 
     commands = fake.commands()
-    assert ("gh", "repo", "create", "someone/lean", "--private", "--description", "A trial project.") in commands
+    assert (
+        "gh",
+        "repo",
+        "create",
+        "someone/lean",
+        "--private",
+        "--description",
+        "A trial project.",
+    ) in commands
     push = next(cmd for cmd in commands if "push" in cmd)
     assert push[-2:] == ("https://github.com/someone/lean.git", "main")
 
@@ -78,15 +110,31 @@ def test_a_missing_point_fails_the_run_and_a_manual_one_does_not(
     path = tmp_path / "pandoscope.yml"
     path.write_text(ENTRY)
     view = ("gh", "api", "repos/someone/lean", "--jq", ".name")
-    meta = ("gh", "api", "repos/someone/lean", "--jq", '"\\(.visibility) \\(.default_branch)"')
+    meta = (
+        "gh",
+        "api",
+        "repos/someone/lean",
+        "--jq",
+        '"\\(.visibility) \\(.default_branch)"',
+    )
     fake = FakeRun(
         {
             view: "lean\n",
             ("gh", "api", "repos/someone/lean/branches"): "main\n",
             meta: "private main\n",
-            ("gh", "api", "repos/someone/lean/collaborators/helper-bot/permission"): "triage\n",
+            (
+                "gh",
+                "api",
+                "repos/someone/lean/collaborators/helper-bot/permission",
+            ): "triage\n",
         },
-        errors={("gh", "api", "repos/someone/lean/rulesets"): "Upgrade to GitHub Pro (HTTP 403)"},
+        errors={
+            (
+                "gh",
+                "api",
+                "repos/someone/lean/rulesets",
+            ): "Upgrade to GitHub Pro (HTTP 403)"
+        },
     )
     args = build_parser().parse_args(["repo", "sync", str(path)])
 
@@ -97,17 +145,33 @@ def test_a_missing_point_fails_the_run_and_a_manual_one_does_not(
 
 
 def existing_repo() -> FakeRun:
-    """A forge where someone/lean exists, stamped, private, with the agent able to push."""
+    """A forge where someone/lean exists, stamped and private; the agent can push."""
     view = ("gh", "api", "repos/someone/lean", "--jq", ".name")
-    meta = ("gh", "api", "repos/someone/lean", "--jq", '"\\(.visibility) \\(.default_branch)"')
+    meta = (
+        "gh",
+        "api",
+        "repos/someone/lean",
+        "--jq",
+        '"\\(.visibility) \\(.default_branch)"',
+    )
     return FakeRun(
         {
             view: "lean\n",
             ("gh", "api", "repos/someone/lean/branches"): "main\n",
             meta: "private main\n",
-            ("gh", "api", "repos/someone/lean/collaborators/helper-bot/permission"): "write\n",
+            (
+                "gh",
+                "api",
+                "repos/someone/lean/collaborators/helper-bot/permission",
+            ): "write\n",
         },
-        errors={("gh", "api", "repos/someone/lean/rulesets"): "Upgrade to GitHub Pro (HTTP 403)"},
+        errors={
+            (
+                "gh",
+                "api",
+                "repos/someone/lean/rulesets",
+            ): "Upgrade to GitHub Pro (HTTP 403)"
+        },
     )
 
 
@@ -118,7 +182,16 @@ def with_meta(tmp_path: Path, *extra: str) -> list[str]:
     meta = narrowing_meta(tmp_path)
     secrets = tmp_path / "s"
     secrets.mkdir(exist_ok=True)
-    return ["repo", "sync", str(path), "--meta", str(meta), "--secrets", str(secrets), *extra]
+    return [
+        "repo",
+        "sync",
+        str(path),
+        "--meta",
+        str(meta),
+        "--secrets",
+        str(secrets),
+        *extra,
+    ]
 
 
 def test_with_meta_every_reconciler_runs_for_this_repo_only(
@@ -127,7 +200,9 @@ def test_with_meta_every_reconciler_runs_for_this_repo_only(
     fake_exec = FakeExec()
     args = build_parser().parse_args(with_meta(tmp_path, *BOT))
 
-    code = run_repo_sync(args, run=existing_repo(), exec_=fake_exec, stamp_with=stamp_answers)
+    code = run_repo_sync(
+        args, run=existing_repo(), exec_=fake_exec, stamp_with=stamp_answers
+    )
 
     assert fake_exec.scripts() == [
         "sync-gh-repo-settings.sh",
@@ -163,10 +238,14 @@ def test_a_dry_run_for_a_repo_that_does_not_exist_runs_no_reconciler(
 def test_drift_fails_the_run_and_prints_its_lines(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    fake_exec = FakeExec({"sync-gh-repo-rulesets.sh": 1}, "DRIFT   lean  protect-main (would fix)\n")
+    fake_exec = FakeExec(
+        {"sync-gh-repo-rulesets.sh": 1}, "DRIFT   lean  protect-main (would fix)\n"
+    )
     args = build_parser().parse_args(with_meta(tmp_path, "--dry-run"))
 
-    code = run_repo_sync(args, run=existing_repo(), exec_=fake_exec, stamp_with=stamp_answers)
+    code = run_repo_sync(
+        args, run=existing_repo(), exec_=fake_exec, stamp_with=stamp_answers
+    )
 
     out = capsys.readouterr().out
     assert "someone/lean: reconcile DRIFT\n" in out
@@ -175,23 +254,39 @@ def test_drift_fails_the_run_and_prints_its_lines(
 
 
 def test_a_manual_reconciler_line_does_not_fail_the_run(tmp_path: Path) -> None:
-    fake_exec = FakeExec({"sync-gh-repo-settings.sh": 1}, "MANUAL  plan lacks a setting\n")
+    fake_exec = FakeExec(
+        {"sync-gh-repo-settings.sh": 1}, "MANUAL  plan lacks a setting\n"
+    )
     args = build_parser().parse_args(with_meta(tmp_path))
-    assert run_repo_sync(args, run=existing_repo(), exec_=fake_exec, stamp_with=stamp_answers) == 0
+    assert (
+        run_repo_sync(
+            args, run=existing_repo(), exec_=fake_exec, stamp_with=stamp_answers
+        )
+        == 0
+    )
 
 
-def test_a_meta_without_sync_repos_is_refused_before_any_forge_call(tmp_path: Path) -> None:
+def test_a_meta_without_sync_repos_is_refused_before_any_forge_call(
+    tmp_path: Path,
+) -> None:
     argv = with_meta(tmp_path)
-    (tmp_path / "meta" / "scripts" / "lib" / "scope.sh").write_text("scope_valid() { :; }\n")
+    (tmp_path / "meta" / "scripts" / "lib" / "scope.sh").write_text(
+        "scope_valid() { :; }\n"
+    )
     fake, fake_exec = FakeRun(), FakeExec()
     with pytest.raises(ValueError, match="SYNC_REPOS_CONTRACT=1"):
-        run_repo_sync(build_parser().parse_args(argv), run=fake, exec_=fake_exec, stamp_with=stamp_answers)
+        run_repo_sync(
+            build_parser().parse_args(argv),
+            run=fake,
+            exec_=fake_exec,
+            stamp_with=stamp_answers,
+        )
     assert fake.commands() == []
     assert fake_exec.calls == []
 
 
 def test_a_missing_secrets_dir_is_refused_before_any_forge_call(tmp_path: Path) -> None:
-    """org init seeds a dir it finds missing; repo sync making it would skip that seed."""
+    """A dir org init finds missing it seeds; repo sync making it would skip that."""
     path = tmp_path / "pandoscope.yml"
     path.write_text(ENTRY)
     meta = narrowing_meta(tmp_path)
@@ -209,10 +304,14 @@ def test_secrets_default_to_the_owners_dir_in_meta(tmp_path: Path) -> None:
     meta = narrowing_meta(tmp_path)
     (meta / ".secrets" / "orgs" / "someone").mkdir(parents=True)
     fake_exec = FakeExec()
-    args = build_parser().parse_args(["repo", "sync", str(path), "--meta", str(meta), *BOT])
+    args = build_parser().parse_args(
+        ["repo", "sync", str(path), "--meta", str(meta), *BOT]
+    )
     run_repo_sync(args, run=existing_repo(), exec_=fake_exec, stamp_with=stamp_answers)
     creds_env = fake_exec.calls[2][1]
-    assert creds_env["SYNC_CREDENTIALS_SECRETS_DIR"] == str(meta / ".secrets" / "orgs" / "someone")
+    assert creds_env["SYNC_CREDENTIALS_SECRETS_DIR"] == str(
+        meta / ".secrets" / "orgs" / "someone"
+    )
 
 
 def test_the_board_url_goes_into_the_credentials(tmp_path: Path) -> None:
@@ -268,7 +367,9 @@ def test_a_dry_run_for_an_absent_repo_names_what_its_first_run_needs(
     out = capsys.readouterr().out
     stamp = f"someone/lean: first commit would stamp (at v5.0.2, commit {TAG_COMMIT})"
     assert stamp in out
-    reconcile = "someone/lean: reconcile would reconcile\n  the repo does not exist yet\n"
+    reconcile = (
+        "someone/lean: reconcile would reconcile\n  the repo does not exist yet\n"
+    )
     assert reconcile in out
     assert f"  needs {secrets / 'RELEASE_BOT_PRIVATE_KEY.pem'}: missing\n" in out
     assert f"  needs {secrets / 'LABELS_TOKEN'}: present\n" in out

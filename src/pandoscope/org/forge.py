@@ -1,4 +1,4 @@
-"""The forge side of the org and repo commands: look up and create repos through the gh CLI."""
+"""The forge side of the org and repo commands: look up and create repos with gh."""
 
 from __future__ import annotations
 
@@ -181,7 +181,14 @@ def repo_present(owner: str, name: str, run: Run) -> bool:
 def branches(owner: str, name: str, run: Run) -> list[str]:
     """Return the names of ``owner/name``'s branches; an empty repo has none."""
     out = run(
-        ["gh", "api", f"repos/{owner}/{name}/branches", "--paginate", "--jq", ".[].name"],
+        [
+            "gh",
+            "api",
+            f"repos/{owner}/{name}/branches",
+            "--paginate",
+            "--jq",
+            ".[].name",
+        ],
         None,
     )
     return [line for line in out.splitlines() if line]

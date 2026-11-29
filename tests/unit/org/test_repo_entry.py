@@ -1,4 +1,8 @@
-"""The repo-mode file: one repo entry with its owner, for a repository managed without an org file (#71)."""
+"""
+The repo-mode file (#71): one repo entry with its owner.
+
+It is how a repository is managed without an org file.
+"""
 
 from __future__ import annotations
 
@@ -73,7 +77,10 @@ def test_an_invalid_repo_mode_file_is_refused_naming_the_value(
 
 def test_a_file_names_the_agent_login_its_sessions_act_as(tmp_path: Path) -> None:
     assert read_agent(entry_file(tmp_path, ENTRY)) == "helper-bot"
-    assert read_agent(entry_file(tmp_path, ENTRY.replace("agent: helper-bot\n", ""))) is None
+    assert (
+        read_agent(entry_file(tmp_path, ENTRY.replace("agent: helper-bot\n", "")))
+        is None
+    )
 
 
 def test_an_agent_that_is_no_login_is_refused(tmp_path: Path) -> None:

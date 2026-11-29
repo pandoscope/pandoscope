@@ -1,4 +1,4 @@
-"""`repo sync`'s first two steps: the repository exists, and main has a first commit (#71)."""
+"""`repo sync`'s steps (#71): exists, first commit, reconcile and check."""
 
 from __future__ import annotations
 
@@ -22,7 +22,9 @@ APP = Repo(
     {"agentic_subtemplate": "template", "agentic_project_name": "App"},
 )
 PLAIN = Repo("notes", "Plain notes.", {})
-NOT_FOUND = "command failed (exit 1): gh api repos/o/app\nstderr: gh: Not Found (HTTP 404)"
+NOT_FOUND = (
+    "command failed (exit 1): gh api repos/o/app\nstderr: gh: Not Found (HTTP 404)"
+)
 VIEW = ("gh", "api", "repos/o/app")
 BRANCHES = ("gh", "api", "repos/o/app/branches")
 USER = ("gh", "api", "user")
@@ -74,14 +76,24 @@ def sync(
     return {report.step: report for report in reports}
 
 
-def test_an_absent_repo_is_created_and_stamped_as_main_s_first_commit(tmp_path: Path) -> None:
+def test_an_absent_repo_is_created_and_stamped_as_main_s_first_commit(
+    tmp_path: Path,
+) -> None:
     fake, stamp = FakeRun(errors={VIEW: NOT_FOUND}), FakeStamp()
     reports = sync(fake, stamp, tmp_path)
 
     assert reports["exists"].state == "created"
     assert reports["first commit"].state == "stamped"
     commands = fake.commands()
-    assert ("gh", "repo", "create", "o/app", "--private", "--description", "The app.") in commands
+    assert (
+        "gh",
+        "repo",
+        "create",
+        "o/app",
+        "--private",
+        "--description",
+        "The app.",
+    ) in commands
     checkout = tmp_path / "app"
     assert ("git", "init", "-b", "main", str(checkout)) in commands
     assert stamp.calls == [(str(checkout), APP.answers, TAG_COMMIT)]
@@ -198,7 +210,9 @@ def test_an_existing_empty_repo_gets_its_stamp(tmp_path: Path) -> None:
     assert not any(cmd[:3] == ("gh", "repo", "create") for cmd in fake.commands())
 
 
-def test_a_repo_with_commits_but_no_main_is_reported_never_stamped(tmp_path: Path) -> None:
+def test_a_repo_with_commits_but_no_main_is_reported_never_stamped(
+    tmp_path: Path,
+) -> None:
     fake, stamp = FakeRun({VIEW: "app\n", BRANCHES: "master\n"}), FakeStamp()
     reports = sync(fake, stamp, tmp_path)
 
@@ -218,7 +232,9 @@ def test_dry_run_reports_every_change_and_makes_none(tmp_path: Path) -> None:
     assert stamp.calls == []
 
 
-def test_a_plain_entry_is_created_with_a_readme_and_never_stamped(tmp_path: Path) -> None:
+def test_a_plain_entry_is_created_with_a_readme_and_never_stamped(
+    tmp_path: Path,
+) -> None:
     view = ("gh", "api", "repos/o/notes")
     fake, stamp = FakeRun(errors={view: NOT_FOUND.replace("app", "notes")}), FakeStamp()
     reports = sync(fake, stamp, tmp_path, PLAIN)
@@ -239,7 +255,7 @@ def test_a_forge_error_other_than_not_found_stops_the_run(tmp_path: Path) -> Non
 
 
 def test_a_lookup_that_names_no_repo_is_refused(tmp_path: Path) -> None:
-    """Only the repo's own name proves it exists; anything else is a failure, not a guess."""
+    """Only the repo's own name proves it exists; anything else fails, not a guess."""
     reports = sync(FakeRun({VIEW: ""}), FakeStamp(), tmp_path)
     assert reports["exists"].state == "FAILED"
     assert "o/app" in reports["exists"].lines[0]
@@ -251,8 +267,14 @@ SKIPPED = StepReport("reconcile", "skipped", ["no meta checkout"])
 def test_a_fixed_reconcile_report_is_reported_as_it_is(tmp_path: Path) -> None:
     fake = FakeRun(errors={VIEW: NOT_FOUND})
     reports = repo_sync(
-        "o", APP, tmp_path, run=fake, stamp=FakeStamp(), template_ref="v5.0.2",
-        reconcile=SKIPPED, dry_run=True,
+        "o",
+        APP,
+        tmp_path,
+        run=fake,
+        stamp=FakeStamp(),
+        template_ref="v5.0.2",
+        reconcile=SKIPPED,
+        dry_run=True,
     )
     assert reports[-1] == SKIPPED
 
@@ -266,11 +288,21 @@ def test_the_reconcile_runs_after_the_first_commit(tmp_path: Path) -> None:
         events.append(f"reconcile after {len(stamp.calls)} stamp")
         return StepReport("reconcile", "converged")
 
-    repo_sync("o", APP, tmp_path, run=fake, stamp=stamp, template_ref="v5.0.2", reconcile=reconcile)
+    repo_sync(
+        "o",
+        APP,
+        tmp_path,
+        run=fake,
+        stamp=stamp,
+        template_ref="v5.0.2",
+        reconcile=reconcile,
+    )
     assert events == ["reconcile after 1 stamp"]
 
 
-def test_a_dry_run_does_not_reconcile_a_repo_that_does_not_exist_yet(tmp_path: Path) -> None:
+def test_a_dry_run_does_not_reconcile_a_repo_that_does_not_exist_yet(
+    tmp_path: Path,
+) -> None:
     """Its reconcilers would find nothing and read that as converged."""
     ran: list[str] = []
 
@@ -279,23 +311,37 @@ def test_a_dry_run_does_not_reconcile_a_repo_that_does_not_exist_yet(tmp_path: P
         return StepReport("reconcile", "converged")
 
     reports = repo_sync(
-        "o", APP, tmp_path, run=FakeRun(errors={VIEW: NOT_FOUND}), stamp=FakeStamp(),
-        template_ref="v5.0.2", reconcile=reconcile, dry_run=True,
+        "o",
+        APP,
+        tmp_path,
+        run=FakeRun(errors={VIEW: NOT_FOUND}),
+        stamp=FakeStamp(),
+        template_ref="v5.0.2",
+        reconcile=reconcile,
+        dry_run=True,
     )
     assert ran == []
-    assert reports[-1] == StepReport("reconcile", "would reconcile", ["the repo does not exist yet"])
+    assert reports[-1] == StepReport(
+        "reconcile", "would reconcile", ["the repo does not exist yet"]
+    )
 
 
 @pytest.mark.parametrize(
     ("outcomes", "state", "lines"),
     [
         (
-            [Outcome("settings", 0, []), Outcome("rulesets", 0, ["FIXED  app  protect-main"])],
+            [
+                Outcome("settings", 0, []),
+                Outcome("rulesets", 0, ["FIXED  app  protect-main"]),
+            ],
             "converged",
             ["rulesets: FIXED  app  protect-main"],
         ),
         (
-            [Outcome("settings", 1, ["MANUAL  install the app"]), Outcome("rulesets", 0, [])],
+            [
+                Outcome("settings", 1, ["MANUAL  install the app"]),
+                Outcome("rulesets", 0, []),
+            ],
             "MANUAL",
             ["settings: MANUAL  install the app"],
         ),
@@ -305,9 +351,16 @@ def test_a_dry_run_does_not_reconcile_a_repo_that_does_not_exist_yet(tmp_path: P
                 Outcome("rulesets", 1, ["DRIFT  app  protect-main (would fix)"]),
             ],
             "DRIFT",
-            ["settings: MANUAL  install the app", "rulesets: DRIFT  app  protect-main (would fix)"],
+            [
+                "settings: MANUAL  install the app",
+                "rulesets: DRIFT  app  protect-main (would fix)",
+            ],
         ),
-        ([Outcome("settings", 1, [])], "DRIFT", ["settings: exit 1 with no DRIFT or MANUAL line"]),
+        (
+            [Outcome("settings", 1, [])],
+            "DRIFT",
+            ["settings: exit 1 with no DRIFT or MANUAL line"],
+        ),
         (
             [
                 Outcome("credentials", None, ["skipped: no app"]),
@@ -334,7 +387,9 @@ def test_the_check_step_skips_a_repo_a_dry_run_found_absent() -> None:
     absent = check_step(APP, check, StepReport("exists", "would create"))
     assert absent == StepReport("check", "skipped", ["the repo does not exist yet"])
     assert checked == []
-    assert check_step(APP, check, StepReport("exists", "exists")) == StepReport("check", "OK")
+    assert check_step(APP, check, StepReport("exists", "exists")) == StepReport(
+        "check", "OK"
+    )
     assert checked == ["app"]
 
 
@@ -377,7 +432,12 @@ def test_a_stamp_that_fails_its_hooks_is_never_pushed_and_the_run_stops(
         return StepReport("reconcile", "converged")
 
     reports = repo_sync(
-        "o", APP, tmp_path, run=fake, stamp=FakeStamp(), template_ref="v5.0.2",
+        "o",
+        APP,
+        tmp_path,
+        run=fake,
+        stamp=FakeStamp(),
+        template_ref="v5.0.2",
         reconcile=reconcile,
     )
 
@@ -433,13 +493,18 @@ def test_a_reconcile_that_fails_is_reported_and_nothing_is_checked(
         return StepReport("check", "OK")
 
     reports = repo_sync(
-        "o", APP, tmp_path, run=FakeRun({VIEW: "app\n", BRANCHES: "main\n"}),
-        stamp=FakeStamp(), template_ref="v5.0.2", reconcile=reconcile, check=check,
+        "o",
+        APP,
+        tmp_path,
+        run=FakeRun({VIEW: "app\n", BRANCHES: "main\n"}),
+        stamp=FakeStamp(),
+        template_ref="v5.0.2",
+        reconcile=reconcile,
+        check=check,
     )
     assert (reports[-1].step, reports[-1].state) == ("reconcile", "FAILED")
     assert "bad conf" in reports[-1].lines[0]
     assert checked == []
-
 
 
 def test_a_dry_run_says_an_unseen_repo_may_be_private_not_only_absent(
@@ -524,8 +589,13 @@ def test_a_dry_run_for_an_absent_repo_says_what_reconcile_and_check_need(
     tmp_path: Path,
 ) -> None:
     reports = repo_sync(
-        "o", APP, tmp_path, run=FakeRun(errors={VIEW: NOT_FOUND}), stamp=FakeStamp(),
-        template_ref="v5.0.2", dry_run=True,
+        "o",
+        APP,
+        tmp_path,
+        run=FakeRun(errors={VIEW: NOT_FOUND}),
+        stamp=FakeStamp(),
+        template_ref="v5.0.2",
+        dry_run=True,
         reconcile=lambda repo: StepReport("reconcile", "converged"),
         check=lambda repo: StepReport("check", "OK"),
         reconcile_needs=lambda repo: [f"needs a secret for {repo.name}"],
@@ -533,8 +603,10 @@ def test_a_dry_run_for_an_absent_repo_says_what_reconcile_and_check_need(
     )
     by_step = {report.step: report for report in reports}
     assert by_step["reconcile"].lines == [
-        "the repo does not exist yet", "needs a secret for app"
+        "the repo does not exist yet",
+        "needs a secret for app",
     ]
     assert by_step["check"].lines == [
-        "the repo does not exist yet", "will require app to be private"
+        "the repo does not exist yet",
+        "will require app to be private",
     ]

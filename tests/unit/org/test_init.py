@@ -5,7 +5,6 @@ from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Outcome
 from pandoscope.org.reposync import StepReport
 
-
 PLAN = [
     Repo("meta", "Org docs.", {"agentic_subtemplate": "template"}),
     Repo("waybill", "Orders.", direct_pushes=True),

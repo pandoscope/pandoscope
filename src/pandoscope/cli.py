@@ -217,10 +217,11 @@ def add_org_parser(
 def add_org_sync_parser(
     org_sub: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
-    """Add ``org sync``: repo sync for every entry of the org file, then reconcile the org."""
+    """Add ``org sync``: repo sync for every entry of the org file, then the org."""
     sync_parser = org_sub.add_parser(
         "sync",
-        help="repo sync for every entry of the org file, reconcile the org, check every repo",
+        help="repo sync for every entry of the org file, "
+        "reconcile the org, check every repo",
     )
     sync_parser.add_argument("org", help="the GitHub organization")
     sync_parser.add_argument(

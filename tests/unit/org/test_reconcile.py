@@ -211,7 +211,9 @@ def test_a_narrowed_run_refuses_a_secrets_dir_org_init_has_not_made(
     meta, secrets = narrowing_meta(tmp_path), tmp_path / "secrets"
     fake = FakeExec()
     with pytest.raises(ValueError, match="org init"):
-        reconcile("o", PLAN, meta, secrets, CREDS, dry_run=True, exec_=fake, only="meta")
+        reconcile(
+            "o", PLAN, meta, secrets, CREDS, dry_run=True, exec_=fake, only="meta"
+        )
     assert fake.calls == []
     assert not secrets.exists()
 
@@ -231,7 +233,9 @@ def test_a_narrowed_run_refuses_a_meta_without_sync_repos(tmp_path: Path) -> Non
     secrets.mkdir()
     fake = FakeExec()
     with pytest.raises(ValueError, match="SYNC_REPOS"):
-        reconcile("o", PLAN, meta, secrets, CREDS, dry_run=True, exec_=fake, only="meta")
+        reconcile(
+            "o", PLAN, meta, secrets, CREDS, dry_run=True, exec_=fake, only="meta"
+        )
     assert fake.calls == []
 
 

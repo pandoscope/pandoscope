@@ -15,7 +15,12 @@ from pandoscope.stamp import TEMPLATE_URL, copier_version
 ANSWERS_FILE = ".copier-answers.agentic.yml"
 STAMP_MESSAGE = "chore: stamp agentic-engineering-template scaffold"
 # The push takes gh's credential, whatever git protocol gh is set to (#53).
-GH_CREDENTIAL = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
+GH_CREDENTIAL = (
+    "-c",
+    "credential.helper=",
+    "-c",
+    "credential.helper=!gh auth git-credential",
+)
 FULL_HASH = re.compile(r"[0-9a-f]{40}")
 # `git describe --tags --always` past a tag (`v5.0.2-3-g1b77b88`), or with no tag.
 ABBREVIATED = re.compile(r"(?:-\d+-g|^)([0-9a-f]{7,40})$")
@@ -94,7 +99,7 @@ def stamp_first_commit(
     """
     checkout = workdir / repo.name
     if checkout.exists():
-        msg = f"stamp directory {checkout} exists already; remove it or pass another workdir"
+        msg = f"stamp dir {checkout} exists already; remove it or pass another workdir"
         raise ValueError(msg)
     run(["git", "init", "-b", "main", str(checkout)], None)
     stamp(str(checkout), repo.answers, defaults=True, vcs_ref=commit)
@@ -122,7 +127,7 @@ def stamp_first_commit(
 
 def check_hooks(checkout: Path, run: Run) -> list[str]:
     """
-    Run the stamp's own hooks over every file of ``checkout``, as the template's CI does.
+    Run the stamp's own hooks over every file of ``checkout``, as the template CI does.
 
     Returns the summary of what failed, empty when every hook passed:
     one line per failing hook, then why the stamp is not committed.

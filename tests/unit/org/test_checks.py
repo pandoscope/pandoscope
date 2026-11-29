@@ -1,4 +1,4 @@
-"""`repo sync`'s check step (#71): one line per point, MISSING fails, MANUAL does not."""
+"""`repo sync`'s check step (#71): a line per point, MISSING fails, MANUAL does not."""
 
 from __future__ import annotations
 
@@ -10,17 +10,30 @@ from pandoscope.org.plan import Repo
 from .fakes import FakeRun
 
 APP = Repo("app", "The app.", {"agentic_subtemplate": "template"}, private=False)
-STORE = Repo("ledger", "Store.", {"agentic_subtemplate": "session-memory"}, direct_pushes=True, private=False)
+STORE = Repo(
+    "ledger",
+    "Store.",
+    {"agentic_subtemplate": "session-memory"},
+    direct_pushes=True,
+    private=False,
+)
 META = ("gh", "api", "repos/o/app", "--jq", '"\\(.visibility) \\(.default_branch)"')
 RULESETS = ("gh", "api", "repos/o/app/rulesets", "--jq", ".[].name")
 AGENT = ("gh", "api", "repos/o/app/collaborators/bot/permission", "--jq", ".permission")
 ALL_THREE = "verified-signatures\nprotect-main\nrequire-ci-ok\nprotect-release-tags\n"
-FREE_PLAN = "gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)"
+FREE_PLAN = (
+    "gh: Upgrade to GitHub Pro or make this repository public"
+    " to enable this feature. (HTTP 403)"
+)
 
 
 def converged(**over: str) -> dict[tuple[str, ...], str]:
-    answers = {META: "public main\n", RULESETS: ALL_THREE, AGENT: "write\n"}
-    answers.update({key: value for key, value in zip((META, RULESETS, AGENT), over.values(), strict=False)})
+    answers: dict[tuple[str, ...], str] = {
+        META: "public main\n",
+        RULESETS: ALL_THREE,
+        AGENT: "write\n",
+    }
+    answers.update(zip((META, RULESETS, AGENT), over.values(), strict=False))
     return answers
 
 
@@ -50,17 +63,33 @@ def test_every_gap_is_a_missing_line_that_names_it() -> None:
 
 
 def test_a_repo_that_takes_direct_pushes_needs_only_signed_commits() -> None:
-    meta = ("gh", "api", "repos/o/ledger", "--jq", '"\\(.visibility) \\(.default_branch)"')
+    meta = (
+        "gh",
+        "api",
+        "repos/o/ledger",
+        "--jq",
+        '"\\(.visibility) \\(.default_branch)"',
+    )
     rulesets = ("gh", "api", "repos/o/ledger/rulesets", "--jq", ".[].name")
-    agent = ("gh", "api", "repos/o/ledger/collaborators/bot/permission", "--jq", ".permission")
-    fake = FakeRun({meta: "public main\n", rulesets: "verified-signatures\n", agent: "admin\n"})
+    agent = (
+        "gh",
+        "api",
+        "repos/o/ledger/collaborators/bot/permission",
+        "--jq",
+        ".permission",
+    )
+    fake = FakeRun(
+        {meta: "public main\n", rulesets: "verified-signatures\n", agent: "admin\n"}
+    )
 
     assert check_repo("o", STORE, "bot", fake).state == "OK"
 
 
 def test_rulesets_the_plan_cannot_hold_are_manual_not_missing() -> None:
     private = Repo("app", "The app.", {"agentic_subtemplate": "template"})
-    fake = FakeRun({META: "private main\n", AGENT: "write\n"}, errors={RULESETS: FREE_PLAN})
+    fake = FakeRun(
+        {META: "private main\n", AGENT: "write\n"}, errors={RULESETS: FREE_PLAN}
+    )
     report = check_repo("o", private, "bot", fake)
 
     assert report.state == "MANUAL"
@@ -70,7 +99,9 @@ def test_rulesets_the_plan_cannot_hold_are_manual_not_missing() -> None:
 
 
 def test_any_other_forge_error_stops_the_check() -> None:
-    fake = FakeRun({META: "public main\n"}, errors={RULESETS: "gh: Bad credentials (HTTP 401)"})
+    fake = FakeRun(
+        {META: "public main\n"}, errors={RULESETS: "gh: Bad credentials (HTTP 401)"}
+    )
     with pytest.raises(RuntimeError, match="401"):
         check_repo("o", APP, "bot", fake)
 

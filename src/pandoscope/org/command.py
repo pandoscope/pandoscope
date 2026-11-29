@@ -8,11 +8,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 from pandoscope.org import confs, forge, reconcile
+from pandoscope.org.checks import check_repo, requirements
 from pandoscope.org.confs import Credentials, secret_files
 from pandoscope.org.init import init_org
 from pandoscope.org.orgsync import OrgResult, sync_org
 from pandoscope.org.plan import Repo, default_plan
-from pandoscope.org.checks import check_repo, requirements
 from pandoscope.org.planfile import read_agent, read_entry, read_plan, render_plan
 from pandoscope.org.reposync import StepReport, reconcile_report, repo_sync
 from pandoscope.org.seed import Stamp
@@ -279,7 +279,7 @@ def _narrowed_reconcile(
     args: argparse.Namespace, owner: str, repo: Repo, exec_: reconcile.Exec
 ) -> Callable[[Repo], StepReport] | StepReport:
     """
-    Return repo sync's reconcile step for parsed ``args``: meta's reconcilers for ``repo`` only.
+    Return repo sync's reconcile step: meta's reconcilers for ``repo`` only.
 
     Without ``--meta`` it is a report that the step was skipped.
     Raises ValueError, before anything runs, where ``reconcile.narrowing`` refuses.
