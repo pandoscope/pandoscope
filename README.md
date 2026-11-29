@@ -350,6 +350,8 @@ The forge answers "not found" for a private repository the caller cannot read,
 so a repository the caller does not see is reported as
 `would create (not visible to <caller>: absent, or private and unreadable)`,
 and a create refused because the name exists says so.
+A caller who may not create repositories gets a `MANUAL` exists step
+naming an owner as the one who creates it, and the run stops there.
 The command exits 1 when a step reports MISSING, DRIFT or FAILED;
 a MANUAL line names what someone else must do and does not fail the run.
 A refusal, such as an invalid file, prints `error: <message>` and exits 2,

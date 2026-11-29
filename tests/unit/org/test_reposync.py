@@ -464,7 +464,6 @@ def test_a_create_refused_because_the_name_exists_says_so(tmp_path: Path) -> Non
     assert "helper-bot cannot see it" in first
 
 
-@pytest.mark.xfail(strict=True, reason="finding 9: a refused create is a failure")
 @pytest.mark.parametrize(
     "refusal",
     [
@@ -492,7 +491,6 @@ def test_a_caller_who_may_not_create_repos_gets_a_manual_step_naming_the_owner(
     assert stamp.calls == []
 
 
-@pytest.mark.xfail(strict=True, reason="finding 9: a refused create is a failure")
 def test_a_repo_left_to_its_owner_is_not_checked() -> None:
     manual = StepReport("exists", "MANUAL", ["an owner of o creates o/app"])
     report = check_step(APP, lambda repo: StepReport("check", "OK"), manual)
