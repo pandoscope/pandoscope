@@ -8,7 +8,6 @@ import pytest
 from pandoscope.org.confs import Credentials
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import (
-    SCRIPTS,
     Outcome,
     reconcile,
     require_narrowing,
@@ -169,17 +168,14 @@ def test_settings_make_main_every_repos_default_branch(tmp_path: Path) -> None:
 
 
 SCOPE_SH = 'sync_repos_scope() { echo "${SYNC_REPOS:-all}"; }\n'
+CONTRACT = "SYNC_REPOS_CONTRACT=1\n"
 
 
 def narrowing_meta(root: Path) -> Path:
-    """A fake meta whose reconcilers honour SYNC_REPOS (meta#212)."""
+    """A fake meta that declares the SYNC_REPOS contract (meta#212)."""
     meta = fake_meta(root)
     (meta / "scripts" / "lib").mkdir()
-    (meta / "scripts" / "lib" / "scope.sh").write_text(SCOPE_SH)
-    for script in SCRIPTS:
-        (meta / "scripts" / script).write_text(
-            '#!/usr/bin/env bash\nREPOS="$(sync_repos_filter <<<"$REPOS")"\n'
-        )
+    (meta / "scripts" / "lib" / "scope.sh").write_text(CONTRACT + SCOPE_SH)
     return meta
 
 
@@ -251,13 +247,7 @@ def test_a_meta_with_sync_repos_support_passes_the_guard(tmp_path: Path) -> None
             lambda meta: (meta / "scripts" / "lib" / "scope.sh").write_text(
                 "scope_valid() { :; }\n"
             ),
-            "sync_repos_scope",
-        ),
-        (
-            lambda meta: (meta / "scripts" / "sync-gh-repo-rulesets.sh").write_text(
-                "#!/usr/bin/env bash\n"
-            ),
-            "sync-gh-repo-rulesets.sh",
+            "SYNC_REPOS_CONTRACT=1",
         ),
     ],
 )
@@ -285,7 +275,6 @@ def test_a_secrets_dir_that_exists_passes(tmp_path: Path) -> None:
 CONTRACT = "SYNC_REPOS_CONTRACT=1\n"
 
 
-@pytest.mark.xfail(strict=True, reason="finding 13: the guard is textual")
 @pytest.mark.parametrize(
     "scope",
     [
@@ -306,7 +295,6 @@ def test_a_meta_that_does_not_declare_the_contract_is_refused_naming_it(
         require_narrowing(meta)
 
 
-@pytest.mark.xfail(strict=True, reason="finding 13: the guard is textual")
 def test_the_contract_line_is_what_the_guard_accepts(tmp_path: Path) -> None:
     meta = fake_meta(tmp_path)
     (meta / "scripts" / "lib").mkdir()

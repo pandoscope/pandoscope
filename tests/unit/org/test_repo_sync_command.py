@@ -185,7 +185,7 @@ def test_a_meta_without_sync_repos_is_refused_before_any_forge_call(tmp_path: Pa
     argv = with_meta(tmp_path)
     (tmp_path / "meta" / "scripts" / "lib" / "scope.sh").write_text("scope_valid() { :; }\n")
     fake, fake_exec = FakeRun(), FakeExec()
-    with pytest.raises(ValueError, match="sync_repos_scope"):
+    with pytest.raises(ValueError, match="SYNC_REPOS_CONTRACT=1"):
         run_repo_sync(build_parser().parse_args(argv), run=fake, exec_=fake_exec, stamp_with=stamp_answers)
     assert fake.commands() == []
     assert fake_exec.calls == []
