@@ -280,3 +280,36 @@ def test_a_secrets_dir_org_init_has_not_made_is_refused_naming_org_init(
 
 def test_a_secrets_dir_that_exists_passes(tmp_path: Path) -> None:
     require_seeded("o", tmp_path)
+
+
+CONTRACT = "SYNC_REPOS_CONTRACT=1\n"
+
+
+@pytest.mark.xfail(strict=True, reason="finding 13: the guard is textual")
+@pytest.mark.parametrize(
+    "scope",
+    [
+        SCOPE_SH,
+        f"# {CONTRACT}{SCOPE_SH}",
+        f"  {CONTRACT}{SCOPE_SH}",
+        f"SYNC_REPOS_CONTRACT=2\n{SCOPE_SH}",
+        f"SYNC_REPOS_CONTRACT=10\n{SCOPE_SH}",
+    ],
+)
+def test_a_meta_that_does_not_declare_the_contract_is_refused_naming_it(
+    tmp_path: Path, scope: str
+) -> None:
+    """A name in a comment, or a half-built meta#212, proves no narrowing."""
+    meta = narrowing_meta(tmp_path)
+    (meta / "scripts" / "lib" / "scope.sh").write_text(scope)
+    with pytest.raises(ValueError, match="SYNC_REPOS_CONTRACT=1"):
+        require_narrowing(meta)
+
+
+@pytest.mark.xfail(strict=True, reason="finding 13: the guard is textual")
+def test_the_contract_line_is_what_the_guard_accepts(tmp_path: Path) -> None:
+    meta = fake_meta(tmp_path)
+    (meta / "scripts" / "lib").mkdir()
+    scope = meta / "scripts" / "lib" / "scope.sh"
+    scope.write_text(f"#!/usr/bin/env bash\n{CONTRACT}")
+    require_narrowing(meta)
