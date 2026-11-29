@@ -218,3 +218,20 @@ def test_a_missing_required_field_is_refused_by_name(
 ) -> None:
     with pytest.raises(ValueError, match=named):
         read_plan(plan_file(tmp_path, text), "o")
+
+
+@pytest.mark.xfail(strict=True, reason="finding 11: the file is read loosely")
+@pytest.mark.parametrize(
+    ("text", "named"),
+    [
+        (TWO_PROJECTS + "org: other\n", "org.*more than once"),
+        (TWO_PROJECTS + "privat: false\n", "privat"),
+        (TWO_PROJECTS + "    privat: false\n", "privat"),
+        (TWO_PROJECTS + '    private: "no"\n', "private"),
+    ],
+)
+def test_a_loosely_written_org_file_is_refused_naming_the_key(
+    tmp_path: Path, text: str, named: str
+) -> None:
+    with pytest.raises(ValueError, match=named):
+        read_plan(plan_file(tmp_path, text), "o")
