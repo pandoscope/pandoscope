@@ -214,7 +214,7 @@ Fill them, then run the command again.
 The command exits 1 while any reconciler reports DRIFT or MANUAL lines.
 It is safe to re-run: existing repos and **stamps** are left alone.
 
-The host needs `jq`, bash 4.4 or newer,
+The host needs `jq`, bash 4.4 or newer, `prek`,
 and `gh` authenticated as an **org** owner with the `repo`, `admin:org` and `project` scopes.
 Installing the release-bot app on the **org** is a manual step the run reports.
 
@@ -238,8 +238,10 @@ It is `org init` without what only a first setup does:
 it keeps the **org**'s board but creates none,
 and it refuses a `--secrets` directory that does not exist,
 because `org init` seeds the one it finds missing.
-It exits 1 while any reconciler reports DRIFT or MANUAL lines
-or a check reports MISSING.
+It exits 1 while any reconciler reports DRIFT or MANUAL lines,
+a check reports MISSING, or a step fails.
+A repo whose `repo sync` fails ends the run before the next repo and the reconcile,
+because the reconcile would protect a `main` its **stamp** has yet to reach.
 
 ### `pandoscope repo sync FILE`
 
@@ -263,6 +265,13 @@ and its commit message holds what a verifier needs to **stamp** again and compar
 the template, the ref, that commit with copier's `git describe` of it,
 the copier version and that defaults were on,
 the inputs from the entry, and every answer copier recorded.
+Before the commit, the **stamp** has to pass its own hooks
+(`prek run --all-files` in its directory, as the template's CI runs them):
+a **stamp** that fails them, or a host without `prek`, is never pushed.
+A step that fails is printed as `FAILED` with what it said,
+after the steps already done, and the run stops there;
+a repository created before a failed **stamp** exists and is empty,
+and the next run **stamps** it.
 The check prints one line per point, starting `OK`, `MISSING` or `MANUAL`.
 
 With `--meta`, the reconcile step runs meta's reconcilers in `org init`'s order
@@ -275,7 +284,7 @@ and it takes the reconcile options `org init` takes;
 without `--board-url` the credentials name no board.
 Without `--meta` the reconcile step is skipped.
 A dry run neither reconciles nor checks a repository that does not exist yet.
-The command exits 1 when a step reports MISSING or DRIFT;
+The command exits 1 when a step reports MISSING, DRIFT or FAILED;
 a MANUAL line names what someone else must do and does not fail the run.
 A refusal, such as an invalid file, prints `error: <message>` and exits 2,
 as it does for the `org` commands.

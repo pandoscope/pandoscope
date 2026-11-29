@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Outcome
-from pandoscope.org.reposync import StepReport, check_step
+from pandoscope.org.reposync import StepReport, check_step, failed
 
 SyncRepo = Callable[[Repo], list[StepReport]]
 Reconcile = Callable[[str, list[Repo]], list[Outcome]]
@@ -21,11 +21,16 @@ Check = Callable[[Repo], StepReport]
 
 @dataclass(frozen=True)
 class OrgResult:
-    """Per repo, what repo sync reported; per reconciler, its outcome; per repo, its check."""
+    """
+    Per repo, what repo sync reported; per reconciler, its outcome; per repo, its check.
+
+    ``failed`` is the reconcile's FAILED report when it raised.
+    """
 
     repos: dict[str, list[StepReport]]
     outcomes: list[Outcome]
     checks: dict[str, StepReport] = field(default_factory=dict)
+    failed: StepReport | None = None
 
 
 def sync_org(
@@ -44,13 +49,24 @@ def sync_org(
     the check runs last, so it sees what the reconcile placed.
     ``check`` None leaves the checks out.
     ``sync_repo``, ``reconcile`` and ``check`` carry ``--dry-run`` through their own bindings.
-    Raises what any step raises; a failed step stops the run.
+    A failed step stops the run: a repo whose sync reports FAILED
+    ends it before the next repo and the reconcile,
+    because the reconcile would protect a main its stamp has yet to reach;
+    a reconcile that raises is reported as ``failed`` and nothing is checked.
+    Raises what ``sync_repo`` raises.
     """
     # DECISION:SCOPE — no per-repo step is implemented here (#71):
     # creating and stamping a repo is repo sync's, checking it is the check's;
     # the reconcile runs once for the org, so each reconciler runs once.
-    repos = {repo.name: sync_repo(repo) for repo in plan}
-    outcomes = reconcile(org, plan)
+    repos: dict[str, list[StepReport]] = {}
+    for repo in plan:
+        repos[repo.name] = sync_repo(repo)
+        if any(report.state == "FAILED" for report in repos[repo.name]):
+            return OrgResult(repos, [])
+    try:
+        outcomes = reconcile(org, plan)
+    except (RuntimeError, ValueError) as error:
+        return OrgResult(repos, [], failed=failed("reconcile", error))
     checks: dict[str, StepReport] = {}
     if check is not None:
         # repo sync reports its exists step first.

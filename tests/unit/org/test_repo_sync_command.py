@@ -224,7 +224,6 @@ def test_the_board_url_goes_into_the_credentials(tmp_path: Path) -> None:
     assert f'"var|PROJECT_BOARD_URL|all|{board}"' in credentials_conf(fake_exec)
 
 
-@pytest.mark.xfail(strict=True, reason="finding 1: a failing step is a traceback")
 def test_a_failed_step_is_printed_after_the_steps_done_and_fails_the_run(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

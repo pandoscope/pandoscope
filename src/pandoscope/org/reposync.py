@@ -54,10 +54,16 @@ def repo_sync(
 
     Each step checks state first and acts only when the state differs.
     ``dry_run`` reports every change and makes none.
-    Raises what ``run`` and ``stamp`` raise; a failed step stops the run.
+    A step that fails is reported as FAILED, after the steps already done,
+    and stops the run.
+    Raises ValueError, before any change, when the template has no ``template_ref``.
     """
-    present = forge.repo_present(owner, repo.name, run)
-    names = forge.branches(owner, repo.name, run) if present and repo.stamped else []
+    try:
+        present = forge.repo_present(owner, repo.name, run)
+        stamped = present and repo.stamped
+        names = forge.branches(owner, repo.name, run) if stamped else []
+    except (RuntimeError, ValueError) as error:
+        return [failed("exists", error)]
     # The ref is resolved before the repo is created,
     # so a ref the template lacks leaves no empty repo behind.
     commit = (
@@ -70,17 +76,26 @@ def repo_sync(
     elif dry_run:
         exists = StepReport("exists", "would create")
     else:
-        forge.create_repo(owner, repo, run)
+        try:
+            forge.create_repo(owner, repo, run)
+        except RuntimeError as error:
+            return [failed("exists", error)]
         exists = StepReport("exists", "created")
-    reports = [
-        exists,
-        _first_commit(owner, repo, workdir, run, stamp, template_ref, names, commit),
-    ]
+    reports = [exists]
+    try:
+        reports.append(
+            _first_commit(owner, repo, workdir, run, stamp, template_ref, names, commit)
+        )
+    except (RuntimeError, ValueError) as error:
+        return [*reports, failed("first commit", error)]
     if isinstance(reconcile, StepReport):
         reports.append(reconcile)
     elif reconcile is not None:
         if present or not dry_run:
-            reports.append(reconcile(repo))
+            try:
+                reports.append(reconcile(repo))
+            except (RuntimeError, ValueError) as error:
+                return [*reports, failed("reconcile", error)]
         else:
             # Its reconcilers would find no repo and read that as converged.
             reports.append(
@@ -91,15 +106,24 @@ def repo_sync(
     return reports
 
 
+def failed(step: str, error: Exception) -> StepReport:
+    """Report ``step`` as FAILED with what ``error`` says, one line per line of it."""
+    lines = [line for line in str(error).splitlines() if line.strip()]
+    return StepReport(step, "FAILED", lines)
+
+
 def check_step(repo: Repo, check: Callable[[Repo], StepReport], exists: StepReport) -> StepReport:
     """
     Run ``check`` for ``repo``, unless its ``exists`` step says a dry run found no repo.
 
-    Returns the check's report, or a skipped one.
+    Returns the check's report, a skipped one, or a FAILED one when the check raised.
     """
     if exists.state == "would create":
         return StepReport("check", "skipped", ["the repo does not exist yet"])
-    return check(repo)
+    try:
+        return check(repo)
+    except (RuntimeError, ValueError) as error:
+        return failed("check", error)
 
 
 def reconcile_report(outcomes: list[Outcome]) -> StepReport:
