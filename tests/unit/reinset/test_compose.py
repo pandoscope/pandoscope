@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -547,3 +548,46 @@ def test_a_declared_probe_composes_a_gate_without_compaction_hooks(
     on_disk = json.loads(result.hooks_path.read_text())
     assert set(on_disk) == {"gate"}
     assert on_disk["gate"]["closed_tools"] == WORKER_CLOSED_TOOLS
+
+
+# meta#209: a session that another session created has meta alone,
+# and no store clone.
+def _without_stores(session_root: Path) -> None:
+    shutil.rmtree(session_root / "session-memory")
+
+
+def test_an_implementer_without_session_memory_takes_its_role(
+    session_root: Path, home: Path, path_dirs: list[Path]
+) -> None:
+    _bundles(session_root)
+    _without_stores(session_root)
+    result = declare("implementer", ENV_RUN5_UI, session_root, home, path_dirs)
+    assert result.errors == []
+    assert result.role == "implementer"
+    assert result.render_text.startswith("# Role: implementer")
+
+
+def test_an_orchestrator_without_session_memory_is_refused_and_told_why(
+    session_root: Path, home: Path, path_dirs: list[Path]
+) -> None:
+    _bundles(session_root)
+    _without_stores(session_root)
+    result = declare("orchestrator", PRINCIPAL, session_root, home, path_dirs)
+    assert result.role is None
+    assert not result.hooks_path.exists()
+    assert not (home / ".claude" / "skills" / "grilling").exists()
+    (error,) = result.errors
+    assert "orchestrator requires the store session-memory" in error
+    assert error in result.render_text
+
+
+def test_a_profile_without_stores_is_a_composer_error(
+    session_root: Path, home: Path, path_dirs: list[Path]
+) -> None:
+    _bundles(session_root)
+    override = session_root / "meta" / "reinset" / "profiles" / "implementer.yml"
+    override.parent.mkdir(parents=True)
+    override.write_text("role: implementer\nskills: []\n")
+    result = declare("implementer", ENV_RUN5_UI, session_root, home, path_dirs)
+    assert result.role is None
+    assert any("lists no stores" in error for error in result.errors)
