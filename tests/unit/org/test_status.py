@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.member import resolve, uncommitted
 from pandoscope.org.records import AS_OF_SNAPSHOT, NOT_VERIFIED, UNKNOWN, VERIFIED
@@ -235,3 +237,32 @@ def test_a_committed_entry_is_not_said_to_be_uncommitted(tmp_path: Path) -> None
     report, _ = status(meta, forge, tmp_path)
 
     assert "not committed" not in report.head
+
+
+def test_rulesets_a_free_plan_cannot_hold_are_a_note_from_the_start(
+    tmp_path: Path,
+) -> None:
+    """Not a requirement that will fail, but a limit of the plan (section 3.3)."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+
+    report, _ = status(meta, forge, tmp_path)
+
+    texts = [r.text for r in report.records if r.what == "o/lean check"]
+    assert not [text for text in texts if "has ruleset" in text]
+    note = next(r for r in report.records if r.state == "NOTE" and "ruleset" in r.text)
+    assert note.what == "o/lean check"
+    assert "protect-main" in note.text
+    assert "a limit of the plan" in note.text
+
+
+@pytest.mark.parametrize("plan", ["team", None])
+def test_rulesets_are_still_a_point_to_check_where_the_plan_may_hold_them(
+    tmp_path: Path, plan: str | None
+) -> None:
+    meta, forge = make_meta(tmp_path), FakeForge()
+    forge.plan = plan
+
+    report, _ = status(meta, forge, tmp_path)
+
+    texts = [r.text for r in report.records if r.what == "o/lean check"]
+    assert "will check: o/lean has ruleset protect-main" in texts

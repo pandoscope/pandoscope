@@ -16,7 +16,12 @@ from pathlib import Path
 from typing import Any
 
 from pandoscope.org import forge, snapshot
-from pandoscope.org.checks import check_repo, requirements
+from pandoscope.org.checks import (
+    check_repo,
+    holds_rulesets,
+    plan_limits,
+    requirements,
+)
 from pandoscope.org.drift import (
     drift_records,
     secret_notes,
@@ -32,6 +37,7 @@ from pandoscope.org.member import (
     entry_committed,
 )
 from pandoscope.org.ownreconcile import needs, own_conf, reconcile_step
+from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Exec
 from pandoscope.org.records import (
     AS_OF_SNAPSHOT,
@@ -180,11 +186,20 @@ def plan(
         check=lambda entry: check_repo(member.org, entry, member.agent, run),
         dry_run=True,
         reconcile_needs=needs(member.meta, conf),
-        check_needs=lambda entry: [
-            f"will check: {point}"
-            for point in requirements(member.org, entry, member.agent)
-        ],
+        check_needs=lambda entry: _check_needs(member, entry, run),
     )
+
+
+def _check_needs(member: Member, entry: Repo, run: Run) -> list[str]:
+    """
+    Return what the check will require of a repository that does not exist yet.
+
+    Rulesets the org's plan cannot hold on it are a NOTE, not a point to check.
+    """
+    held = holds_rulesets(member.org, entry, run)
+    points = requirements(member.org, entry, member.agent, rulesets=held)
+    limits = [] if held else plan_limits(member.org, entry)
+    return [*(f"will check: {point}" for point in points), *limits]
 
 
 def _no_stamp(directory: str, data: Any = None, **_: Any) -> None:

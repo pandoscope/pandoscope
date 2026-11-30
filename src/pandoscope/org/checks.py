@@ -7,6 +7,8 @@ a NOTE line names a limit nobody can change.
 
 from __future__ import annotations
 
+import json
+
 from pandoscope.org.forge import Run
 from pandoscope.org.plan import Repo
 from pandoscope.org.reposync import StepReport
@@ -18,23 +20,62 @@ DIRECT_PUSH_RULESETS = ("verified-signatures",)
 PUSH = ("write", "maintain", "admin")
 # What the forge answers for rulesets on a private repo under a plan without them.
 PLAN_REFUSAL = "Upgrade to GitHub Pro"
+# The name the org object gives that plan.
+FREE_PLAN = "free"
 
 
-def requirements(owner: str, repo: Repo, agent: str | None) -> list[str]:
+def requirements(
+    owner: str, repo: Repo, agent: str | None, *, rulesets: bool = True
+) -> list[str]:
     """
     Return what ``check_repo`` will require of ``owner/repo``, from the entry alone.
 
     One line per point, in the check's order; no forge call.
+    ``rulesets`` False leaves out the rulesets: the plan holds none
+    (``plan_limits`` says so).
     """
     full = f"{owner}/{repo.name}"
     wanted = DIRECT_PUSH_RULESETS if repo.direct_pushes else RULESETS
     return [
         f"{full} is {'private' if repo.private else 'public'}",
         f"{full}'s default branch is main",
-        *(f"{full} has ruleset {name}" for name in wanted),
+        *(f"{full} has ruleset {name}" for name in wanted if rulesets),
         f"{agent} can push to {full} ({', '.join(PUSH[:-1])} or {PUSH[-1]})"
         if agent
         else f"an agent named in the file (agent: <login>) that can push to {full}",
+    ]
+
+
+def holds_rulesets(owner: str, repo: Repo, run: Run) -> bool:
+    """
+    Return whether ``owner``'s plan holds rulesets on ``repo``.
+
+    Only a private repository under the free plan holds none.
+    A plan the caller may not read (the org object names it to owners only)
+    may hold them, so it counts as holding them.
+    """
+    if not repo.private:
+        return True
+    try:
+        found = json.loads(run(["gh", "api", f"orgs/{owner}"], None))
+    except RuntimeError:
+        return True
+    return (found.get("plan") or {}).get("name") != FREE_PLAN
+
+
+def plan_limits(owner: str, repo: Repo) -> list[str]:
+    """
+    Return the NOTE that the rulesets of ``owner/repo`` are a limit of the plan.
+
+    For a private repository under the free plan, whose rulesets
+    ``requirements`` leaves out.
+    """
+    full = f"{owner}/{repo.name}"
+    wanted = DIRECT_PUSH_RULESETS if repo.direct_pushes else RULESETS
+    return [
+        f"NOTE {full}: rulesets {', '.join(wanted)} are not placed:"
+        f" {owner}'s plan ({FREE_PLAN}) holds no rulesets on a private repository;"
+        " a limit of the plan, not a requirement that fails"
     ]
 
 

@@ -78,6 +78,8 @@ class FakeForge:
         self.files: dict[str, str] = {}
         self.members = {"helper-bot": "member"}
         self.base_permission = "write"
+        # The org's plan, as the org object names it to an owner; None hides it.
+        self.plan: str | None = "free"
         # The reads under a repository this login may not do, as "hooks".
         self.refused: set[str] = set()
 
@@ -167,12 +169,13 @@ class FakeForge:
         if parts[0] != self.owner:
             raise RuntimeError(f"command failed (exit 1): gh api orgs\n{NOT_FOUND}")
         if parts[1:] == []:
-            return json.dumps(
-                {
-                    "login": self.owner,
-                    "default_repository_permission": self.base_permission,
-                }
-            )
+            found: dict[str, Any] = {
+                "login": self.owner,
+                "default_repository_permission": self.base_permission,
+            }
+            if self.plan is not None:
+                found["plan"] = {"name": self.plan}
+            return json.dumps(found)
         if parts[1:] == ["repos"]:
             if rest == ["--jq", ".[].name"]:
                 return "".join(f"{name}\n" for name in self.repos)
