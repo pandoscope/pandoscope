@@ -151,7 +151,13 @@ def run_init_repo(
     draft = draft_entry(meta, org, given, run=run, ask=ask)
     with tempfile.TemporaryDirectory(prefix="pandoscope-init-") as scratch:
         member = resolve(draft.name, str(meta), draft_file(draft, Path(scratch)))
-        lines = screen(member, run=run, git=git, template_ref=args.template_ref)
+        lines = screen(
+            member,
+            run=run,
+            git=git,
+            template_ref=args.template_ref,
+            sources=_sources(given),
+        )
     for line in lines:
         print(line)
     confirm = confirm or terminal_confirm(
@@ -170,6 +176,18 @@ def run_init_repo(
     print(f"wrote the entry of {draft.name} into {draft.org_file}; next:")
     print(lines[-1])
     return 0
+
+
+def _sources(given: Given) -> dict[str, str]:
+    """Where each field of the new entry came from: a flag, or asked."""
+    found = {
+        "name": given.name,
+        "kind": given.kind,
+        "store": given.store,
+        "purpose": given.purpose,
+        "visibility": given.private,
+    }
+    return {key: "asked" if value is None else "a flag" for key, value in found.items()}
 
 
 def printer(member: Member, *, as_json: bool) -> Show:

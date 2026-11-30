@@ -287,3 +287,25 @@ def test_a_screen_that_fails_leaves_the_org_file_unchanged(tmp_path: Path) -> No
         init(meta, FakeForge(), Asked(), *ALL_FLAGS)
 
     assert (meta / "org.yml").read_text() == before
+
+
+def test_the_screen_shows_the_entry_itself_first_with_where_each_field_came_from(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Second-round finding 6 of #75: "private" is the first thing to check."""
+    meta = make_meta(tmp_path)
+    ask = Asked({"purpose": "Trial two.", "private": "y"})
+
+    init(meta, forge(), ask, "--name", "lean2", "--kind", "code")
+
+    lines = capsys.readouterr().out.splitlines()
+    first = next(
+        i for i, line in enumerate(lines) if line.startswith("o/lean2: member")
+    )
+    assert lines[first + 1 : first + 6] == [
+        "entry name: lean2 (a flag)",
+        "entry kind: code (a flag)",
+        "entry purpose: Trial two. (asked)",
+        "entry visibility: private (asked)",
+        "entry direct_pushes: false (the default; init does not ask it)",
+    ]

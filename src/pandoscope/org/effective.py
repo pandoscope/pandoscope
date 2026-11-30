@@ -44,10 +44,20 @@ class _Tolerant(yaml.SafeLoader):
 _Tolerant.add_multi_constructor("!", lambda loader, suffix, node: None)
 
 
-def screen(member: Member, *, run: Run, git: Run, template_ref: str) -> list[str]:
+def screen(
+    member: Member,
+    *,
+    run: Run,
+    git: Run,
+    template_ref: str,
+    sources: dict[str, str] | None = None,
+) -> list[str]:
     """
     Return the last screen's lines for ``member``, its last line the apply command.
 
+    After the first line, the entry itself: its name, kind, purpose, visibility
+    and direct_pushes, each with where ``sources`` says it came from
+    (a flag, asked, derived from the forge); "the entry" where it names none.
     Reads the forge, never writes it: the template's ref and questions,
     and the agent's membership of the org where readable.
     Raises what ``run`` raises for anything but a refused read.
@@ -59,6 +69,7 @@ def screen(member: Member, *, run: Run, git: Run, template_ref: str) -> list[str
         f"{full}: member of {member.org}; config {commit.sha} of {member.meta},"
         f" with the entry in {ORG_FILE} not committed yet"
     ]
+    lines += _entry(repo, sources or {})
     rules = rules_for(conf, repo.name)
     lines += [_rule_line(rule, member) for rule in rules]
     lines += _collaborators(conf, rules, repo)
@@ -72,6 +83,29 @@ def screen(member: Member, *, run: Run, git: Run, template_ref: str) -> list[str
     lines.append(_agent(member, run))
     lines += _steps(conf, member)
     lines.append(f"pandoscope apply repo {repo.name} --meta {member.meta}")
+    return lines
+
+
+def _entry(repo: Repo, sources: dict[str, str]) -> list[str]:
+    """The entry's own fields, each with where it came from (second-round finding 6)."""
+    fields = [
+        ("name", repo.name),
+        ("kind", kind_of(repo)),
+        *(
+            [("store", repo.answers["agentic_subtemplate"])]
+            if kind_of(repo) == "store"
+            else []
+        ),
+        ("purpose", repo.purpose),
+        ("visibility", "private" if repo.private else "public"),
+    ]
+    lines = [
+        f"entry {key}: {value} ({sources.get(key, 'the entry')})"
+        for key, value in fields
+    ]
+    pushes = str(repo.direct_pushes).lower()
+    source = sources.get("direct_pushes", "the default; init does not ask it")
+    lines.append(f"entry direct_pushes: {pushes} ({source})")
     return lines
 
 
