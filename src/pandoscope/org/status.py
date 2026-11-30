@@ -10,7 +10,7 @@ a run that cannot read live is graded from the snapshot.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -134,7 +134,16 @@ def status_repo(
     reports = plan(
         member, run=run, exec_=exec_, template_ref=template_ref, workdir=workdir
     )
-    records += from_steps(member.full, reports, planned=True)
+    planned = from_steps(member.full, reports, planned=True)
+    if records and records[0].text.startswith("absent in the snapshot"):
+        # Section 5 of the #86 review: the first record said it; say it once.
+        planned = [
+            replace(record, text="would create")
+            if record.what == f"{member.full} exists" and record.state == "CHANGE"
+            else record
+            for record in planned
+        ]
+    records += planned
     not_read = _not_read(member, records)
     if not_read:
         # Ruling 1 of #75 (2026-11-30): a partly read run is not verified.
@@ -185,7 +194,11 @@ def plan(
         ),
         check=lambda entry: check_repo(member.org, entry, member.agent, run),
         dry_run=True,
-        reconcile_needs=needs(member.meta, conf),
+        reconcile_needs=needs(
+            member.meta,
+            conf,
+            lambda entry: holds_rulesets(member.org, entry, run),
+        ),
         check_needs=lambda entry: _check_needs(member, entry, run),
     )
 

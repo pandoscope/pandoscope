@@ -107,7 +107,9 @@ def _collaborators(conf: OrgConf, rules: list[Rule], repo: Repo) -> list[str]:
             f" a private repository that carries {conf.switch}"
         ]
     return [
-        f"collaborator rule: every non-owner collaborator held at {conf.managed_role}"
+        "collaborator rule: every direct non-owner collaborator held at"
+        f" {conf.managed_role}; access through membership of {conf.org},"
+        " as the agent's, is left as it is"
         f" (repo-collaborators.conf: SWITCH={conf.switch},"
         f' set here by "{switched[0].entry}")'
     ]

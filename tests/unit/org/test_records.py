@@ -225,3 +225,35 @@ def test_a_planned_line_that_deletes_is_a_delete_for_the_owner(line: str) -> Non
     assert [record.state for record in records] == ["CHANGE", "DELETE"]
     assert records[1].who == "owner"
     assert exit_code(VERIFIED, records[1:]) == 1
+
+
+def test_a_step_names_what_it_checked_or_found_not_its_state_twice() -> None:
+    """Section 5 of the #86 review: 'check: OK', 'exists: exists', 'FAILED'."""
+    reports = [
+        StepReport("exists", "exists"),
+        StepReport("exists", "created"),
+        StepReport("first commit", "present"),
+        StepReport("first commit", "FAILED", ["command failed (exit 1)", "hooks"]),
+        StepReport("reconcile", "converged"),
+        StepReport("check", "OK", ["OK o/lean is private", "OK x has write on o/lean"]),
+        StepReport(
+            "check", "MISSING", ["OK o/lean is private", "MISSING o/lean has x: y"]
+        ),
+    ]
+
+    records = from_steps("o/lean", reports, planned=False)
+
+    texts = [r.text for r in records if r.text.split()[0] not in ("OK", "MISSING")]
+    assert texts == [
+        "present on the forge",
+        "created on the forge",
+        "main has commits; not stamped again",
+        "failed: command failed (exit 1)",
+        "command failed (exit 1)",
+        "hooks",
+        "every reconciler ran and found nothing to change",
+        "all 2 points hold",
+        "1 of 2 points missing",
+    ]
+    for record in records:
+        assert record.text != record.state

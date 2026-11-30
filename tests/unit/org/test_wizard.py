@@ -156,7 +156,7 @@ def test_the_last_screen_shows_what_the_repository_would_get(
     secret = meta / ".secrets" / "LABELS_TOKEN"
     assert f"secret LABELS_TOKEN from {secret}: present" in out
     assert "protection rule protect-main (repo-rulesets.conf:" in out
-    assert "collaborator rule: every non-owner collaborator held at triage" in out
+    assert "collaborator rule: every direct non-owner collaborator held at" in out
     assert "app o-release-bot" in out
     assert "sibling meta of kind docs gets variable DOCS_SITE" in out
     assert f"template at v5.1.0, commit {V510}" in out
@@ -165,3 +165,20 @@ def test_the_last_screen_shows_what_the_repository_would_get(
     assert "agent helper-bot: member of o; the org's base permission write" in out
     assert "NOTE" in out
     assert "owner's step: merge" in out
+
+
+def test_the_collaborator_rule_says_why_it_leaves_the_agent_s_write(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Section 5 of the #86 review: 'held at triage' beside 'grants it write'."""
+    meta = make_meta(tmp_path)
+
+    init(meta, forge(), Asked(), *ALL_FLAGS)
+
+    line = next(
+        line
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith("collaborator rule:")
+    )
+    assert "every direct non-owner collaborator held at triage" in line
+    assert "access through membership of o, as the agent's, is left as it is" in line

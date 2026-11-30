@@ -109,10 +109,32 @@ def test_a_trait_line_makes_a_converged_step_manual_not_drift(tmp_path: Path) ->
 def test_an_absent_repo_needs_the_secret_files_its_confs_read(tmp_path: Path) -> None:
     meta = make_meta(tmp_path)
     conf = read_org_conf(meta)
-    assert needs(meta, conf)(LEAN) == [
-        f"needs {meta / '.secrets' / 'LABELS_TOKEN'}: present"
+    secret_lines = [
+        line for line in needs(meta, conf)(LEAN) if line.startswith("needs ")
     ]
+    assert secret_lines == [f"needs {meta / '.secrets' / 'LABELS_TOKEN'}: present"]
     (meta / ".secrets" / "LABELS_TOKEN").unlink()
-    assert needs(meta, conf)(LEAN) == [
-        f"needs {meta / '.secrets' / 'LABELS_TOKEN'}: missing"
-    ]
+    assert f"needs {meta / '.secrets' / 'LABELS_TOKEN'}: missing" in needs(meta, conf)(
+        LEAN
+    )
+
+
+def test_an_absent_repo_s_reconcile_names_what_it_will_set_with_its_source(
+    tmp_path: Path,
+) -> None:
+    """Section 5 of the #86 review: 'would reconcile' names what will be set."""
+    meta = make_meta(tmp_path)
+    conf = read_org_conf(meta)
+
+    lines = needs(meta, conf)(LEAN)
+    no_rulesets = needs(meta, conf, lambda repo: False)(LEAN)
+
+    assert (
+        'will set setting has_wiki = false (repo-settings.conf: "has_wiki|false|all")'
+        in lines
+    )
+    assert (
+        "will place protection rule protect-main (repo-rulesets.conf:"
+        ' "protect-main.json|except:waybill")'
+    ) in lines
+    assert not [line for line in no_rulesets if "protection rule" in line]

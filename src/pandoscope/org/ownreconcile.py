@@ -153,24 +153,38 @@ def reconcile_step(
     return step
 
 
-def needs(meta: Path, conf: OrgConf) -> Callable[[Repo], list[str]]:
+def needs(
+    meta: Path,
+    conf: OrgConf,
+    holds_rulesets: Callable[[Repo], bool] = lambda repo: True,
+) -> Callable[[Repo], list[str]]:
     """
-    Return what the reconcile will need of a repository it cannot run on yet.
+    Return what the reconcile will set and need of a repository it cannot run on yet.
 
-    One line per secret file the confs read for it,
-    looked at for existence only, then the trait lines.
+    One line per rule the confs scope over it, in their order, each with its source:
+    a setting or variable it will set, a protection rule it will place
+    where ``holds_rulesets`` says the plan holds rulesets on the repository,
+    and a secret file it reads, looked at for existence only;
+    then the trait lines.
     """
 
     def needed(repo: Repo) -> list[str]:
         secrets = meta / SECRETS_DIR
         found = {True: "present", False: "missing"}
-        # DECISION:SEC — existence only: a plan never reads secret material.
-        files = [
-            secrets / rule.value
-            for rule in rules_for(conf, repo.name)
-            if rule.kind == "secret"
-        ]
-        lines = [f"needs {path}: {found[path.exists()]}" for path in files]
+        held = holds_rulesets(repo)
+        lines = []
+        for rule in rules_for(conf, repo.name):
+            source = f'({rule.conf}: "{rule.entry}")'
+            if rule.kind == "secret":
+                # DECISION:SEC — existence only: a plan never reads secret material.
+                path = secrets / rule.value
+                lines.append(f"needs {path}: {found[path.exists()]}")
+            elif rule.kind == "setting":
+                lines.append(f"will set setting {rule.name} = {rule.value} {source}")
+            elif rule.kind == "var":
+                lines.append(f"will set variable {rule.name} = {rule.value} {source}")
+            elif rule.kind == "ruleset" and held:
+                lines.append(f"will place protection rule {rule.name} {source}")
         return [*lines, *undeclared_traits(conf, repo)]
 
     return needed

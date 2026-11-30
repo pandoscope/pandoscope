@@ -147,7 +147,7 @@ def from_steps(
         what = f"{full} {report.step}"
         state = _planned(STEP_STATES[report.state], planned=planned)
         single = report.lines[0] if len(report.lines) == 1 else None
-        text = f"{report.state} ({single})" if single else report.state
+        text = _step_text(report, single)
         desired, observed = _step_sides(report)
         step_grade = UNKNOWN if state == "UNREAD" else grade
         records.append(Record(what, state, text, desired, observed, step_grade))
@@ -159,6 +159,61 @@ def from_steps(
             sides = line_sides(line)
             records.append(Record(what, line_state, line, *sides, line_grade))
     return records
+
+
+# What a step found, where its state word alone would repeat the state.
+STEP_TEXTS = {
+    ("exists", "exists"): "present on the forge",
+    ("exists", "created"): "created on the forge",
+    ("first commit", "present"): "main has commits; not stamped again",
+    ("reconcile", "converged"): "every reconciler ran and found nothing to change",
+}
+# The lines of a planned reconcile that name what it would set, and their nouns.
+WOULD_SET = (
+    ("will set setting ", "setting"),
+    ("will set variable ", "variable"),
+    ("needs ", "secret"),
+    ("will place protection rule ", "protection rule"),
+)
+
+
+def _step_text(report: StepReport, single: str | None) -> str:
+    """
+    Return the words of a step's record: what it checked, found or would do.
+
+    Section 5 of the #86 review: never the state word alone.
+    A failed step names its first line; a check counts its points;
+    a planned reconcile counts what it would set; a single line follows in brackets.
+    """
+    if report.state == "FAILED" and report.lines:
+        return f"failed: {report.lines[0]}"
+    word = STEP_TEXTS.get((report.step, report.state), report.state)
+    if report.step == "check" and report.state in ("OK", "MISSING", "MANUAL"):
+        points = [line.split()[0] for line in report.lines]
+        points = [point for point in points if point in ("OK", "MISSING", "MANUAL")]
+        if report.state == "OK":
+            word = f"all {len(points)} points hold"
+        else:
+            whose = "missing" if report.state == "MISSING" else "for a person to do"
+            word = f"{points.count(report.state)} of {len(points)} points {whose}"
+    if report.state == "would reconcile":
+        counts = [
+            _counted(sum(line.startswith(start) for line in report.lines), noun)
+            for start, noun in WOULD_SET
+        ]
+        named = [count for count in counts if count]
+        if len(named) == 1:
+            return f"would set {named[0]}"
+        if named:
+            return f"would set {', '.join(named[:-1])} and {named[-1]}"
+    return f"{word} ({single})" if single else word
+
+
+def _counted(count: int, noun: str) -> str:
+    """``count`` of ``noun``, as words; empty for none."""
+    if not count:
+        return ""
+    return f"{count} {noun}" if count == 1 else f"{count} {noun}s"
 
 
 def _step_sides(report: StepReport) -> tuple[str | None, str | None]:

@@ -266,3 +266,43 @@ def test_rulesets_are_still_a_point_to_check_where_the_plan_may_hold_them(
 
     texts = [r.text for r in report.records if r.what == "o/lean check"]
     assert "will check: o/lean has ruleset protect-main" in texts
+
+
+def test_the_absent_repository_is_said_once_and_the_reconcile_names_what_it_sets(
+    tmp_path: Path,
+) -> None:
+    """Section 5 of the #86 review: one line for the absent repository."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+
+    report, _ = status(meta, forge, tmp_path)
+
+    unseen = [r for r in report.records if "not visible" in r.text]
+    assert unseen == [report.records[0]]
+    exists = next(r for r in report.records if r.what == "o/lean exists")
+    assert exists.text == "would create"
+    reconcile = [r for r in report.records if r.what == "o/lean reconcile"]
+    assert reconcile[0].text == "would set 2 settings, 2 variables and 1 secret"
+    texts = [r.text for r in reconcile]
+    assert (
+        "will set variable LABELS_SYNC_ENABLED = true (actions-credentials.conf:"
+        ' "var|LABELS_SYNC_ENABLED|all|true")'
+    ) in texts
+    assert not [text for text in texts if "protection rule" in text]
+
+
+def test_the_reconcile_names_the_rulesets_it_places_where_the_plan_holds_them(
+    tmp_path: Path,
+) -> None:
+    meta, forge = make_meta(tmp_path), FakeForge()
+    forge.plan = "team"
+
+    report, _ = status(meta, forge, tmp_path)
+
+    reconcile = [r for r in report.records if r.what == "o/lean reconcile"]
+    assert reconcile[0].text == (
+        "would set 2 settings, 2 variables, 1 secret and 3 protection rules"
+    )
+    assert (
+        "will place protection rule protect-main (repo-rulesets.conf:"
+        ' "protect-main.json|except:waybill")'
+    ) in [r.text for r in reconcile]
