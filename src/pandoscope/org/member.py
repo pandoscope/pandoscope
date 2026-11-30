@@ -9,6 +9,7 @@ it comes with ``/.pando/`` in pandoscope/pandoscope#79, and is refused until the
 
 from __future__ import annotations
 
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -109,6 +110,32 @@ def resolve(target: str, meta: str | None) -> Member:
         msg = f"{org_file} names no agent; status and apply need agent: <login>"
         raise ValueError(msg)
     return Member(org, entries[target], agent, checkout, plan)
+
+
+def entry_committed(member: Member, git: Run) -> bool:
+    """
+    Return whether the commit ``member.meta`` has checked out holds its entry as is.
+
+    False when that commit's org file lacks the entry or holds another one
+    than the working tree's.
+    Raises what ``git`` raises for anything but an org file the commit lacks.
+    """
+    try:
+        text = git(["git", "-C", str(member.meta), "show", f"HEAD:{ORG_FILE}"], None)
+    except RuntimeError as error:
+        said = str(error)
+        if "does not exist" not in said and "exists on disk, but not in" not in said:
+            raise
+        return False
+    org = member.org
+    with tempfile.TemporaryDirectory(prefix="pandoscope-org-") as scratch:
+        committed = Path(scratch) / ORG_FILE
+        committed.write_text(text)
+        try:
+            entries = read_plan(committed, org)
+        except ValueError:
+            return False
+    return member.repo in entries
 
 
 def uncommitted(meta: Path, git: Run) -> list[str]:

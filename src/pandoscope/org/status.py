@@ -24,7 +24,13 @@ from pandoscope.org.drift import (
     unread_sections,
 )
 from pandoscope.org.forge import Run
-from pandoscope.org.member import ConfigCommit, Member, config_commit
+from pandoscope.org.member import (
+    ORG_FILE,
+    ConfigCommit,
+    Member,
+    config_commit,
+    entry_committed,
+)
 from pandoscope.org.ownreconcile import needs, own_conf, reconcile_step
 from pandoscope.org.reconcile import Exec
 from pandoscope.org.records import (
@@ -88,6 +94,8 @@ def status_repo(
     head = (
         f"{member.full}: member of {member.org}; config {commit.sha} of {member.meta}"
     )
+    if not entry_committed(member, git):
+        head += f", with the entry in {ORG_FILE} not committed yet"
     try:
         login = forge.caller(run)
     except RuntimeError as error:

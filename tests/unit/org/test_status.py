@@ -210,3 +210,28 @@ def test_the_plan_s_limit_on_rulesets_is_no_refused_read(tmp_path: Path) -> None
 
     assert report.grade == VERIFIED
     assert "UNREAD" not in [r.state for r in report.records]
+
+
+def test_an_entry_not_committed_yet_is_named_in_the_first_line(tmp_path: Path) -> None:
+    """The config commit named would not hold the entry (#86 review, section 3.2)."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+    org_yml = meta / "org.yml"
+    org_yml.write_text(org_yml.read_text().replace("A trial", "The trial"))
+
+    report, _ = status(meta, forge, tmp_path)
+
+    commit = git(meta, "rev-parse", "HEAD")
+    assert report.head.startswith(
+        f"o/lean: member of o; config {commit} of {meta},"
+        " with the entry in org.yml not committed yet;"
+    )
+
+
+def test_a_committed_entry_is_not_said_to_be_uncommitted(tmp_path: Path) -> None:
+    meta, forge = make_meta(tmp_path), FakeForge()
+    org_yml = meta / "org.yml"
+    org_yml.write_text(org_yml.read_text().replace("Orders.", "The orders."))
+
+    report, _ = status(meta, forge, tmp_path)
+
+    assert "not committed" not in report.head
