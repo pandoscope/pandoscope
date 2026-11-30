@@ -11,6 +11,7 @@ of the org's live listing, so no command reads a partial file as the whole org.
 from __future__ import annotations
 
 import base64
+import io
 import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from ruamel.yaml import YAML
 
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE
@@ -121,7 +123,7 @@ def write_entry(
     data: dict[str, Any] = {}
     if before is not None:
         read_plan(org_file, org)
-        data = yaml.safe_load(before)
+        data = _round_trip().load(before)
     name = given.name or ask("name: ").strip()
     listed = [str(entry["name"]).lower() for entry in data.get("repos", [])]
     if name.lower() in listed:
@@ -140,7 +142,9 @@ def write_entry(
         data["approvers"] = given.approvers or _logins(
             ask("approvers (comma-separated logins): ")
         )
-    org_file.write_text(yaml.safe_dump(data, sort_keys=False, width=100))
+    out = io.StringIO()
+    _round_trip().dump(data, out)
+    org_file.write_text(out.getvalue())
     try:
         read_plan(org_file, org)
         read_agent(org_file)
@@ -152,6 +156,20 @@ def write_entry(
             org_file.write_text(before)
         raise
     return name
+
+
+def _round_trip() -> YAML:
+    """
+    Return the YAML that reads and writes the org file, keeping it as it was.
+
+    Ruling 3 of #75 (2026-11-30): comments and order survive any edit.
+    The indents are the org file's own: a list two spaces in, under its key.
+    """
+    found = YAML(typ="rt")
+    found.indent(mapping=2, sequence=4, offset=2)
+    found.width = 4096
+    found.preserve_quotes = True
+    return found
 
 
 def _new_entry(given: Given, name: str, ask: Ask) -> dict[str, object]:

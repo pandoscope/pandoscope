@@ -189,3 +189,37 @@ def test_the_collaborator_rule_says_why_it_leaves_the_agent_s_write(
     )
     assert "every direct non-owner collaborator held at triage" in line
     assert "access through membership of o, as the agent's, is left as it is" in line
+
+
+COMMENTED_ORG_YML = """\
+# The org's repositories; status and apply read this file.
+org: o
+agent: helper-bot  # the login the org's sessions act as
+approvers: [human]
+repos:
+  # The config repository itself.
+  - name: meta
+    kind: docs
+    purpose: Org config.
+
+  - name: waybill  # takes direct pushes
+    kind: plain
+    purpose: Orders.
+    direct_pushes: true
+  - name: lean
+    purpose: A trial project.
+    kind: code
+"""
+
+
+def test_init_keeps_every_comment_and_the_order_of_the_org_file(
+    tmp_path: Path,
+) -> None:
+    """Ruling 3 of #75 (2026-11-30): the rest of the file stays byte for byte."""
+    meta = make_meta(tmp_path, org_yml=COMMENTED_ORG_YML)
+
+    init(meta, forge(), Asked(), *ALL_FLAGS)
+
+    assert (meta / "org.yml").read_text() == COMMENTED_ORG_YML + (
+        "  - name: new\n    kind: docs\n    purpose: New docs.\n"
+    )

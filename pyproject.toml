@@ -29,6 +29,7 @@ dependencies = [
   "jinja2>=3.1",
   "jsonschema>=4.26.0",
   "pyyaml>=6",
+  "ruamel-yaml>=0.18",
 ]
 urls."Bug Tracker" = "https://github.com/pandoscope/pandoscope/issues"
 urls.repository = "https://github.com/pandoscope/pandoscope"
