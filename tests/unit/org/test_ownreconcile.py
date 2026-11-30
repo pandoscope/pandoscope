@@ -138,3 +138,28 @@ def test_an_absent_repo_s_reconcile_names_what_it_will_set_with_its_source(
         ' "protect-main.json|except:waybill")'
     ) in lines
     assert not [line for line in no_rulesets if "protection rule" in line]
+
+
+def test_a_setting_the_plan_does_not_apply_is_a_note_in_the_plan(
+    tmp_path: Path,
+) -> None:
+    """Finding 2 of the trial of #86: auto-merge on a private repo under Free."""
+    meta = make_meta(tmp_path)
+    settings = meta / "scripts" / "repo-settings.conf"
+    settings.write_text(
+        settings.read_text().replace(
+            '"has_wiki|false|all"',
+            '"has_wiki|false|all"\n    "allow_auto_merge|true|all"',
+        )
+    )
+    conf = read_org_conf(meta)
+
+    held = needs(meta, conf)(LEAN)
+    free = needs(meta, conf, lambda repo: False)(LEAN)
+
+    source = '(repo-settings.conf: "allow_auto_merge|true|all")'
+    assert f"will set setting allow_auto_merge = true {source}" in held
+    assert (
+        f"NOTE setting allow_auto_merge = true {source} is not applied:"
+        " o's plan holds no auto-merge on a private repository; a limit of the plan"
+    ) in free

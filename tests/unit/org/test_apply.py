@@ -445,3 +445,71 @@ def test_a_token_that_names_no_scopes_is_a_note_and_the_stamp_goes_on(
     note = next(r for r in run.records() if r.state == "NOTE" and "scopes" in r.text)
     assert note.what == "o/lean first commit"
     assert ("o/lean first commit", "DONE") in run.states()
+
+
+AUTO_MERGE = "lean allow_auto_merge: false, declared true"
+
+
+def test_auto_merge_the_free_plan_never_applies_is_a_note_not_a_fix(
+    tmp_path: Path,
+) -> None:
+    """Finding 2 of the trial of #86: reported FIXED, then DRIFT on every status."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+    open_config_pull(meta, forge)
+    exec_ = ForgeExec(forge)
+    exec_.out = {"sync-gh-repo-settings.sh": f"FIXED   {AUTO_MERGE}\n"}
+    shown: list[tuple[str, list[Record]]] = []
+
+    code = apply_repo(
+        resolve("lean", str(meta)),
+        run=forge,
+        git=local_git,
+        exec_=exec_,
+        stamp=stamp_answers,
+        template_ref="v5.1.0",
+        workdir=tmp_path / "w",
+        confirm=lambda: True,
+        now=lambda: NOW,
+        show=lambda head, records: shown.append((head, records)),
+    )
+
+    assert code == 0, [(r.what, r.state, r.text) for _, rs in shown for r in rs]
+    result = dict(shown)["result"]
+    auto = [r for r in result if r.text.startswith("settings: ")]
+    assert [r.state for r in auto] == ["NOTE"]
+    assert "a limit of the plan" in auto[0].text
+    check = [r for r in result if r.text.startswith("NOTE o/lean: allow_auto_merge")]
+    assert [r.what for r in check] == ["o/lean check"]
+    assert not any(r.state == "DONE" and "allow_auto_merge" in r.text for r in result)
+
+
+def test_a_fix_live_does_not_hold_after_the_run_is_not_claimed(
+    tmp_path: Path,
+) -> None:
+    """Finding 2 of the trial of #86: apply compares live after the reconcile."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+    forge.plan = None
+    open_config_pull(meta, forge)
+    exec_ = ForgeExec(forge)
+    exec_.out = {"sync-gh-repo-settings.sh": f"FIXED   {AUTO_MERGE}\n"}
+    shown: list[tuple[str, list[Record]]] = []
+
+    code = apply_repo(
+        resolve("lean", str(meta)),
+        run=forge,
+        git=local_git,
+        exec_=exec_,
+        stamp=stamp_answers,
+        template_ref="v5.1.0",
+        workdir=tmp_path / "w",
+        confirm=lambda: True,
+        now=lambda: NOW,
+        show=lambda head, records: shown.append((head, records)),
+    )
+
+    assert code == 1
+    result = dict(shown)["result"]
+    auto = next(r for r in result if r.text.startswith("settings: "))
+    assert auto.state == "DRIFT"
+    assert auto.text.endswith("live has false after the run: the forge did not take it")
+    assert (auto.desired, auto.observed) == ("true", "false")

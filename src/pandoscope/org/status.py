@@ -20,6 +20,7 @@ from pandoscope.org.checks import (
     check_repo,
     holds_rulesets,
     plan_limits,
+    plan_settings,
     requirements,
 )
 from pandoscope.org.drift import (
@@ -214,7 +215,12 @@ def plan(
         stamp=_no_stamp,
         template_ref=template_ref,
         reconcile=reconcile_step(
-            member.org, member.meta, conf, dry_run=True, exec_=exec_
+            member.org,
+            member.meta,
+            conf,
+            dry_run=True,
+            exec_=exec_,
+            limited=lambda entry: plan_settings(member.org, entry, run),
         ),
         check=lambda entry: check_repo(member.org, entry, member.agent, run),
         dry_run=True,

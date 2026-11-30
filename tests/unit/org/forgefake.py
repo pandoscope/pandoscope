@@ -56,6 +56,7 @@ class LiveRepo:
             "stargazers_count": 0,
             "size": 3,
             "has_wiki": True,
+            "allow_auto_merge": False,
             **self.settings,
         }
 
@@ -265,6 +266,9 @@ class ForgeExec:
         self.calls: list[tuple[list[str], dict[str, str]]] = []
         # What a script prints on a dry run, keyed by its file name; it then exits 1.
         self.dry_out: dict[str, str] = {}
+        # What a script prints on a run that is not dry, keyed by its file name;
+        # it then exits 0, as a run that fixed what it printed.
+        self.out: dict[str, str] = {}
         # The scripts whose reads are refused: they print CANNOT_READ and exit 2.
         self.refused: set[str] = set()
 
@@ -276,6 +280,8 @@ class ForgeExec:
             return 2, f"{CANNOT_READ}\n"
         if "--dry-run" in cmd and script in self.dry_out:
             return 1, self.dry_out[script]
+        if "--dry-run" not in cmd and script in self.out:
+            return 0, self.out[script]
         if "--dry-run" in cmd or script != "sync-gh-actions-credentials.sh":
             return 0, ""
         repo = self.forge.repos[name]

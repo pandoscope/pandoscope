@@ -95,9 +95,14 @@ def test_rulesets_the_plan_cannot_hold_are_a_note_not_missing() -> None:
 
     assert report.state == "OK"
     notes = [line for line in report.lines if line.startswith("NOTE")]
-    assert len(notes) == 1
+    assert len(notes) == 2
     assert "plan" in notes[0]
     assert not any(line.startswith("MANUAL") for line in report.lines)
+    # Finding 2 of the trial of #86: the same plan applies no auto-merge there.
+    assert notes[1] == (
+        "NOTE o/app: allow_auto_merge is not applied: o's plan holds no"
+        " auto-merge on a private repository; a limit of the plan"
+    )
 
 
 def test_any_other_forge_error_stops_the_check() -> None:

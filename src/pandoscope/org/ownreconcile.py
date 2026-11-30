@@ -9,9 +9,11 @@ A secret that exists is left alone: the credentials sync never gets ``--force``.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from pathlib import Path
 
+from pandoscope.org.checks import PLAN_SETTINGS, setting_limit
 from pandoscope.org.orgconf import OrgConf, read_org_conf, rules_for
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import (
@@ -37,6 +39,9 @@ SECRETS_DIR = ".secrets"
 # How meta's reconcilers say, exiting 2, that a read they need was refused
 # (scripts/lib/scope.sh, sync_read_refused).
 REFUSED_READ = "error: cannot read "
+# A settings line that changes, or would change, one setting of one repository
+# (meta's sync-gh-repo-settings.sh: "<repo> <key>: <have>, declared <want>").
+SETTING_LINE = re.compile(r"^(DRIFT|FIXED)\s+(?P<repo>\S+) (?P<key>\w+): ")
 
 
 def own_conf(meta: Path, owner: str) -> OrgConf:
@@ -132,15 +137,22 @@ def reconcile_step(
     *,
     dry_run: bool,
     exec_: Exec = run_script,
+    limited: Callable[[Repo], list[str]] = lambda repo: [],
 ) -> Callable[[Repo], StepReport]:
     """
     Return the reconcile step: ``reconcile_own``, reported, with ``undeclared_traits``.
 
     A trait line makes a converged step MANUAL; it never makes one DRIFT.
+    ``limited`` names the settings the org's plan does not apply on a repository
+    (``checks.plan_settings``): a line that sets one is a NOTE of the plan's limit.
     """
 
     def step(repo: Repo) -> StepReport:
         outcomes = reconcile_own(owner, repo, meta, dry_run=dry_run, exec_=exec_)
+        keys = limited(repo)
+        outcomes = [
+            plan_limited(f"{owner}/{repo.name}", outcome, keys) for outcome in outcomes
+        ]
         report = reconcile_report(outcomes)
         traits = undeclared_traits(conf, repo)
         if not traits:
@@ -151,6 +163,30 @@ def reconcile_step(
         return StepReport("reconcile", state, [*traits, *report.lines])
 
     return step
+
+
+def plan_limited(full: str, outcome: Outcome, keys: list[str]) -> Outcome:
+    """
+    Return ``outcome`` with each line that sets one of ``keys`` on ``full`` as a NOTE.
+
+    The org's plan does not apply those settings, so a fix of one never takes
+    (finding 2 of the trial of #86). A settings run whose only differences
+    were such lines has converged.
+    """
+    name = full.split("/")[1]
+    lines = []
+    for line in outcome.lines:
+        found = SETTING_LINE.match(line)
+        if not (found and found["repo"] == name and found["key"] in keys):
+            lines.append(line)
+            continue
+        words = line.split(maxsplit=1)[1].removesuffix(" (would fix)")
+        lines.append(f"NOTE {words}; {setting_limit(full, found['key'])}")
+    states = [line.split()[0] for line in lines]
+    code = outcome.code
+    if code == 1 and "DRIFT" not in states and "MANUAL" not in states:
+        code = 0
+    return Outcome(outcome.name, code, lines)
 
 
 def needs(
@@ -164,6 +200,7 @@ def needs(
     One line per rule the confs scope over it, in their order, each with its source:
     a setting or variable it will set, a protection rule it will place
     where ``holds_rulesets`` says the plan holds rulesets on the repository,
+    where it holds none a NOTE for a setting of ``PLAN_SETTINGS``,
     and a secret file it reads, looked at for existence only;
     then the trait lines.
     """
@@ -179,6 +216,11 @@ def needs(
                 # DECISION:SEC — existence only: a plan never reads secret material.
                 path = secrets / rule.value
                 lines.append(f"needs {path}: {found[path.exists()]}")
+            elif rule.kind == "setting" and not held and rule.name in PLAN_SETTINGS:
+                lines.append(
+                    f"NOTE setting {rule.name} = {rule.value} {source} is not applied:"
+                    f" {setting_limit(f'{conf.org}/{repo.name}', rule.name)}"
+                )
             elif rule.kind == "setting":
                 lines.append(f"will set setting {rule.name} = {rule.value} {source}")
             elif rule.kind == "var":

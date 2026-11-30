@@ -341,3 +341,31 @@ def test_a_push_credential_without_the_workflow_scope_is_manual_for_the_owner(
     assert "workflow scope" in manual[1].text
     assert all(r.who == "owner" for r in manual)
     assert forge.writes() == []
+
+
+def test_auto_merge_the_free_plan_never_applies_is_a_note_in_status(
+    tmp_path: Path,
+) -> None:
+    """Finding 2 of the trial of #86: every later status showed DRIFT, exit 1."""
+    meta, forge, _ = applied(tmp_path)
+    fake_exec = ForgeExec(forge)
+    fake_exec.dry_out = {
+        "sync-gh-repo-settings.sh": (
+            "DRIFT   lean allow_auto_merge: false, declared true (would fix)\n"
+        )
+    }
+
+    report = status_repo(
+        resolve("lean", str(meta)),
+        run=forge,
+        git=local_git,
+        exec_=fake_exec,
+        template_ref="v5.1.0",
+        workdir=tmp_path / "status",
+        now=lambda: NOW,
+    )
+
+    auto = [r for r in report.records if r.text.startswith("settings: ")]
+    assert [r.state for r in auto] == ["NOTE"]
+    assert "o's plan holds no auto-merge on a private repository" in auto[0].text
+    assert report.code == 0, [(r.what, r.state, r.text) for r in report.records]

@@ -22,6 +22,10 @@ PUSH = ("write", "maintain", "admin")
 PLAN_REFUSAL = "Upgrade to GitHub Pro"
 # The name the org object gives that plan.
 FREE_PLAN = "free"
+# The settings that plan does not apply on a private repository, with what each
+# gives: the forge accepts the change and keeps the old value
+# (finding 2 of the trial of #86; the config repository's ticket meta#215).
+PLAN_SETTINGS = {"allow_auto_merge": "auto-merge"}
 
 
 def requirements(
@@ -72,18 +76,51 @@ def holds_rulesets(owner: str, repo: Repo, run: Run) -> bool:
 
 def plan_limits(owner: str, repo: Repo) -> list[str]:
     """
-    Return the NOTE that the rulesets of ``owner/repo`` are a limit of the plan.
+    Return the NOTEs that the rulesets of ``owner/repo`` are a limit of the plan.
 
     For a private repository under the free plan, whose rulesets
-    ``requirements`` leaves out.
+    ``requirements`` leaves out; then the NOTEs of ``setting_limits``.
     """
     full = f"{owner}/{repo.name}"
     wanted = DIRECT_PUSH_RULESETS if repo.direct_pushes else RULESETS
     return [
         f"NOTE {full}: rulesets {', '.join(wanted)} are not placed:"
         f" {owner}'s plan ({FREE_PLAN}) holds no rulesets on a private repository;"
-        " a limit of the plan, not a requirement that fails"
+        " a limit of the plan, not a requirement that fails",
+        *setting_limits(full),
     ]
+
+
+def setting_limits(full: str) -> list[str]:
+    """
+    Return one NOTE per setting of ``PLAN_SETTINGS`` that ``full`` does not get.
+
+    For a private repository under the free plan.
+    """
+    return [
+        f"NOTE {full}: {key} is not applied: {setting_limit(full, key)}"
+        for key in PLAN_SETTINGS
+    ]
+
+
+def setting_limit(full: str, key: str) -> str:
+    """Say why the free plan does not apply ``key`` of ``PLAN_SETTINGS`` on ``full``."""
+    owner = full.split("/")[0]
+    return (
+        f"{owner}'s plan holds no {PLAN_SETTINGS[key]} on a private repository;"
+        " a limit of the plan"
+    )
+
+
+def plan_settings(owner: str, repo: Repo, run: Run) -> list[str]:
+    """
+    Return the settings ``owner``'s plan does not apply on ``repo``.
+
+    Those of ``PLAN_SETTINGS`` where the plan holds no rulesets either
+    (``holds_rulesets``, the same plan check); none elsewhere.
+    Raises what ``holds_rulesets`` raises.
+    """
+    return [] if holds_rulesets(owner, repo, run) else list(PLAN_SETTINGS)
 
 
 def check_repo(owner: str, repo: Repo, agent: str | None, run: Run) -> StepReport:
@@ -94,7 +131,9 @@ def check_repo(owner: str, repo: Repo, agent: str | None, run: Run) -> StepRepor
     the rulesets meta places, and push access for ``agent``.
     The step's state is MISSING when any line is, else MANUAL when any line is, else OK.
     Raises what ``run`` raises, except the plan's refusal of rulesets,
-    which is a NOTE line: a limit of the plan that nobody can change (#77).
+    which is a NOTE line: a limit of the plan that nobody can change (#77),
+    followed by a NOTE for each setting of ``PLAN_SETTINGS``, which the same
+    plan does not apply.
     """
     full = f"{owner}/{repo.name}"
     lines: list[str] = []
@@ -149,7 +188,8 @@ def _rulesets(full: str, repo: Repo, run: Run) -> list[str]:
             raise
         return [
             f"NOTE {full}: the forge's plan holds no rulesets on a private repo;"
-            " the merge bot and the collaborator ceiling stand in for them"
+            " the merge bot and the collaborator ceiling stand in for them",
+            *setting_limits(full),
         ]
     present = set(out.split())
     wanted = DIRECT_PUSH_RULESETS if repo.direct_pushes else RULESETS

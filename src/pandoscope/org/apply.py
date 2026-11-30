@@ -14,12 +14,14 @@ ready to commit onto the same branch before the pull request merges.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from pandoscope.org import forge, snapshot
-from pandoscope.org.checks import check_repo
+from pandoscope.org.checks import check_repo, plan_settings
 from pandoscope.org.configpull import ConfigPull, config_pull, unchecked
 from pandoscope.org.drift import drift_records
 from pandoscope.org.forge import Run
@@ -37,6 +39,10 @@ from pandoscope.org.seed import Stamp
 from pandoscope.org.status import plan
 
 Show = Callable[[str, list[Record]], None]
+# A settings reconciler's line for a fix it made, as a record of the reconcile names it.
+FIXED_SETTING = re.compile(
+    r"^settings: FIXED\s+(?P<repo>\S+) (?P<key>\w+): .*, declared (?P<want>\S+)$"
+)
 Confirm = Callable[[], bool]
 
 
@@ -167,6 +173,7 @@ def apply_repo(
     # Second-round findings 1 and 8: the snapshot of what it acted on,
     # also when a step failed, with the steps that ran.
     after = snapshot.take(member.org, name, run)
+    result = _untaken(result, after, name)
     steps = [f"{report.step} {report.state}" for report in reports]
     taken = {"by": "apply", "config": commit.sha, "at": at, "login": login}
     path = snapshot.write(meta, name, after, {**taken, "steps": steps})
@@ -194,10 +201,46 @@ def _apply(
         stamp=stamp,
         template_ref=template_ref,
         reconcile=reconcile_step(
-            member.org, member.meta, conf, dry_run=False, exec_=exec_
+            member.org,
+            member.meta,
+            conf,
+            dry_run=False,
+            exec_=exec_,
+            limited=lambda entry: plan_settings(member.org, entry, run),
         ),
         check=lambda entry: check_repo(member.org, entry, member.agent, run),
     )
+
+
+def _untaken(records: list[Record], after: dict[str, Any], name: str) -> list[Record]:
+    """
+    Return ``records``; a fixed setting live does not hold after the run is DRIFT.
+
+    A reconciler says FIXED once the forge accepted the change; the forge may
+    keep the old value all the same (finding 2 of the trial of #86).
+    A setting the snapshot ``after`` does not hold stays as reported.
+    """
+    held: dict[str, Any] = after.get("settings") or {}
+    out = []
+    for record in records:
+        found = FIXED_SETTING.match(record.text)
+        if not (record.state == "DONE" and found and found["repo"] == name):
+            out.append(record)
+            continue
+        key, want = found["key"], found["want"]
+        if key not in held:
+            out.append(record)
+            continue
+        live = held[key]
+        have = str(live).lower() if isinstance(live, bool) else str(live)
+        if have == want:
+            out.append(record)
+            continue
+        text = (
+            f"{record.text}; live has {have} after the run: the forge did not take it"
+        )
+        out.append(Record(record.what, "DRIFT", text, want, have))
+    return out
 
 
 def _message(subject: str, records: list[Record]) -> str:
