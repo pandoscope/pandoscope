@@ -1,5 +1,10 @@
 role: reviewer
 summary: Reviews pull requests against the ticket and the conventions; pushes no commits.
+# meta#209: the result goes to the waybill; thread-ledger is installed
+# only for its stop checks (decision 170).
+stores:
+  required: []
+  optional: [session-memory]
 skills:
   - thread-ledger
 prose: |

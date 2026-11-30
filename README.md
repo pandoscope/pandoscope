@@ -94,6 +94,14 @@ Every Routine saves the same sentence. It tells
 the model that the hooks composed its role and task into `CLAUDE.md`.
 Never run the composer from a model turn: the hook is the caller.
 
+A profile lists the memory stores of its role as `stores: {required: [...], optional: [...]}`
+([meta#209](https://github.com/pandoscope/meta/issues/209)).
+A store is present when its variable, such as `SESSION_MEMORY_URL`, is set
+and the session root holds a clone under the name of the repository that the variable names.
+The composer refuses a role whose required store is not present, and names the store;
+the session then has no role.
+A missing optional store refuses nothing: each consumer of that store says once that it is off.
+
 The composer installs the role's bundle.
 It copies each skill that the profile names into `~/.claude/skills`.
 It looks in `meta/reinset/skills/<name>` first,
