@@ -141,7 +141,7 @@ def test_a_missing_point_fails_the_run_and_a_manual_one_does_not(
     assert run_repo_sync(args, run=fake, stamp_with=stamp_answers) == 1
     out = capsys.readouterr().out
     assert "MISSING helper-bot" in out
-    assert "MANUAL" in out
+    assert "NOTE" in out
 
 
 def existing_repo() -> FakeRun:

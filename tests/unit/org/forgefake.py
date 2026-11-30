@@ -1,0 +1,189 @@
+"""
+A stateful fake forge for status and apply, end to end (#77).
+
+It answers the gh and git commands the per-repo steps, the check and the snapshot
+run, and changes its state on the writes: a create, a push, a reconcile.
+Org ``o`` is on GitHub Free: a private repository holds no rulesets.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .fakes import TEMPLATE_REFS
+
+LOGIN = "principal"
+NOT_FOUND = "stderr: Not Found (HTTP 404)"
+FREE_PLAN = "stderr: Upgrade to GitHub Pro or make this repository public (HTTP 403)"
+NOT_ADMIN = "stderr: Must have admin rights to Repository. (HTTP 404)"
+
+
+@dataclass
+class LiveRepo:
+    """One repository as the fake forge holds it."""
+
+    name: str
+    private: bool
+    description: str
+    branches: list[str] = field(default_factory=list)
+    settings: dict[str, Any] = field(default_factory=dict)
+    variables: dict[str, str] = field(default_factory=dict)
+    secrets: dict[str, str] = field(default_factory=dict)
+    collaborators: dict[str, str] = field(default_factory=dict)
+
+    def object(self, owner: str) -> dict[str, Any]:
+        return {
+            "id": 7,
+            "name": self.name,
+            "full_name": f"{owner}/{self.name}",
+            "private": self.private,
+            "visibility": "private" if self.private else "public",
+            "description": self.description,
+            "default_branch": "main",
+            "pushed_at": "2026-11-30T10:00:00Z",
+            "stargazers_count": 0,
+            "size": 3,
+            "has_wiki": True,
+            **self.settings,
+        }
+
+
+class FakeForge:
+    """
+    Answer commands from the state of org ``o``; record every command.
+
+    ``hooks_fail`` makes the stamp's own hooks fail; ``offline`` refuses every gh call.
+    """
+
+    def __init__(self, owner: str = "o") -> None:
+        self.owner = owner
+        self.repos: dict[str, LiveRepo] = {}
+        self.calls: list[tuple[str, ...]] = []
+        self.hooks_fail = False
+        self.offline = False
+        self.tick = 0
+
+    def __call__(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
+        cmd = tuple(cmd)
+        self.calls.append(cmd)
+        if cmd[0] == "gh" and self.offline:
+            raise RuntimeError(f"command failed (exit 1): gh\nstderr: {LOGIN} offline")
+        if cmd[:2] == ("git", "ls-remote"):
+            refs = TEMPLATE_REFS | {"refs/tags/v5.1.0": "ab" * 20}
+            return "".join(f"{sha}\t{n}\n" for n, sha in refs.items() if n in cmd[3:])
+        if cmd[:3] == ("git", "init", "-b"):
+            Path(cmd[4]).mkdir(parents=True)
+            return ""
+        if cmd[:3] == ("prek", "run", "--all-files"):
+            if self.hooks_fail:
+                msg = "command failed (exit 1)\nstdout: disambiguate --lint....Failed"
+                raise RuntimeError(msg)
+            return ""
+        if cmd[0] == "git" and "push" in cmd:
+            name = cmd[-2].removesuffix(".git").rsplit("/", 1)[1]
+            self.repos[name].branches = ["main"]
+            return ""
+        if cmd[0] == "git":
+            return ""
+        if cmd[:3] == ("gh", "repo", "create"):
+            name = cmd[3].split("/", 1)[1]
+            self.repos[name] = LiveRepo(name, "--private" in cmd, cmd[6])
+            return ""
+        if cmd[:2] == ("gh", "api"):
+            return self._api(list(cmd[2:]))
+        msg = f"the fake forge does not know {cmd}"
+        raise AssertionError(msg)
+
+    def writes(self) -> list[tuple[str, ...]]:
+        """Return the commands that change the forge."""
+        return [
+            cmd
+            for cmd in self.calls
+            if cmd[:3] == ("gh", "repo", "create")
+            or (cmd[0] == "git" and "push" in cmd)
+            or "-X" in cmd
+        ]
+
+    def _api(self, args: list[str]) -> str:
+        args = [arg for arg in args if arg not in ("--paginate", "--slurp")]
+        path, rest = args[0], args[1:]
+        if path == "user":
+            return f"{LOGIN}\n"
+        parts = path.split("?")[0].split("/")
+        owner, name = parts[1], parts[2]
+        repo = self.repos.get(name) if owner == self.owner else None
+        if repo is None:
+            raise RuntimeError(f"command failed (exit 1): gh api {path}\n{NOT_FOUND}")
+        tail = parts[3:]
+        if not tail:
+            if rest == ["--jq", ".name"]:
+                return f"{name}\n"
+            if rest and rest[0] == "--jq":
+                return f"{repo.object(owner)['visibility']} main\n"
+            return json.dumps(repo.object(owner))
+        if tail == ["branches"]:
+            return "".join(f"{branch}\n" for branch in repo.branches)
+        if tail[0] == "rulesets" and repo.private:
+            raise RuntimeError(f"command failed (exit 1): gh api {path}\n{FREE_PLAN}")
+        if tail[0] == "collaborators" and len(tail) == 3:
+            return "write\n"
+        return json.dumps(self._listing(repo, tail))
+
+    def _listing(self, repo: LiveRepo, tail: list[str]) -> Any:
+        if tail == ["actions", "variables"]:
+            items = [{"name": k, "value": v} for k, v in repo.variables.items()]
+            return [{"total_count": len(items), "variables": items}]
+        if tail == ["actions", "secrets"]:
+            items = [{"name": k, "updated_at": v} for k, v in repo.secrets.items()]
+            return [{"total_count": len(items), "secrets": items}]
+        if tail == ["collaborators"]:
+            return [
+                [{"login": k, "role_name": v} for k, v in repo.collaborators.items()]
+            ]
+        if tail == ["environments"]:
+            return [{"total_count": 0, "environments": []}]
+        if tail == ["hooks"]:
+            return [[]]
+        if tail == ["actions", "permissions"]:
+            return {"enabled": True, "allowed_actions": "all"}
+        if tail == ["rulesets"]:
+            return [[]]
+        msg = f"the fake forge does not know repos/.../{'/'.join(tail)}"
+        raise AssertionError(msg)
+
+
+class ForgeExec:
+    """
+    Meta's reconcilers against the fake forge.
+
+    A credentials run that is not dry places the conf's credentials on the narrowed
+    repository.
+    """
+
+    def __init__(self, forge: FakeForge) -> None:
+        self.forge = forge
+        self.calls: list[tuple[list[str], dict[str, str]]] = []
+
+    def __call__(self, cmd: list[str], env: dict[str, str]) -> tuple[int, str]:
+        self.calls.append((cmd, env))
+        name = env["SYNC_REPOS"].removeprefix("only:")
+        script = Path(cmd[1]).name
+        if "--dry-run" in cmd or script != "sync-gh-actions-credentials.sh":
+            return 0, ""
+        repo = self.forge.repos[name]
+        self.forge.tick += 1
+        repo.variables.setdefault("LABELS_SYNC_ENABLED", "true")
+        repo.secrets.setdefault(
+            "LABELS_TOKEN", f"2026-11-30T12:00:{self.forge.tick:02}Z"
+        )
+        return 0, ""
+
+
+def no_stamp_dir(directory: str) -> None:
+    """Remove a stamp directory a failed run left, as the owner would."""
+    shutil.rmtree(directory, ignore_errors=True)

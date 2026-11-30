@@ -117,7 +117,7 @@ def test_every_repo_is_checked_after_the_reconcile(
         stamp_with=stamp_answers,
     )
     out = capsys.readouterr().out
-    assert out.index("collaborators: converged") < out.index("o/meta: check MANUAL")
+    assert out.index("collaborators: converged") < out.index("o/meta: check OK")
     assert "  OK helper-bot has write on o/app" in out
     assert code == 0
 

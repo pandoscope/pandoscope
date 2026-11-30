@@ -85,17 +85,19 @@ def test_a_repo_that_takes_direct_pushes_needs_only_signed_commits() -> None:
     assert check_repo("o", STORE, "bot", fake).state == "OK"
 
 
-def test_rulesets_the_plan_cannot_hold_are_manual_not_missing() -> None:
+def test_rulesets_the_plan_cannot_hold_are_a_note_not_missing() -> None:
+    """A limit of the plan that nobody can change is a note (#77)."""
     private = Repo("app", "The app.", {"agentic_subtemplate": "template"})
     fake = FakeRun(
         {META: "private main\n", AGENT: "write\n"}, errors={RULESETS: FREE_PLAN}
     )
     report = check_repo("o", private, "bot", fake)
 
-    assert report.state == "MANUAL"
-    manual = [line for line in report.lines if line.startswith("MANUAL")]
-    assert len(manual) == 1
-    assert "plan" in manual[0]
+    assert report.state == "OK"
+    notes = [line for line in report.lines if line.startswith("NOTE")]
+    assert len(notes) == 1
+    assert "plan" in notes[0]
+    assert not any(line.startswith("MANUAL") for line in report.lines)
 
 
 def test_any_other_forge_error_stops_the_check() -> None:
