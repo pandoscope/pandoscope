@@ -200,4 +200,15 @@ def org_repos(org: str, run: Run) -> list[str]:
 
     Raises what ``run`` raises.
     """
-    raise NotImplementedError
+    out = run(
+        [
+            "gh",
+            "api",
+            "--paginate",
+            f"orgs/{org}/repos?per_page=100",
+            "--jq",
+            ".[].name",
+        ],
+        None,
+    )
+    return [line for line in out.splitlines() if line]

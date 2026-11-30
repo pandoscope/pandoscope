@@ -1,4 +1,4 @@
-"""`pandoscope org sync ORG`: repo sync for each entry of the org file, then the org."""
+"""`pandoscope org sync ORG`: each entry's per-repo steps, then the org."""
 
 from __future__ import annotations
 

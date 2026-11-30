@@ -1,4 +1,4 @@
-"""`org sync`: repo sync per entry, the org-wide reconcile, then the checks (#71)."""
+"""`org sync`: each entry's steps, the org-wide reconcile, then the checks (#71)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ PLAN = [
 
 
 class Recorder:
-    """Stands in for repo sync, the reconcile and the check; records their order."""
+    """Stands in for the per-repo steps, the reconcile and the check; records order."""
 
     def __init__(self, exists: str = "exists") -> None:
         self.events: list[str] = []
@@ -33,7 +33,7 @@ class Recorder:
         return StepReport("check", "OK", [f"OK {repo.name}"])
 
 
-def test_sync_runs_repo_sync_per_entry_then_the_reconcile_then_the_checks() -> None:
+def test_sync_runs_repo_steps_per_entry_then_the_reconcile_then_the_checks() -> None:
     recorder = Recorder()
     result = sync_org(
         "o",

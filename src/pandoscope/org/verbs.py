@@ -8,13 +8,21 @@ Parsed arguments in, printed records out, the exit code back
 from __future__ import annotations
 
 import argparse
+import sys
+import tempfile
 from collections.abc import Callable
-from datetime import datetime
+from datetime import UTC, datetime
+from pathlib import Path
 
 from pandoscope.org import forge, reconcile
-from pandoscope.org.apply import Confirm
+from pandoscope.org.apply import Confirm, Show, apply_repo
+from pandoscope.org.effective import screen
+from pandoscope.org.member import Member, resolve
+from pandoscope.org.orgconf import read_org_conf
+from pandoscope.org.records import Record, render_json, render_text
 from pandoscope.org.seed import Stamp
-from pandoscope.org.wizard import Ask
+from pandoscope.org.status import status_repo
+from pandoscope.org.wizard import Ask, Given, write_entry
 from pandoscope.stamp import stamp
 
 # The flags of the org commands' generated confs, which a member's reconcile refuses.
@@ -23,7 +31,7 @@ GENERATED_FLAGS = ("secrets", "release_bot_app", "release_bot_client_id", "board
 
 def utc_now() -> datetime:
     """Return the time now, in UTC."""
-    raise NotImplementedError
+    return datetime.now(UTC)
 
 
 def terminal_confirm() -> Confirm | None:
@@ -32,7 +40,14 @@ def terminal_confirm() -> Confirm | None:
 
     A terminal is a standard input and output that are both a TTY.
     """
-    raise NotImplementedError
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return None
+
+    def confirm() -> bool:
+        answer = input("Apply this plan to live? Type yes to approve: ")
+        return answer.strip() == "yes"
+
+    return confirm
 
 
 def run_status_repo(
@@ -51,7 +66,22 @@ def run_status_repo(
     Raises ValueError for refused input: a refused flag, a standalone repository,
     or a member that cannot be resolved.
     """
-    raise NotImplementedError
+    member = _member(args)
+    with tempfile.TemporaryDirectory(prefix="pandoscope-status-") as scratch:
+        report = status_repo(
+            member,
+            run=run,
+            git=git,
+            exec_=exec_,
+            template_ref=args.template_ref,
+            workdir=Path(args.workdir or scratch),
+            now=now,
+        )
+    show = printer(member, as_json=args.json)
+    show(report.head, [])
+    if report.records:
+        show("records", report.records)
+    return report.code
 
 
 def run_apply_repo(
@@ -72,7 +102,20 @@ def run_apply_repo(
     Raises ValueError for refused input, as ``run_status_repo``,
     and for uncommitted config.
     """
-    raise NotImplementedError
+    member = _member(args)
+    with tempfile.TemporaryDirectory(prefix="pandoscope-apply-") as scratch:
+        return apply_repo(
+            member,
+            run=run,
+            git=git,
+            exec_=exec_,
+            stamp=stamp_with,
+            template_ref=args.template_ref,
+            workdir=Path(args.workdir or scratch),
+            confirm=confirm or terminal_confirm(),
+            now=now,
+            show=printer(member, as_json=args.json),
+        )
 
 
 def run_init_repo(
@@ -87,4 +130,64 @@ def run_init_repo(
 
     Returns 0. Raises ValueError for refused input.
     """
-    raise NotImplementedError
+    meta = Path(args.meta)
+    org = read_org_conf(meta).org
+    given = Given(
+        name=args.name,
+        kind=args.kind,
+        store=args.store,
+        purpose=args.purpose,
+        private=args.private,
+        agent=args.agent,
+        approvers=list(args.approver),
+    )
+    name = write_entry(meta, org, given, run=run, ask=ask)
+    member = resolve(name, str(meta))
+    for line in screen(member, run=run, git=git, template_ref=args.template_ref):
+        print(line)
+    return 0
+
+
+def printer(member: Member, *, as_json: bool) -> Show:
+    """
+    Return how a phase of a report is printed: its first line, then its records.
+
+    A first line alone (no records) is the report's head;
+    as JSON it is a record of its own, so every line of the output is one object.
+    """
+
+    def show(head: str, records: list[Record]) -> None:
+        if not records:
+            head_record = Record(member.full, "INFO", head, grade=_grade(head))
+            print(render_json(head_record) if as_json else head)
+            return
+        for record in records:
+            print(render_json(record) if as_json else render_text(record))
+
+    return show
+
+
+def _grade(head: str) -> str:
+    """The grade a first line names after ``grade:``; ``verified`` for apply's."""
+    _, found, grade = head.rpartition("grade: ")
+    return grade if found else "verified"
+
+
+def _member(args: argparse.Namespace) -> Member:
+    """
+    Return the member repository ``args`` names, refusing the generated confs' flags.
+
+    Raises ValueError for such a flag, and what ``resolve`` raises.
+    """
+    given = [
+        f"--{flag.replace('_', '-')}"
+        for flag in GENERATED_FLAGS
+        if getattr(args, flag) is not None
+    ]
+    if given:
+        msg = (
+            f"{', '.join(given)} refused: a member repository is reconciled"
+            " with its org's own settings files and secrets directory, unchanged"
+        )
+        raise ValueError(msg)
+    return resolve(args.target, args.meta)

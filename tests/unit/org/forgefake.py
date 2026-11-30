@@ -79,8 +79,11 @@ class FakeForge:
         if cmd[0] == "gh" and self.offline:
             raise RuntimeError(f"command failed (exit 1): gh\nstderr: {LOGIN} offline")
         if cmd[:2] == ("git", "ls-remote"):
-            refs = TEMPLATE_REFS | {"refs/tags/v5.1.0": "ab" * 20}
-            return "".join(f"{sha}\t{n}\n" for n, sha in refs.items() if n in cmd[3:])
+            return "".join(
+                f"{sha}\t{name}\n"
+                for name, sha in TEMPLATE_REFS.items()
+                if name in cmd[3:]
+            )
         if cmd[:3] == ("git", "init", "-b"):
             Path(cmd[4]).mkdir(parents=True)
             return ""

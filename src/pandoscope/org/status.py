@@ -31,7 +31,7 @@ from pandoscope.org.records import (
     exit_code,
     from_steps,
 )
-from pandoscope.org.reposync import StepReport, repo_sync
+from pandoscope.org.reposync import StepReport, repo_steps
 
 # The per-repo steps, longest first, as a snapshot's ``taken.steps`` names them.
 STEP_NAMES = ("first commit", "reconcile", "exists", "check")
@@ -116,10 +116,10 @@ def plan(
 
     The reconcile is meta's own, narrowed to the repository;
     the check runs on a repository that exists.
-    Raises what ``repo_sync`` raises.
+    Raises what ``repo_steps`` raises.
     """
     conf = own_conf(member.meta, member.org)
-    return repo_sync(
+    return repo_steps(
         member.org,
         member.repo,
         workdir,

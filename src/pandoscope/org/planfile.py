@@ -181,7 +181,7 @@ def read_agent(path: Path) -> str | None:
     Return the agent login an org file or a repo-mode file names under ``agent``.
 
     It is the account the org's agent sessions act as;
-    repo sync's check verifies that it can push.
+    the check verifies that it can push.
     Returns None when the file names none.
     Raises ValueError when ``agent`` is not a forge login.
     """

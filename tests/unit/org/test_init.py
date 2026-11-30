@@ -21,7 +21,7 @@ class Recorder:
 
 
 class SyncRecorder:
-    """Stands in for repo sync: records each call, reports one step per repo."""
+    """Stands in for the per-repo steps: records each call, reports one step each."""
 
     def __init__(self, events: list[str]) -> None:
         self.events = events
@@ -31,7 +31,7 @@ class SyncRecorder:
         return [StepReport("exists", "created")]
 
 
-def test_init_runs_repo_sync_for_every_entry_before_the_reconcile() -> None:
+def test_init_runs_repo_steps_for_every_entry_before_the_reconcile() -> None:
     events: list[str] = []
     recorder = Recorder()
     recorder.events = events

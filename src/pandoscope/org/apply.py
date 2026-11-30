@@ -21,7 +21,7 @@ from pandoscope.org.member import Member, config_commit, uncommitted
 from pandoscope.org.ownreconcile import own_conf, reconcile_step
 from pandoscope.org.reconcile import Exec
 from pandoscope.org.records import VERIFIED, Record, exit_code, from_steps
-from pandoscope.org.reposync import StepReport, repo_sync
+from pandoscope.org.reposync import StepReport, repo_steps
 from pandoscope.org.seed import Stamp
 from pandoscope.org.status import plan
 
@@ -153,7 +153,7 @@ def _apply(
 ) -> list[StepReport]:
     """Run the per-repo steps for ``member``, writing to live; return their reports."""
     conf = own_conf(member.meta, member.org)
-    return repo_sync(
+    return repo_steps(
         member.org,
         member.repo,
         workdir,

@@ -14,7 +14,7 @@ def init_org(
     reconcile: Reconcile,
 ) -> OrgResult:
     """
-    Bring ``org`` to ``plan``: repo sync for every entry, then the org's reconcile.
+    Bring ``org`` to ``plan``: each entry's per-repo steps, then the org's reconcile.
 
     What only a first setup does (creating the board, seeding the secrets dir)
     is in the bindings ``run_org_init`` passes;

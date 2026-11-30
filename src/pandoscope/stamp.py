@@ -5,8 +5,10 @@ from __future__ import annotations
 from importlib.metadata import version
 
 TEMPLATE_URL = "https://github.com/pandoscope/agentic-engineering-template"
-# The template ref a repo sync stamps at unless told otherwise: any ref git resolves.
-TEMPLATE_REF = "v5.0.2"
+# The template ref a new repository is stamped at unless told otherwise:
+# any ref git resolves. v5.1.0 seeds the README a fresh stamp's hooks need
+# (agentic-engineering-template#342).
+TEMPLATE_REF = "v5.1.0"
 
 
 def parse_data(pairs: list[str]) -> dict[str, str]:

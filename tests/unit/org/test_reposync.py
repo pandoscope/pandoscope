@@ -1,4 +1,4 @@
-"""`repo sync`'s steps (#71): exists, first commit, reconcile and check."""
+"""The per-repo steps (#71): exists, first commit, reconcile and check."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import yaml
 from pandoscope.org.forge import CommandNotFound
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Outcome
-from pandoscope.org.reposync import StepReport, check_step, reconcile_report, repo_sync
+from pandoscope.org.reposync import StepReport, check_step, reconcile_report, repo_steps
 from pandoscope.org.seed import ANSWERS_FILE, resolve_template_ref
 from pandoscope.stamp import TEMPLATE_URL, copier_version
 
@@ -70,7 +70,7 @@ def sync(
     dry_run: bool = False,
     ref: str = "v5.0.2",
 ) -> dict[str, StepReport]:
-    reports = repo_sync(
+    reports = repo_steps(
         "o", repo, tmp_path, run=fake, stamp=stamp, template_ref=ref, dry_run=dry_run
     )
     return {report.step: report for report in reports}
@@ -266,7 +266,7 @@ SKIPPED = StepReport("reconcile", "skipped", ["no meta checkout"])
 
 def test_a_fixed_reconcile_report_is_reported_as_it_is(tmp_path: Path) -> None:
     fake = FakeRun(errors={VIEW: NOT_FOUND})
-    reports = repo_sync(
+    reports = repo_steps(
         "o",
         APP,
         tmp_path,
@@ -288,7 +288,7 @@ def test_the_reconcile_runs_after_the_first_commit(tmp_path: Path) -> None:
         events.append(f"reconcile after {len(stamp.calls)} stamp")
         return StepReport("reconcile", "converged")
 
-    repo_sync(
+    repo_steps(
         "o",
         APP,
         tmp_path,
@@ -310,7 +310,7 @@ def test_a_dry_run_does_not_reconcile_a_repo_that_does_not_exist_yet(
         ran.append(repo.name)
         return StepReport("reconcile", "converged")
 
-    reports = repo_sync(
+    reports = repo_steps(
         "o",
         APP,
         tmp_path,
@@ -431,7 +431,7 @@ def test_a_stamp_that_fails_its_hooks_is_never_pushed_and_the_run_stops(
         reconciled.append(repo.name)
         return StepReport("reconcile", "converged")
 
-    reports = repo_sync(
+    reports = repo_steps(
         "o",
         APP,
         tmp_path,
@@ -492,7 +492,7 @@ def test_a_reconcile_that_fails_is_reported_and_nothing_is_checked(
         checked.append(repo.name)
         return StepReport("check", "OK")
 
-    reports = repo_sync(
+    reports = repo_steps(
         "o",
         APP,
         tmp_path,
@@ -588,7 +588,7 @@ def test_a_dry_run_names_the_commit_the_ref_resolves_to(tmp_path: Path) -> None:
 def test_a_dry_run_for_an_absent_repo_says_what_reconcile_and_check_need(
     tmp_path: Path,
 ) -> None:
-    reports = repo_sync(
+    reports = repo_steps(
         "o",
         APP,
         tmp_path,

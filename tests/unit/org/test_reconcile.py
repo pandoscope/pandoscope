@@ -179,64 +179,12 @@ def narrowing_meta(root: Path) -> Path:
     return meta
 
 
-def test_a_narrowed_run_passes_sync_repos_to_every_script(tmp_path: Path) -> None:
-    meta, secrets = narrowing_meta(tmp_path), tmp_path / "secrets"
-    secrets.mkdir()
-    fake = FakeExec()
-    reconcile("o", PLAN, meta, secrets, CREDS, dry_run=True, exec_=fake, only="meta")
-    assert len(fake.calls) == 4
-    assert all(env["SYNC_REPOS"] == "only:meta" for _, env in fake.calls)
-
-
 def test_an_org_wide_run_sets_no_sync_repos(tmp_path: Path) -> None:
     meta, secrets = narrowing_meta(tmp_path), tmp_path / "secrets"
     secrets.mkdir()
     fake = FakeExec()
     reconcile("o", PLAN, meta, secrets, CREDS, dry_run=True, exec_=fake)
     assert not any("SYNC_REPOS" in env for _, env in fake.calls)
-
-
-def test_a_narrowed_run_never_seeds_the_credentials(tmp_path: Path) -> None:
-    meta, secrets = narrowing_meta(tmp_path), tmp_path / "secrets"
-    secrets.mkdir()
-    fake = FakeExec()
-    reconcile("o", PLAN, meta, secrets, CREDS, dry_run=False, exec_=fake, only="meta")
-    assert "sync-gh-actions-credentials.sh --seed" not in fake.scripts()
-
-
-def test_a_narrowed_run_refuses_a_secrets_dir_org_init_has_not_made(
-    tmp_path: Path,
-) -> None:
-    """Making the dir here would read as seeded, so org init would never seed it."""
-    meta, secrets = narrowing_meta(tmp_path), tmp_path / "secrets"
-    fake = FakeExec()
-    with pytest.raises(ValueError, match="org init"):
-        reconcile(
-            "o", PLAN, meta, secrets, CREDS, dry_run=True, exec_=fake, only="meta"
-        )
-    assert fake.calls == []
-    assert not secrets.exists()
-
-
-def test_a_narrowed_run_refuses_a_repo_the_plan_does_not_hold(tmp_path: Path) -> None:
-    meta, secrets = narrowing_meta(tmp_path), tmp_path / "secrets"
-    secrets.mkdir()
-    fake = FakeExec()
-    with pytest.raises(ValueError, match="'app'"):
-        reconcile("o", PLAN, meta, secrets, CREDS, dry_run=True, exec_=fake, only="app")
-    assert fake.calls == []
-
-
-def test_a_narrowed_run_refuses_a_meta_without_sync_repos(tmp_path: Path) -> None:
-    """Such a meta would reconcile, and delete rulesets across, the whole org."""
-    meta, secrets = fake_meta(tmp_path), tmp_path / "secrets"
-    secrets.mkdir()
-    fake = FakeExec()
-    with pytest.raises(ValueError, match="SYNC_REPOS"):
-        reconcile(
-            "o", PLAN, meta, secrets, CREDS, dry_run=True, exec_=fake, only="meta"
-        )
-    assert fake.calls == []
 
 
 def test_a_meta_with_sync_repos_support_passes_the_guard(tmp_path: Path) -> None:

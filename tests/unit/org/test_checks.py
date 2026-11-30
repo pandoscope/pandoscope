@@ -1,4 +1,4 @@
-"""`repo sync`'s check step (#71): a line per point, MISSING fails, MANUAL does not."""
+"""The check step (#71): a line per point, MISSING fails, MANUAL does not."""
 
 from __future__ import annotations
 

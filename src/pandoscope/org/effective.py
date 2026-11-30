@@ -12,8 +12,36 @@ the person's steps and the notes; and the exact ``apply`` command, last.
 
 from __future__ import annotations
 
+import base64
+import json
+from typing import Any
+
+import yaml
+
+from pandoscope.org import forge
+from pandoscope.org.checks import PUSH
 from pandoscope.org.forge import Run
-from pandoscope.org.member import Member
+from pandoscope.org.member import ORG_FILE, Member, config_commit
+from pandoscope.org.orgconf import OrgConf, Rule, rules_for
+from pandoscope.org.ownreconcile import SECRETS_DIR, own_conf, undeclared_traits
+from pandoscope.org.plan import Repo
+from pandoscope.org.seed import resolve_template_ref
+from pandoscope.stamp import TEMPLATE_URL
+
+LABELS = {
+    "setting": "setting",
+    "var": "variable",
+    "secret": "secret",
+    "ruleset": "protection rule",
+}
+TEMPLATE_SLUG = TEMPLATE_URL.removeprefix("https://github.com/")
+
+
+class _Tolerant(yaml.SafeLoader):
+    """A safe loader that reads an unknown tag (copier's ``!include``) as None."""
+
+
+_Tolerant.add_multi_constructor("!", lambda loader, suffix, node: None)
 
 
 def screen(member: Member, *, run: Run, git: Run, template_ref: str) -> list[str]:
@@ -24,4 +52,182 @@ def screen(member: Member, *, run: Run, git: Run, template_ref: str) -> list[str
     and the agent's membership of the org where readable.
     Raises what ``run`` raises for anything but a refused read.
     """
-    raise NotImplementedError
+    conf = own_conf(member.meta, member.org)
+    commit = config_commit(member.meta, git)
+    repo, full = member.repo, member.full
+    lines = [
+        f"{full}: member of {member.org}; config {commit.sha} of {member.meta},"
+        f" with the entry in {ORG_FILE} not committed yet"
+    ]
+    rules = rules_for(conf, repo.name)
+    lines += [_rule_line(rule, member) for rule in rules]
+    lines += _collaborators(conf, rules, repo)
+    lines += [
+        f"app {app}: the repository joins its installation"
+        " (actions-credentials.conf: MANAGED_APPS)"
+        for app in conf.apps
+    ]
+    lines += _siblings(conf, member)
+    lines += _template(repo, run, template_ref)
+    lines.append(_agent(member, run))
+    lines += _steps(conf, member, commit.default_branch)
+    lines.append(f"pandoscope apply repo {repo.name} --meta {member.meta}")
+    return lines
+
+
+def kind_of(repo: Repo) -> str:
+    """Return the entry kind ``repo`` was read from: code, docs, store or plain."""
+    if not repo.stamped:
+        return "plain"
+    if repo.answers.get("agentic_subtemplate") != "template":
+        return "store"
+    return repo.answers["agentic_project_kind"]
+
+
+def _rule_line(rule: Rule, member: Member) -> str:
+    source = f'({rule.conf}: "{rule.entry}")'
+    label = LABELS[rule.kind]
+    if rule.kind == "secret":
+        path = member.meta / SECRETS_DIR / rule.value
+        # DECISION:SEC — existence only: the wizard never reads secret material.
+        found = "present" if path.exists() else "missing"
+        return f"{label} {rule.name} from {path}: {found} {source}"
+    if rule.kind == "ruleset":
+        return f"{label} {rule.name} {source}"
+    return f"{label} {rule.name} = {rule.value} {source}"
+
+
+def _collaborators(conf: OrgConf, rules: list[Rule], repo: Repo) -> list[str]:
+    switched = [
+        rule for rule in rules if rule.kind == "var" and rule.name == conf.switch
+    ]
+    if not (repo.private and switched):
+        return [
+            "collaborator rule: none; the collaborators sync holds roles only on"
+            f" a private repository that carries {conf.switch}"
+        ]
+    return [
+        f"collaborator rule: every non-owner collaborator held at {conf.managed_role}"
+        f" (repo-collaborators.conf: SWITCH={conf.switch},"
+        f' set here by "{switched[0].entry}")'
+    ]
+
+
+def _siblings(conf: OrgConf, member: Member) -> list[str]:
+    kind = kind_of(member.repo)
+    own = {rule.entry for rule in rules_for(conf, member.repo.name)}
+    siblings = [
+        repo
+        for repo in member.plan
+        if repo.name != member.repo.name and kind_of(repo) == kind
+    ]
+    lines = []
+    for sibling in siblings:
+        lines += [
+            f"sibling {sibling.name} of kind {kind} gets {LABELS[rule.kind]}"
+            f' {rule.name} ({rule.conf}: "{rule.entry}");'
+            f" {member.repo.name} is outside that scope"
+            for rule in rules_for(conf, sibling.name)
+            if rule.entry not in own
+        ]
+    if not lines:
+        names = ", ".join(sibling.name for sibling in siblings) or "none"
+        lines.append(
+            f"siblings of kind {kind} ({names}) get nothing {member.repo.name} does not"
+        )
+    return lines
+
+
+def _template(repo: Repo, run: Run, ref: str) -> list[str]:
+    if not repo.stamped:
+        return ["template: none; a plain entry is created with the forge's README"]
+    commit = resolve_template_ref(ref, run)
+    lines = [f"template at {ref}, commit {commit} ({TEMPLATE_URL})"]
+    lines += [
+        f"answer {key} = {value} (the entry)"
+        for key, value in sorted(repo.answers.items())
+    ]
+    for key, question in _questions(run, commit).items():
+        if key in repo.answers:
+            continue
+        if isinstance(question, dict) and "default" in question:
+            lines.append(
+                f"answer {key} = {question['default']} (the template's default)"
+            )
+        else:
+            lines.append(f"answer {key}: the template gives no default")
+    return lines
+
+
+def _questions(run: Run, commit: str) -> dict[str, Any]:
+    """Return the questions of the template's ``copier.yml`` at ``commit``."""
+    out = run(
+        ["gh", "api", f"repos/{TEMPLATE_SLUG}/contents/copier.yml?ref={commit}"], None
+    )
+    text = base64.b64decode(json.loads(out)["content"]).decode()
+    data = yaml.load(text, Loader=_Tolerant)  # noqa: S506 - a SafeLoader subclass
+    return {
+        key: value
+        for key, value in (data or {}).items()
+        if not key.startswith("_") and value is not None
+    }
+
+
+def _agent(member: Member, run: Run) -> str:
+    """Say what grants the agent write on the repository after the run."""
+    agent, org, full = member.agent, member.org, member.full
+    membership = _read(run, f"orgs/{org}/memberships/{agent}")
+    if membership is None:
+        return (
+            f"agent {agent}: not a member of {org} as {forge.caller(run)} sees it;"
+            f" the check after apply will report MISSING until it has write on {full}"
+        )
+    found = _read(run, f"orgs/{org}") or {}
+    base = found.get("default_repository_permission")
+    role = membership.get("role")
+    if base is None:
+        return (
+            f"agent {agent}: {role} of {org}; the org's base permission is not"
+            f" readable here, so the check after apply verifies write on {full}"
+        )
+    if base in PUSH:
+        return (
+            f"agent {agent}: {role} of {org}; the org's base permission {base}"
+            f" grants it write on {full}"
+        )
+    return (
+        f"agent {agent}: {role} of {org}; the org's base permission {base} is less"
+        f" than write: grant write on {full}, or the check after apply reports MISSING"
+    )
+
+
+def _read(run: Run, path: str) -> dict[str, Any] | None:
+    """Return the JSON the forge answers for ``path``; None when refused or absent."""
+    try:
+        found: dict[str, Any] = json.loads(run(["gh", "api", path], None))
+    except RuntimeError as error:
+        if "HTTP 403" in str(error) or "HTTP 404" in str(error):
+            return None
+        raise
+    return found
+
+
+def _steps(conf: OrgConf, member: Member, default_branch: str) -> list[str]:
+    repo = member.repo
+    lines = []
+    if repo.private and any(
+        rule.kind == "ruleset" for rule in rules_for(conf, repo.name)
+    ):
+        lines.append(
+            "NOTE on a private repository under GitHub Free the forge holds"
+            " no rulesets: the protection rules above are then"
+            " a limit of the plan, not placed"
+        )
+    lines += undeclared_traits(conf, repo)
+    lines += [
+        f"owner's step: merge the entry: commit {ORG_FILE} on a branch,"
+        f" open a pull request to {member.org}'s config repository,"
+        f" and merge it into {default_branch.removeprefix('origin/')}",
+        "owner's step: then run, at the owner's terminal, and approve its plan:",
+    ]
+    return lines

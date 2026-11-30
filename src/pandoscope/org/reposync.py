@@ -1,9 +1,9 @@
 """
-`repo sync`: bring one repository to its repo entry.
+The per-repo steps: bring one repository to its repo entry.
 
-The per-repo steps, in order: exists, first commit, reconcile, check.
-`org init` and `org sync` call `repo_sync` for every entry,
-and the wizards `repo init` and `org init` call it once they have an entry;
+In order: exists, first commit, reconcile, check.
+`org init` and `org sync` call `repo_steps` for every entry,
+and `status repo` and `apply repo` for one member repository (#77);
 no other code performs these steps (#71).
 """
 
@@ -34,7 +34,7 @@ class StepReport:
     lines: list[str] = field(default_factory=list)
 
 
-def repo_sync(
+def repo_steps(
     owner: str,
     repo: Repo,
     workdir: Path,
@@ -144,7 +144,7 @@ def _create(owner: str, repo: Repo, run: Run, *, dry_run: bool) -> StepReport:
             lines = [
                 f"{login} may not create repositories under {owner}:"
                 f" an owner of {owner} creates {owner}/{repo.name}"
-                " (repo sync under that login), then re-run",
+                " (apply repo under that login), then re-run",
                 *str(error).splitlines(),
             ]
             return StepReport("exists", "MANUAL", lines)

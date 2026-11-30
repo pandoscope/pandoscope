@@ -1,5 +1,5 @@
 """
-`org sync`: repo sync for every entry of the org file, then the org-wide reconcile.
+`org sync`: each entry's per-repo steps, then the org-wide reconcile.
 
 `org init` is the same run without the check,
 and only it creates the board and seeds the secrets dir (#71).
@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from pandoscope.org.forge import Run
+from pandoscope.org.forge import Run, org_repos
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Outcome
 from pandoscope.org.reposync import StepReport, check_step, failed
@@ -24,7 +24,7 @@ Check = Callable[[Repo], StepReport]
 @dataclass(frozen=True)
 class OrgResult:
     """
-    Per repo, what repo sync reported; per reconciler, its outcome; per repo, its check.
+    Per repo, what its steps reported; per reconciler, its outcome; per repo, its check.
 
     ``failed`` is the reconcile's FAILED report when it raised.
     """
@@ -44,7 +44,7 @@ def sync_org(
     check: Check | None = None,
 ) -> OrgResult:
     """
-    Bring ``org`` to ``plan``: repo sync per entry, the org's reconcile, the checks.
+    Bring ``org`` to ``plan``: each entry's steps, the org's reconcile, the checks.
 
     Every repo is synced before the reconcile,
     because the reconcile protects main and the stamp is a direct push to it;
@@ -60,7 +60,7 @@ def sync_org(
     Raises what ``sync_repo`` raises.
     """
     # DECISION:SCOPE — no per-repo step is implemented here (#71):
-    # creating and stamping a repo is repo sync's, checking it is the check's;
+    # creating and stamping a repo is the per-repo steps', checking it is the check's;
     # the reconcile runs once for the org, so each reconciler runs once.
     repos: dict[str, list[StepReport]] = {}
     for repo in plan:
@@ -68,7 +68,7 @@ def sync_org(
         if any(report.state == "FAILED" for report in repos[repo.name]):
             return OrgResult(repos, [])
         if repos[repo.name][0].state == "would create":
-            # As repo sync does: the reconcilers filter the live listing,
+            # As the per-repo steps do: the reconcilers filter the live listing,
             # so a repo a dry run found absent is not reconciled, and not converged.
             repos[repo.name].append(
                 StepReport(
@@ -81,7 +81,7 @@ def sync_org(
         return OrgResult(repos, [], failed=failed("reconcile", error))
     checks: dict[str, StepReport] = {}
     if check is not None:
-        # repo sync reports its exists step first.
+        # the per-repo steps report their exists step first.
         checks = {
             repo.name: check_step(repo, check, repos[repo.name][0]) for repo in plan
         }
@@ -96,4 +96,11 @@ def require_listed(org: str, plan: list[Repo], path: Path, run: Run) -> None:
     Raises ValueError naming the file and every repository it lacks,
     and what ``run`` raises.
     """
-    raise NotImplementedError
+    planned = {repo.name.lower() for repo in plan}
+    unlisted = [name for name in org_repos(org, run) if name.lower() not in planned]
+    if unlisted:
+        msg = (
+            f"{path} does not list every repository of org={org!r}:"
+            f" it lacks {unlisted}; an org file is the whole org"
+        )
+        raise ValueError(msg)

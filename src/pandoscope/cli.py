@@ -14,7 +14,6 @@ from pandoscope.org.command import (
     run_org_init,
     run_org_plan,
     run_org_sync,
-    run_repo_sync,
 )
 from pandoscope.org.verbs import run_apply_repo, run_init_repo, run_status_repo
 from pandoscope.reinset.compose import Composition, compose, declare
@@ -107,7 +106,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     shortcodes_check.add_argument("file", help="the waybill's shortcodes.json")
     add_org_parser(subparsers)
-    add_repo_parser(subparsers)
     add_verb_parsers(subparsers)
     return parser
 
@@ -179,43 +177,6 @@ def add_template_ref(parser: argparse.ArgumentParser) -> None:
         default=TEMPLATE_REF,
         help="the template ref to stamp at: a tag, branch or commit "
         f"(default: {TEMPLATE_REF})",
-    )
-
-
-def add_repo_parser(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-) -> None:
-    """Add ``repo sync``: bring one repository to its repo-mode file."""
-    repo_parser = subparsers.add_parser("repo", help="one repository and its settings")
-    repo_sub = repo_parser.add_subparsers(dest="repo_command", required=True)
-    sync_parser = repo_sub.add_parser(
-        "sync",
-        help="create the repo, stamp its first commit, reconcile it, check it",
-    )
-    sync_parser.add_argument("file", help="the repo-mode file (pandoscope.yml)")
-    sync_parser.add_argument(
-        "--dry-run", action="store_true", help="report every change and make none"
-    )
-    sync_parser.add_argument(
-        "--workdir",
-        default=None,
-        help="where to prepare the stamp (default: a temporary directory)",
-    )
-    sync_parser.add_argument(
-        "--template-ref",
-        default=TEMPLATE_REF,
-        help="the template ref to stamp at: a tag, branch or commit "
-        f"(default: {TEMPLATE_REF})",
-    )
-    sync_parser.add_argument(
-        "--meta",
-        default=None,
-        help="checkout of a meta repo carrying scripts/sync-gh-*.sh; "
-        "without it, the reconcile step is skipped",
-    )
-    add_reconcile_options(
-        sync_parser,
-        board_help="the org's project board, for the credentials (default: none)",
     )
 
 
@@ -320,10 +281,10 @@ def add_org_parser(
 def add_org_sync_parser(
     org_sub: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
-    """Add ``org sync``: repo sync for every entry of the org file, then the org."""
+    """Add ``org sync``: the per-repo steps for every entry, then the org."""
     sync_parser = org_sub.add_parser(
         "sync",
-        help="repo sync for every entry of the org file, "
+        help="create and stamp every repo the org file lists, "
         "reconcile the org, check every repo",
     )
     sync_parser.add_argument("org", help="the GitHub organization")
@@ -389,9 +350,9 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as error:
             print(f"error: {error}", file=sys.stderr)
             return 2
-    if args.command in ("repo", "org"):
+    if args.command == "org":
         try:
-            return run_org_or_repo(args)
+            return run_org(args)
         except ValueError as error:
             # A refusal names what is wrong; a traceback would bury it (#71).
             print(f"error: {error}", file=sys.stderr)
@@ -436,19 +397,17 @@ def run_verb(args: argparse.Namespace) -> int:
     return run_apply_repo(args)
 
 
-def run_org_or_repo(args: argparse.Namespace) -> int:
+def run_org(args: argparse.Namespace) -> int:
     """
-    Run the ``repo`` or ``org`` command ``args`` names; return its exit code.
+    Run the ``org`` command ``args`` names; return its exit code.
 
     Raises ValueError for a refusal, and what the command raises.
     """
-    if args.command == "repo":
-        return run_repo_sync(args)
-    if args.command == "org" and args.org_command == "plan":
+    if args.org_command == "plan":
         return run_org_plan(args)
-    if args.command == "org" and args.org_command == "sync":
+    if args.org_command == "sync":
         return run_org_sync(args)
-    if args.command == "org" and not args.plan:
+    if not args.plan:
         missing = [
             flag
             for flag, value in (

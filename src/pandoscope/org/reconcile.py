@@ -119,7 +119,6 @@ def reconcile(
     *,
     dry_run: bool,
     exec_: Exec = run_script,
-    only: str | None = None,
 ) -> list[Outcome]:
     """
     Run meta's reconcilers against ``org`` in dependency order.
@@ -134,23 +133,14 @@ def reconcile(
     A fresh ``secrets`` directory is seeded first,
     which lays out the placeholder files for the secret material.
     ``creds`` None skips credentials: the release-bot app does not exist yet.
-    ``only`` narrows the run to that one planned repo
-    with ``SYNC_REPOS=only:<name>`` in every script's environment;
-    the confs still come from the whole ``plan``.
-    A narrowed run never seeds, and it needs a ``secrets`` directory
-    that an org-wide run has made.
     Returns one outcome per reconciler.
     Raises RuntimeError naming the script and its output
     on an exit other than 0 or 1,
-    and ValueError when a meta conf cannot be retargeted,
-    when ``only`` is no planned repo,
-    when ``meta`` cannot narrow a run (``require_narrowing``),
-    or when a narrowed run finds no ``secrets`` directory.
+    and ValueError when a meta conf cannot be retargeted.
     """
     scripts = meta / "scripts"
     confs = secrets / "confs"
-    narrowed = {} if only is None else narrowing(org, plan, meta, secrets, only)
-    seed_credentials = only is None and not secrets.exists()
+    seed_credentials = not secrets.exists()
     confs.mkdir(parents=True, exist_ok=True)
     direct = [repo.name for repo in plan if repo.direct_pushes]
     planned = f"only:{','.join(repo.name for repo in plan)}"
@@ -165,7 +155,7 @@ def reconcile(
 
     def call(name: str, script: str, env: dict[str, str], *flags: str) -> Outcome:
         cmd = ["bash", str(scripts / script), *flags]
-        code, out = exec_(cmd, {**env, **narrowed})
+        code, out = exec_(cmd, env)
         if code not in (0, 1):
             msg = f"{script} for org={org!r} failed (exit {code}): {out.strip()}"
             raise RuntimeError(msg)
@@ -242,29 +232,3 @@ def reconcile(
         )
     )
     return outcomes
-
-
-def narrowing(
-    org: str, plan: list[Repo], meta: Path, secrets: Path, only: str
-) -> dict[str, str]:
-    """
-    Return the environment that narrows a run of ``org``'s reconcilers to ``only``.
-
-    It has no side effect,
-    so a caller runs it before its own to refuse a run that cannot be narrowed.
-    Raises ValueError when ``only`` is no repo of ``plan``,
-    when ``meta`` cannot narrow a run (``require_narrowing``),
-    or when ``secrets`` does not exist (``require_seeded``).
-    """
-    names = [repo.name for repo in plan]
-    if only not in names:
-        msg = (
-            f"cannot narrow the reconcile of org={org!r} to repo={only!r}:"
-            f" the plan holds {names}"
-        )
-        raise ValueError(msg)
-    require_narrowing(meta)
-    # DECISION:SCOPE — a narrowed run never seeds (meta skips the seed under
-    # SYNC_REPOS), and making the directory here would read as seeded to org init.
-    require_seeded(org, secrets)
-    return {"SYNC_REPOS": f"only:{only}"}

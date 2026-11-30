@@ -4,25 +4,21 @@ from __future__ import annotations
 
 import argparse
 import tempfile
-from collections.abc import Callable
 from pathlib import Path
 
-from pandoscope.org import confs, forge, reconcile
-from pandoscope.org.checks import check_repo, requirements
-from pandoscope.org.confs import Credentials, secret_files
+from pandoscope.org import forge, reconcile
+from pandoscope.org.checks import check_repo
+from pandoscope.org.confs import Credentials
 from pandoscope.org.init import init_org
-from pandoscope.org.orgsync import OrgResult, sync_org
+from pandoscope.org.orgsync import OrgResult, require_listed, sync_org
 from pandoscope.org.plan import Repo, default_plan
-from pandoscope.org.planfile import read_agent, read_entry, read_plan, render_plan
-from pandoscope.org.reposync import StepReport, reconcile_report, repo_sync
+from pandoscope.org.planfile import read_agent, read_plan, render_plan
+from pandoscope.org.reposync import StepReport, repo_steps
 from pandoscope.org.seed import Stamp
 from pandoscope.stamp import stamp
 
 # The states of a reconcile or check step that ran, as opposed to one skipped.
 RAN = ("OK", "MISSING", "MANUAL", "converged", "incomplete", "DRIFT")
-# The states that fail repo sync; "incomplete" (a skipped reconciler) is not
-# among them until open question 1 of #71 rules on exit codes.
-FAILING = ("MISSING", "DRIFT", "FAILED")
 
 
 def run_org_init(
@@ -43,13 +39,16 @@ def run_org_init(
     else from ``--project``, ``--description`` and ``--approver``.
     Raises ValueError when ``--meta`` holds no reconcilers,
     when the release-bot flags come without each other,
-    or when neither a plan file nor every plan flag is given,
+    when neither a plan file nor every plan flag is given,
+    or for a plan file that lacks a repository of the org's live listing,
     and what any step raises.
     """
     meta = _meta(args)
     release_bot = _release_bot(args)
     # Every check of the arguments runs before _board, which can create a board.
     plan = _plan(args)
+    if args.plan:
+        require_listed(args.org, plan, Path(args.plan), run)
     board_url = _board(args, run)
     creds = _credentials(release_bot, board_url)
     secrets = _secrets(args, meta, args.org)
@@ -63,7 +62,7 @@ def run_org_init(
         workdir = Path(args.workdir or scratch)
 
         def bound_sync(repo: Repo) -> list[StepReport]:
-            return repo_sync(
+            return repo_steps(
                 args.org,
                 repo,
                 workdir,
@@ -95,7 +94,8 @@ def run_org_sync(
     and it never seeds the secrets dir.
     Returns 1 when any reconciler reported drift or a manual step,
     or a check reported MISSING, else 0.
-    Raises ValueError for an invalid org file or one that names no agent,
+    Raises ValueError for an invalid org file, one that names no agent,
+    or one that lacks a repository of the org's live listing,
     for a ``--meta`` without reconcilers, or a secrets dir that does not exist,
     all before any forge call; and what any step raises.
     """
@@ -109,6 +109,7 @@ def run_org_sync(
         raise ValueError(msg)
     secrets = _secrets(args, meta, args.org)
     reconcile.require_seeded(args.org, secrets)
+    require_listed(args.org, plan, path, run)
     board_url = args.board_url or _found_board(args.org, run)
     creds = _credentials(release_bot, board_url)
 
@@ -121,7 +122,7 @@ def run_org_sync(
         workdir = Path(args.workdir or scratch)
 
         def bound_sync(repo: Repo) -> list[StepReport]:
-            return repo_sync(
+            return repo_steps(
                 args.org,
                 repo,
                 workdir,
@@ -153,7 +154,7 @@ def _found_board(org: str, run: forge.Run) -> str | None:
 
 def _print_org(org: str, result: OrgResult) -> int:
     """
-    Print what an org run did: repo sync per repo, each reconciler, each check.
+    Print what an org run did: the per-repo steps, each reconciler, each check.
 
     Returns 1 when any reconciler reported drift or a manual step,
     a check reported MISSING, or a step FAILED, else 0.
@@ -194,119 +195,6 @@ def _print_org(org: str, result: OrgResult) -> int:
     steps += result.checks.values()
     failure = result.failed is not None or any(step.state == "FAILED" for step in steps)
     return 1 if drift or missing or failure else 0
-
-
-def run_repo_sync(
-    args: argparse.Namespace,
-    *,
-    run: forge.Run = forge.run,
-    exec_: reconcile.Exec = reconcile.run_script,
-    stamp_with: Stamp = stamp,
-) -> int:
-    """
-    Run ``repo sync`` for parsed ``args`` and print one line per step.
-
-    With ``--meta``, the reconcile step runs meta's reconcilers
-    narrowed to this repo; without it, the step is skipped.
-    Returns 1 when a step reports MISSING, DRIFT or FAILED, else 0: a MANUAL line names
-    what someone else must do and does not fail the run.
-    A FAILED step is printed after the steps already done, and stops the run.
-    Raises ValueError for an invalid repo-mode file or one that names no agent,
-    and, before any forge call, for a ``--meta`` that cannot narrow a run
-    or a secrets dir that does not exist;
-    and what any step raises.
-    """
-    path = Path(args.file)
-    owner, repo = read_entry(path)
-    agent = read_agent(path)
-    if agent is None:
-        # The init wizard asks for the agent; sync needs the field filled in.
-        msg = f"{path} names no agent; repo sync needs agent: <login>"
-        raise ValueError(msg)
-
-    step = _narrowed_reconcile(args, owner, repo, exec_)
-    with tempfile.TemporaryDirectory(prefix="pandoscope-repo-") as scratch:
-        reports = repo_sync(
-            owner,
-            repo,
-            Path(args.workdir or scratch),
-            run=run,
-            stamp=stamp_with,
-            template_ref=args.template_ref,
-            reconcile=step,
-            check=lambda entry: check_repo(owner, entry, agent, run),
-            dry_run=args.dry_run,
-            reconcile_needs=_reconcile_needs(args, owner),
-            check_needs=lambda entry: [
-                f"will check: {point}" for point in requirements(owner, entry, agent)
-            ],
-        )
-    for report in reports:
-        _print_report(f"{owner}/{repo.name}", report)
-    return 1 if any(report.state in FAILING for report in reports) else 0
-
-
-def _reconcile_needs(
-    args: argparse.Namespace, owner: str
-) -> Callable[[Repo], list[str]] | None:
-    """
-    Return what the narrowed reconcile will need of a repo it cannot run on yet.
-
-    The secret files its credentials conf reads, each looked at for existence only,
-    or that the credentials would be skipped. None without ``--meta``.
-    """
-    if not args.meta:
-        return None
-    creds = _credentials(_release_bot(args), args.board_url)
-    secrets = _secrets(args, _meta(args), owner)
-
-    def needs(entry: Repo) -> list[str]:
-        if creds is None:
-            return [
-                "credentials would be skipped:"
-                " pass --release-bot-app and --release-bot-client-id"
-            ]
-        # DECISION:SEC — existence only: a dry run never reads secret material.
-        files = secret_files(confs.credentials_conf(owner, [entry], creds))
-        found = {True: "present", False: "missing"}
-        paths = [secrets / name for name in files]
-        return [f"needs {path}: {found[path.exists()]}" for path in paths]
-
-    return needs
-
-
-def _narrowed_reconcile(
-    args: argparse.Namespace, owner: str, repo: Repo, exec_: reconcile.Exec
-) -> Callable[[Repo], StepReport] | StepReport:
-    """
-    Return repo sync's reconcile step: meta's reconcilers for ``repo`` only.
-
-    Without ``--meta`` it is a report that the step was skipped.
-    Raises ValueError, before anything runs, where ``reconcile.narrowing`` refuses.
-    """
-    if not args.meta:
-        return StepReport("reconcile", "skipped", ["no meta checkout"])
-    meta = _meta(args)
-    creds = _credentials(_release_bot(args), args.board_url)
-    secrets = _secrets(args, meta, owner)
-    # DECISION:SCOPE — the confs come from this one entry:
-    # a repo-mode file is the whole plan of what Pandoscope manages for its owner.
-    reconcile.narrowing(owner, [repo], meta, secrets, repo.name)
-
-    def step(entry: Repo) -> StepReport:
-        outcomes = reconcile.reconcile(
-            owner,
-            [entry],
-            meta,
-            secrets,
-            creds,
-            dry_run=args.dry_run,
-            exec_=exec_,
-            only=entry.name,
-        )
-        return reconcile_report(outcomes)
-
-    return step
 
 
 def run_org_plan(args: argparse.Namespace) -> int:

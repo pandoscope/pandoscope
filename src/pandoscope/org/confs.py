@@ -20,7 +20,6 @@ from pandoscope.org.plan import Repo
 ORG_LINE = re.compile(r'^ORG="[^"]*"$', re.MULTILINE)
 EXCEPT_ENTRY = re.compile(r'^(\s*"[^"|]+)\|except:[^"]*"', re.MULTILINE)
 SETTINGS_ARRAY = re.compile(r"^(SETTINGS=\(\n)(.*?)^\)", re.MULTILINE | re.DOTALL)
-SECRET_ENTRY = re.compile(r'^\s*"secret\|[^"|]+\|[^"|]+\|([^"|]+)"', re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -122,13 +121,3 @@ def credentials_conf(org: str, plan: list[Repo], creds: Credentials) -> str:
         f'MANAGED_APPS=(\n    "{creds.app_slug}"\n)\n\n'
         f"CREDENTIALS=(\n{body}\n)\n"
     )
-
-
-def secret_files(conf: str) -> list[str]:
-    """
-    Return the files a credentials ``conf`` reads its secrets from.
-
-    Each is a name relative to the reconciler's secrets directory,
-    from the last field of a ``"secret|NAME|scope|FILE"`` entry.
-    """
-    return SECRET_ENTRY.findall(conf)

@@ -16,7 +16,7 @@ import yaml
 
 from pandoscope.org.forge import Run
 from pandoscope.org.plan import Repo
-from pandoscope.org.planfile import read_agent, read_plan
+from pandoscope.org.planfile import read_agent, read_entry, read_plan
 
 ORG_FILE = "org.yml"
 STANDALONE_TICKET = "pandoscope/pandoscope#79"
@@ -65,14 +65,17 @@ def resolve(target: str, meta: str | None) -> Member:
 
     ``target`` is the repository's name.
     Raises ValueError for a ``target`` that is a repo-mode file (standalone,
-    naming the ticket that brings it), for no ``meta``,
+    naming the ticket that brings it) or another file (as ``read_entry``),
+    for no ``meta``,
     for a ``meta`` without an org file, an org file without ``target``
     or without an agent, and what ``read_plan`` refuses.
     """
     path = Path(target)
     if path.is_file():
+        owner, repo = read_entry(path)
         msg = (
-            f"{path} is a config file of its own: a standalone repository."
+            f"{path} is the config file of {owner}/{repo.name} alone:"
+            " a standalone repository."
             f" Standalone repositories come with {STANDALONE_TICKET};"
             " this command manages a member repository of an org's config (--meta)"
         )

@@ -67,7 +67,7 @@ def test_a_refusal_prints_its_message_and_exits_two(
         "repo:\n  name: lean\n  kind: library\n  purpose: p\n"
     )
 
-    assert main(["repo", "sync", str(path), "--dry-run"]) == 2
+    assert main(["status", "repo", str(path)]) == 2
     err = capsys.readouterr().err
     assert err.startswith("error: ")
     assert "library" in err
