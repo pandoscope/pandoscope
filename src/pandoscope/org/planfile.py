@@ -195,6 +195,19 @@ def read_agent(path: Path) -> str | None:
     return agent
 
 
+def read_approvers(path: Path) -> list[str]:
+    """
+    Return the human logins an org file names under ``approvers``.
+
+    Raises ValueError, as the merge gate does, for none or one that is not a login.
+    """
+    data = _load(path)
+    approvers = data.get("approvers") if isinstance(data, dict) else None
+    _gate(path, approvers)
+    assert isinstance(approvers, list)  # noqa: S101 - checked by _gate
+    return [str(approver) for approver in approvers]
+
+
 def _gate(path: Path, approvers: object) -> dict[str, str]:
     """The merge-gate answers for ``approvers``, each checked to be a forge login."""
     if not approvers or not isinstance(approvers, list):

@@ -12,7 +12,7 @@ from pandoscope.org.forge import run as local_git
 from pandoscope.org.verbs import run_apply_repo, run_status_repo
 
 from .forgefake import FakeForge, ForgeExec
-from .metafixture import commit_all, make_meta
+from .metafixture import commit_all, make_meta, open_config_pull
 from .test_apply import NOW, Run, stamp_answers
 from .test_repo_entry import ENTRY
 
@@ -72,6 +72,7 @@ def test_apply_without_a_terminal_stops_after_the_plan(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     meta, fake = make_meta(tmp_path), FakeForge()
+    open_config_pull(meta, fake)
     args = build_parser().parse_args(["apply", "repo", "lean", "--meta", str(meta)])
 
     code = run_apply_repo(
@@ -127,6 +128,7 @@ def test_the_default_template_ref_is_the_release_with_the_readme_seed() -> None:
 
 
 def apply_cli(meta: Path, fake: FakeForge, *, approve: bool) -> int:
+    open_config_pull(meta, fake)
     args = build_parser().parse_args(["apply", "repo", "lean", "--meta", str(meta)])
     return run_apply_repo(
         args,

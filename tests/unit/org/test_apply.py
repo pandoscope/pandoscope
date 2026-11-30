@@ -19,7 +19,7 @@ from pandoscope.org.records import Record
 from pandoscope.org.seed import ANSWERS_FILE
 
 from .forgefake import FakeForge, ForgeExec, LiveRepo
-from .metafixture import commit_all, git, make_meta
+from .metafixture import commit_all, git, make_meta, open_config_pull
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 V510 = "ab" * 20
@@ -40,7 +40,11 @@ class Run:
         workdir: Path,
         confirm: Confirm | None = lambda: True,
         dry_out: dict[str, str] | None = None,
+        *,
+        pull: bool = True,
     ) -> None:
+        if pull:
+            open_config_pull(meta, forge)
         self.shown: list[tuple[str, list[Record]]] = []
         self.exec = ForgeExec(forge)
         self.exec.dry_out = dry_out or {}
@@ -128,7 +132,7 @@ def test_an_approved_apply_creates_stamps_reconciles_checks_and_snapshots(
     ready = run.records()[-1]
     assert ready.state == "INFO"
     assert f"git -C {meta} add snapshot/lean.yml" in ready.text
-    message = Path(ready.text.split("commit -F ")[1].strip())
+    message = Path(ready.text.split(" commit -F ")[1].split(" && ")[0])
     assert message.read_text().startswith("chore(snapshot): o/lean after apply")
     assert uncommitted(meta, local_git) == ["?? snapshot/"]
 
@@ -155,7 +159,8 @@ def test_a_rerun_after_a_failed_stamp_resumes(tmp_path: Path) -> None:
     assert ("o/lean first commit", "DONE") in second.states()
     creates = [cmd for cmd in forge.calls if cmd[:3] == ("gh", "repo", "create")]
     assert len(creates) == 1
-    assert "is not on the default branch origin/main" in second.heads()[0]
+    assert "of pull request https://github.com/o/meta/pull/1" in second.heads()[0]
+    assert "default branch" not in second.heads()[0]
 
 
 def applied(tmp_path: Path) -> tuple[Path, FakeForge]:
@@ -255,3 +260,120 @@ def test_the_plan_marks_each_deletion_apart_from_the_other_changes(
     assert ("CHANGE", f"settings: {changes.strip()}") in lines
     assert run.records()[-1].state == "APPROVAL"
     assert run.code == 1
+
+
+PULL = "https://github.com/o/meta/pull/1"
+
+
+def test_apply_runs_from_the_config_pull_request_s_branch_and_names_it_last(
+    tmp_path: Path,
+) -> None:
+    """Ruling 2 of #75 (2026-11-30): apply before merge, once approved."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+
+    run = Run(meta, forge, tmp_path / "w")
+
+    assert run.code == 0, run.states()
+    head = run.heads()[0]
+    assert f"branch config-lean of pull request {PULL}" in head
+    assert "not on the default branch" not in head
+    last = run.records()[-1].text
+    assert f"git -C {meta} push origin config-lean" in last
+    assert last.endswith(f"then merge pull request {PULL}")
+
+
+def test_apply_refuses_to_write_until_an_approver_approved_the_pull_request(
+    tmp_path: Path,
+) -> None:
+    meta, forge = make_meta(tmp_path), FakeForge()
+    open_config_pull(meta, forge, approved=False)
+
+    run = Run(meta, forge, tmp_path / "w", pull=False)
+
+    assert run.code == 1
+    last = run.records()[-1]
+    assert last.state == "APPROVAL"
+    assert f"pull request {PULL}" in last.text
+    assert "approver (human)" in last.text
+    assert forge.writes() == []
+    assert not (meta / "snapshot").exists()
+
+
+def test_a_review_by_someone_the_org_file_does_not_name_is_no_approval(
+    tmp_path: Path,
+) -> None:
+    meta, forge = make_meta(tmp_path), FakeForge()
+    open_config_pull(meta, forge)
+    forge.reviews[1][0]["user"]["login"] = "helper-bot"
+
+    run = Run(meta, forge, tmp_path / "w", pull=False)
+
+    assert run.records()[-1].state == "APPROVAL"
+    assert forge.writes() == []
+
+
+def test_an_approval_of_other_config_than_the_branch_holds_is_no_approval(
+    tmp_path: Path,
+) -> None:
+    meta, forge = make_meta(tmp_path), FakeForge()
+    open_config_pull(meta, forge)
+    org_yml = meta / "org.yml"
+    org_yml.write_text(org_yml.read_text().replace("A trial", "The trial"))
+    commit_all(meta, "chore: reword lean after the approval")
+
+    run = Run(meta, forge, tmp_path / "w", pull=False)
+
+    assert run.code == 1
+    assert run.records()[-1].state == "APPROVAL"
+    assert forge.writes() == []
+
+
+def test_without_a_pull_request_apply_writes_nothing(tmp_path: Path) -> None:
+    meta, forge = make_meta(tmp_path), FakeForge()
+    forge.default_head = git(meta, "rev-parse", "origin/main")
+
+    run = Run(meta, forge, tmp_path / "w", pull=False)
+
+    assert run.code == 1
+    last = run.records()[-1]
+    assert last.state == "APPROVAL"
+    assert "no open pull request of o/meta for branch main" in last.text
+    assert forge.writes() == []
+
+
+def test_a_branch_without_the_default_branch_s_newest_commit_is_refused(
+    tmp_path: Path,
+) -> None:
+    meta, forge = make_meta(tmp_path), FakeForge()
+    open_config_pull(meta, forge)
+    forge.default_head = "f" * 40
+
+    with pytest.raises(ValueError, match="newest commit of main"):
+        Run(meta, forge, tmp_path / "w", pull=False)
+    assert forge.writes() == []
+
+
+def test_a_drift_refusal_s_snapshot_goes_in_a_pull_request_of_its_own(
+    tmp_path: Path,
+) -> None:
+    meta, forge = applied(tmp_path)
+    forge.repos["lean"].variables["LABELS_SYNC_ENABLED"] = "false"
+
+    run = Run(meta, forge, tmp_path / "w")
+
+    last = run.records()[-1].text
+    assert f"git -C {meta} switch -c snapshot-lean-20261130T1200Z origin/main" in last
+    assert "push -u origin snapshot-lean-20261130T1200Z" in last
+    assert last.endswith("open a pull request of its own for it, and merge it")
+
+
+def test_the_uncommitted_refusal_names_the_snapshot_when_it_is_the_only_change(
+    tmp_path: Path,
+) -> None:
+    meta, forge = make_meta(tmp_path), FakeForge()
+    assert Run(meta, forge, tmp_path / "w0").code == 0
+
+    with pytest.raises(ValueError, match="the only uncommitted change") as refused:
+        Run(meta, forge, tmp_path / "w1")
+    assert "snapshot/lean.yml" in str(refused.value)
+    assert "the snapshot the last apply wrote" in str(refused.value)

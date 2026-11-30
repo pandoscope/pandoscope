@@ -164,7 +164,14 @@ def test_the_last_screen_shows_what_the_repository_would_get(
     assert "answer agentic_license = MIT (the template's default)" in out
     assert "agent helper-bot: member of o; the org's base permission write" in out
     assert "NOTE" in out
-    assert "owner's step: merge" in out
+    assert (
+        "owner's step: commit org.yml on a branch, open a pull request to o's"
+        " config repository, and have an approver (human) approve it" in out
+    )
+    assert (
+        "owner's step: then run, from that branch at the owner's terminal,"
+        " and approve its plan; merge the pull request after it" in out
+    )
 
 
 def test_the_collaborator_rule_says_why_it_leaves_the_agent_s_write(

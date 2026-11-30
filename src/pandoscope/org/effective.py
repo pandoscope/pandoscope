@@ -70,7 +70,7 @@ def screen(member: Member, *, run: Run, git: Run, template_ref: str) -> list[str
     lines += _siblings(conf, member)
     lines += _template(repo, run, template_ref)
     lines.append(_agent(member, run))
-    lines += _steps(conf, member, commit.default_branch)
+    lines += _steps(conf, member)
     lines.append(f"pandoscope apply repo {repo.name} --meta {member.meta}")
     return lines
 
@@ -214,7 +214,7 @@ def _read(run: Run, path: str) -> dict[str, Any] | None:
     return found
 
 
-def _steps(conf: OrgConf, member: Member, default_branch: str) -> list[str]:
+def _steps(conf: OrgConf, member: Member) -> list[str]:
     repo = member.repo
     lines = []
     if repo.private and any(
@@ -226,10 +226,14 @@ def _steps(conf: OrgConf, member: Member, default_branch: str) -> list[str]:
             " a limit of the plan, not placed"
         )
     lines += undeclared_traits(conf, repo)
+    # Ruling 2 of #75 (2026-11-30): apply runs from the config pull request's
+    # branch once it is approved, and the pull request merges after it.
+    approvers = ", ".join(member.approvers)
     lines += [
-        f"owner's step: merge the entry: commit {ORG_FILE} on a branch,"
+        f"owner's step: commit {ORG_FILE} on a branch,"
         f" open a pull request to {member.org}'s config repository,"
-        f" and merge it into {default_branch.removeprefix('origin/')}",
-        "owner's step: then run, at the owner's terminal, and approve its plan:",
+        f" and have an approver ({approvers}) approve it",
+        "owner's step: then run, from that branch at the owner's terminal,"
+        " and approve its plan; merge the pull request after it:",
     ]
     return lines

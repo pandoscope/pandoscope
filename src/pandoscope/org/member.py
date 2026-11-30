@@ -17,7 +17,12 @@ import yaml
 
 from pandoscope.org.forge import Run
 from pandoscope.org.plan import Repo
-from pandoscope.org.planfile import read_agent, read_entry, read_plan
+from pandoscope.org.planfile import (
+    read_agent,
+    read_approvers,
+    read_entry,
+    read_plan,
+)
 
 ORG_FILE = "org.yml"
 STANDALONE_TICKET = "pandoscope/pandoscope#79"
@@ -30,7 +35,8 @@ class Member:
 
     ``org`` owns it; ``repo`` is its entry; ``agent`` the login the org's
     sessions act as; ``meta`` the config checkout; ``plan`` every entry
-    of the org file.
+    of the org file; ``approvers`` the human logins whose approval of a
+    config pull request lets ``apply`` write.
     """
 
     org: str
@@ -38,6 +44,7 @@ class Member:
     agent: str
     meta: Path
     plan: list[Repo]
+    approvers: tuple[str, ...] = ()
 
     @property
     def full(self) -> str:
@@ -109,7 +116,8 @@ def resolve(target: str, meta: str | None) -> Member:
     if agent is None:
         msg = f"{org_file} names no agent; status and apply need agent: <login>"
         raise ValueError(msg)
-    return Member(org, entries[target], agent, checkout, plan)
+    approvers = tuple(read_approvers(org_file))
+    return Member(org, entries[target], agent, checkout, plan, approvers)
 
 
 def entry_committed(member: Member, git: Run) -> bool:

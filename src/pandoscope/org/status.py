@@ -131,6 +131,7 @@ def status_repo(
         records += unread_records(member, live)
         records += drift_records(conf, member, found)
         records += secret_notes(conf, member, live)
+    records += _newer_snapshot(member, committed)
     reports = plan(
         member, run=run, exec_=exec_, template_ref=template_ref, workdir=workdir
     )
@@ -150,6 +151,29 @@ def status_repo(
         grade = f"not read: {', '.join(not_read)}; grade: {NOT_VERIFIED}"
         return Report(NOT_VERIFIED, f"{head}; {grade}", records)
     return Report(VERIFIED, f"{head}; grade: {VERIFIED}", records)
+
+
+def _newer_snapshot(member: Member, committed: dict[str, Any] | None) -> list[Record]:
+    """
+    Say when the working tree holds a snapshot newer than the committed one.
+
+    Status compares live with the committed snapshot (ruling 7), so until
+    the snapshot an apply wrote is committed, what that apply set reads as drift.
+    """
+    current = snapshot.read(member.meta, member.repo.name)
+    if current is None or current == committed:
+        return []
+    taken: dict[str, Any] = current.get("taken") or {}
+    before: dict[str, Any] = (committed or {}).get("taken") or {}
+    if before and str(taken.get("at")) <= str(before.get("at")):
+        return []
+    text = (
+        "the working tree holds a snapshot newer than the committed one,"
+        f" taken {taken.get('at')} by {taken.get('by')}:"
+        " status compares live with the committed one;"
+        " commit the newer one as that run printed"
+    )
+    return [Record(f"{member.full} snapshot", "INFO", text)]
 
 
 def _not_read(member: Member, records: list[Record]) -> list[str]:

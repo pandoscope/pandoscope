@@ -306,3 +306,20 @@ def test_the_reconcile_names_the_rulesets_it_places_where_the_plan_holds_them(
         "will place protection rule protect-main (repo-rulesets.conf:"
         ' "protect-main.json|except:waybill")'
     ) in [r.text for r in reconcile]
+
+
+def test_status_says_when_the_working_tree_holds_a_newer_snapshot(
+    tmp_path: Path,
+) -> None:
+    """Ruling 2 of #75: until it is committed, status compares the committed one."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+    assert Run(meta, forge, tmp_path / "w0").code == 0
+
+    report, _ = status(meta, forge, tmp_path)
+
+    note = next(r for r in report.records if r.what == "o/lean snapshot")
+    assert note.state == "INFO"
+    assert note.text.startswith(
+        "the working tree holds a snapshot newer than the committed one,"
+        " taken 2026-11-30T12:00:00Z by apply"
+    )

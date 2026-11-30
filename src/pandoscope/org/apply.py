@@ -1,10 +1,14 @@
 """
 ``apply repo``: the only command that writes to live, at the owner's terminal (#77).
 
-In order: refuse a config checkout with uncommitted changes;
+In order: refuse a config checkout with uncommitted changes,
+and a branch that lacks the default branch's newest commit;
 refuse on live drift from the committed snapshot, updating the snapshot;
-show the plan and ask for approval at a terminal;
-run the per-repo steps; take the snapshot of what it acted on.
+show the plan; refuse to write until an approver approved the config
+pull request whose branch it runs from (ruling 2 of #75, 2026-11-30),
+and ask for approval at a terminal;
+run the per-repo steps; take the snapshot of what it acted on,
+ready to commit onto the same branch before the pull request merges.
 """
 
 from __future__ import annotations
@@ -15,9 +19,10 @@ from pathlib import Path
 
 from pandoscope.org import forge, snapshot
 from pandoscope.org.checks import check_repo
+from pandoscope.org.configpull import ConfigPull, config_pull, unapproved
 from pandoscope.org.drift import drift_records
 from pandoscope.org.forge import Run
-from pandoscope.org.member import Member, config_commit, uncommitted
+from pandoscope.org.member import ConfigCommit, Member, config_commit, uncommitted
 from pandoscope.org.ownreconcile import own_conf, reconcile_step
 from pandoscope.org.reconcile import Exec
 from pandoscope.org.records import VERIFIED, Record, exit_code, from_steps
@@ -49,27 +54,25 @@ def apply_repo(
     (the refusal, the plan, the result, the snapshot).
     ``confirm`` asks the owner to approve the plan; None means no terminal,
     and the run stops after the plan with an APPROVAL record.
+    A plan with a change also stops there, with an APPROVAL record,
+    until an approver approved the config pull request of the branch.
     A plan without a change needs no approval.
     The snapshot is written at the end, also when a step failed,
     with the steps that ran, and its commit message is prepared.
     Raises ValueError, before any forge call, for a config checkout
-    with uncommitted changes; and what the steps raise.
+    with uncommitted changes; before any write, for a branch that lacks the
+    default branch's newest commit; and what the steps raise.
     """
     meta, name, full = member.meta, member.repo.name, member.full
-    dirty = uncommitted(meta, git)
-    if dirty:
-        msg = (
-            f"the config checkout {meta} has uncommitted changes;"
-            f" apply applies committed config only: {dirty}"
-        )
-        raise ValueError(msg)
+    _require_committed(meta, git)
     commit = config_commit(meta, git)
     conf = own_conf(meta, member.org)
+    pull = config_pull(member, commit, run=run, git=git)
     head = f"{full}: member of {member.org}; applies config {commit.sha} of {meta}"
-    if not commit.on_default:
-        head += (
-            f"; {commit.sha[:12]} is not on the default branch {commit.default_branch}"
-        )
+    if pull.url:
+        head += f", branch {pull.branch} of pull request {pull.url}"
+    else:
+        head += f", branch {pull.branch}; no open pull request of {pull.repo} for it"
     show(head, [])
     login = forge.caller(run)
     at = now().strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -88,7 +91,8 @@ def apply_repo(
             " review its diff, commit it, then run apply again",
         )
         message = _message(f"{full} as found on live, which drifted", drift)
-        show("refused", [*drift, refused, _ready(meta, path, message, git)])
+        ready = _ready_alone(meta, path, message, git, commit, name, at)
+        show("refused", [*drift, refused, ready])
         return 1
     planned = plan(
         member, run=run, exec_=exec_, template_ref=template_ref, workdir=workdir
@@ -97,6 +101,10 @@ def apply_repo(
     changes = any(record.state == "CHANGE" for record in shown)
     if any(record.state == "FAILED" for record in shown):
         show("plan", shown)
+        return 1
+    why = unapproved(member, pull, run=run, git=git) if changes else None
+    if why:
+        show("plan", [*shown, Record(full, "APPROVAL", why)])
         return 1
     if changes and confirm is None:
         approval = Record(
@@ -120,7 +128,8 @@ def apply_repo(
             steps = [f"{report.step} {report.state}" for report in planned]
             path = snapshot.write(meta, name, live, {**taken, "steps": steps})
             message = _message(f"{full} after apply of config {commit.sha[:12]}", drift)
-            show("snapshot", [_ready(meta, path, message, git)])
+            ready = _ready_alone(meta, path, message, git, commit, name, at)
+            show("snapshot", [ready])
         return exit_code(VERIFIED, shown)
     reports = _apply(
         member,
@@ -138,7 +147,7 @@ def apply_repo(
     taken = {"by": "apply", "config": commit.sha, "at": at, "login": login}
     path = snapshot.write(meta, name, after, {**taken, "steps": steps})
     message = _message(f"{full} after apply of config {commit.sha[:12]}", result)
-    show("result", [*result, _ready(meta, path, message, git)])
+    show("result", [*result, _ready_onto(meta, path, message, git, pull)])
     return exit_code(VERIFIED, result)
 
 
@@ -174,11 +183,38 @@ def _message(subject: str, records: list[Record]) -> str:
     return f"chore(snapshot): {subject}\n\n{body}\n"
 
 
-def _ready(meta: Path, path: Path, message: str, git: Run) -> Record:
+def _require_committed(meta: Path, git: Run) -> None:
     """
-    Prepare the snapshot's commit: write ``message`` into the git dir of ``meta``.
+    Refuse a config checkout with uncommitted changes, before any forge call.
 
-    Returns the record that names the exact commands that commit it.
+    When the only change is a snapshot, the refusal says so:
+    it is the snapshot the last apply wrote and asked to commit.
+    Raises ValueError for any uncommitted change.
+    """
+    dirty = uncommitted(meta, git)
+    if not dirty:
+        return
+    every = git(["git", "-C", str(meta), "status", "--porcelain", "-uall"], None)
+    paths = [line[3:] for line in every.splitlines() if line.strip()]
+    if all(path.startswith(f"{snapshot.SNAPSHOT_DIR}/") for path in paths):
+        msg = (
+            f"the only uncommitted change in {meta} is {', '.join(paths)},"
+            " the snapshot the last apply wrote: commit it as that run printed,"
+            " then run apply again"
+        )
+        raise ValueError(msg)
+    msg = (
+        f"the config checkout {meta} has uncommitted changes;"
+        f" apply applies committed config only: {dirty}"
+    )
+    raise ValueError(msg)
+
+
+def _prepare(meta: Path, path: Path, message: str, git: Run) -> tuple[Path, Path]:
+    """
+    Write the snapshot commit's ``message`` into the git dir of ``meta``.
+
+    Returns the message file and the snapshot's path relative to ``meta``.
     """
     where = git(
         ["git", "-C", str(meta), "rev-parse", "--git-path", "pandoscope-snapshot.msg"],
@@ -186,10 +222,58 @@ def _ready(meta: Path, path: Path, message: str, git: Run) -> Record:
     ).strip()
     file = Path(where) if Path(where).is_absolute() else meta / where
     file.write_text(message)
-    relative = path.relative_to(meta)
+    return file, path.relative_to(meta)
+
+
+def _ready_onto(
+    meta: Path, path: Path, message: str, git: Run, pull: ConfigPull
+) -> Record:
+    """
+    Return the last record of an apply: commit the snapshot onto the config branch.
+
+    It names the exact commands and, last, the pull request to merge,
+    so the default branch gets the config and the snapshot that matches it.
+    """
+    file, relative = _prepare(meta, path, message, git)
+    then = (
+        f"then merge pull request {pull.url}"
+        if pull.url
+        else f"then open a pull request for {pull.branch}, and merge it"
+    )
     return Record(
         str(relative),
         "INFO",
-        "the snapshot is ready to commit:"
-        f" git -C {meta} add {relative} && git -C {meta} commit -F {file}",
+        f"the snapshot is ready to commit onto {pull.branch}:"
+        f" git -C {meta} add {relative} && git -C {meta} commit -F {file}"
+        f" && git -C {meta} push origin {pull.branch}; {then}",
+    )
+
+
+def _ready_alone(
+    meta: Path,
+    path: Path,
+    message: str,
+    git: Run,
+    commit: ConfigCommit,
+    name: str,
+    at: str,
+) -> Record:
+    """
+    Return the record that puts a snapshot without a config change in its own PR.
+
+    A refusal on drift and a run with only notes change no config,
+    so their snapshot goes on a branch of its own from the default branch.
+    """
+    file, relative = _prepare(meta, path, message, git)
+    # DECISION:SCOPE — the branch is named after the repository and the run's time,
+    # so two such snapshots never share one.
+    branch = f"snapshot-{name}-{at.replace('-', '').replace(':', '')[:-3]}Z"
+    return Record(
+        str(relative),
+        "INFO",
+        "the snapshot changes no config, so it goes in a pull request of its own:"
+        f" git -C {meta} switch -c {branch} {commit.default_branch}"
+        f" && git -C {meta} add {relative} && git -C {meta} commit -F {file}"
+        f" && git -C {meta} push -u origin {branch};"
+        " then open a pull request of its own for it, and merge it",
     )

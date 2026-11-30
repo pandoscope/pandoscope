@@ -9,6 +9,10 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from .forgefake import FakeForge
 
 ORG_YML = """\
 org: o
@@ -68,6 +72,10 @@ SCRIPTS = (
 )
 
 
+# Where the config repository of org o lives on the forge.
+CONFIG_URL = "https://github.com/o/meta.git"
+
+
 def git(cwd: Path, *args: str) -> str:
     done = subprocess.run(  # noqa: S603 - a test's own git commands
         ["git", *args],  # noqa: S607
@@ -98,6 +106,10 @@ def make_meta(root: Path, org_yml: str | None = ORG_YML) -> Path:
     git(root, "clone", "-q", "--bare", str(work), str(root / "origin.git"))
     meta = root / "meta"
     git(root, "clone", "-q", str(root / "origin.git"), str(meta))
+    # origin names the config repository on the forge, o/meta;
+    # git reaches it at the local bare repository.
+    git(meta, "config", "remote.origin.url", CONFIG_URL)
+    git(meta, "config", f"url.{root / 'origin.git'}.insteadOf", CONFIG_URL)
     (meta / ".secrets").mkdir()
     (meta / ".secrets" / "LABELS_TOKEN").write_text("t\n")
     return meta
@@ -108,3 +120,36 @@ def commit_all(meta: Path, message: str) -> str:
     git(meta, "add", "-A")
     git(meta, "commit", "-q", "-m", message)
     return git(meta, "rev-parse", "HEAD")
+
+
+def open_config_pull(
+    meta: Path, forge: FakeForge, *, approved: bool = True, branch: str = "config-lean"
+) -> None:
+    """
+    Put ``meta`` on the branch of an open config pull request, as the owner would.
+
+    The fake forge holds the pull request, the default branch's newest commit,
+    and, when ``approved``, an approver's approving review of the branch's commit.
+    A checkout already on that branch is left as it is.
+    """
+    if git(meta, "branch", "--show-current") != branch:
+        git(meta, "switch", "-q", "-c", branch)
+    forge.default_head = git(meta, "rev-parse", "origin/main")
+    if any(pull["head"]["ref"] == branch for pull in forge.pulls):
+        return
+    number = len(forge.pulls) + 1
+    forge.pulls.append(
+        {
+            "number": number,
+            "html_url": f"https://github.com/o/meta/pull/{number}",
+            "head": {"ref": branch},
+        }
+    )
+    if approved:
+        forge.reviews[number] = [
+            {
+                "user": {"login": "human"},
+                "state": "APPROVED",
+                "commit_id": git(meta, "rev-parse", "HEAD"),
+            }
+        ]
