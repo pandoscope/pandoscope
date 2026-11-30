@@ -24,6 +24,14 @@ def test_no_profile_is_named_general(session_root: Path) -> None:
         load_profile("general", session_root)
 
 
+def test_no_profile_is_named_probe(session_root: Path) -> None:
+    # pandoscope#70: probe is a state; its privacy rule moved into the
+    # line that marks the state, and its closed tools into the code.
+    assert not (SHIPPED / "probe.yml").exists()
+    with pytest.raises(FileNotFoundError, match="probe"):
+        load_profile("probe", session_root)
+
+
 def test_orchestrator_and_implementer_carry_skills(session_root: Path) -> None:
     assert load_profile("orchestrator", session_root).data["skills"]
     assert load_profile("implementer", session_root).data["skills"]

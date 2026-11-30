@@ -3,8 +3,10 @@ Where a session's role comes from (meta#194): an order, the environment, a role 
 
 A waybill order names a worker role; the order schema holds the list.
 An environment names a worker role in ``REINSET_ROLE``.
-A role line in a prompt declares orchestrator, implementer or probe;
+A role line in a prompt declares orchestrator or implementer;
 the prompt hook reads the line and passes the role to the composer.
+Probe is a state beside the role, not a role (pandoscope#70):
+a line of its own sets it, and ``probe.py`` holds its rules.
 Only a session that the principal started may declare orchestrator.
 Two signals tell such a session (decision 90, meta#194):
 the entry point of the desktop app or a mobile app,
@@ -27,10 +29,12 @@ ENTRYPOINT_ENV = "CLAUDE_CODE_ENTRYPOINT"
 ATTACHED_ENV = "REINSET_ATTACHED_REPOS"
 ORCHESTRATOR = "orchestrator"
 REVIEWER = "reviewer"
+PROBE = "probe"
+# The probe line as a refusal names it; meta's prompt hook reads the line.
+PROBE_LINE_FORM = "probe: <substrate branch>"
 # An order and an environment set these; the order schema is the authority.
 WORKER_ROLES: tuple[str, ...] = ROLES
-# A dojo probe declares its role in its first prompt, as a worker does.
-DECLARABLE: tuple[str, ...] = (ORCHESTRATOR, "implementer", "probe")
+DECLARABLE: tuple[str, ...] = (ORCHESTRATOR, "implementer")
 # Measured 2026-11-17: the desktop app and the Android app.
 # A session that another session created reads `remote`,
 # and so does a session that the principal started in the web app.
@@ -59,17 +63,31 @@ class RoleRefused(Exception):
     """A role line or the environment named a role that sets nothing; says why."""
 
 
+class ProbeRefused(RoleRefused):
+    """A probe line sets no probe state; says why (pandoscope#70)."""
+
+
 def environment_role(env: Mapping[str, str]) -> str | None:
     """
     Return the worker role that ``REINSET_ROLE`` names, or None when it names none.
 
     Raises RoleRefused when the variable names orchestrator,
     since a Routine in the wrong environment must never take itself for one.
+    Raises RoleRefused when it names probe,
+    since only the probe line sets the probe state (pandoscope#70).
     Raises RoleRefused when it names a role that is not a worker role.
     """
     role = env.get(ROLE_ENV, "").strip()
     if not role:
         return None
+    if role == PROBE:
+        msg = (
+            f"the environment names probe in {ROLE_ENV}; probe is a state, "
+            f"not a role, and only the probe line '{PROBE_LINE_FORM}' "
+            "of the principal's message or a Routine's saved prompt "
+            "sets the probe state, so the environment set no role"
+        )
+        raise RoleRefused(msg)
     if role == ORCHESTRATOR:
         msg = (
             f"the environment names orchestrator in {ROLE_ENV}; "
@@ -87,21 +105,30 @@ def environment_role(env: Mapping[str, str]) -> str | None:
 
 
 def check_declaration(
-    role: str, env: Mapping[str, str], *, order_session: bool
+    role: str, env: Mapping[str, str], *, order_session: bool, probing: bool = False
 ) -> None:
     """
     Return None when the role line ``role: <role>`` may set ``role``.
 
     Raises RoleRefused, naming the reason, when:
     a waybill order started the session, since an order wins;
+    the role is probe, since probe is a state that the probe line sets;
     the role is reviewer, since a reviewer takes its task from an order;
     the role is not declarable;
-    the role is orchestrator and ``principal_started`` finds no signal.
+    the role is orchestrator and ``principal_started`` finds no signal,
+    unless the session is ``probing``: the probe state lifts that rule.
     """
     if order_session:
         msg = (
             f"the role line 'role: {role}' is ignored: a waybill order started "
             "this session, and an order wins over a role line"
+        )
+        raise RoleRefused(msg)
+    if role == PROBE:
+        msg = (
+            "the role line 'role: probe' sets nothing: probe is a state, not a "
+            f"role; set it with the probe line '{PROBE_LINE_FORM}' "
+            "beside a role line"
         )
         raise RoleRefused(msg)
     if role == REVIEWER:
@@ -117,7 +144,7 @@ def check_declaration(
             f"declarable role; the declarable roles are {', '.join(DECLARABLE)}"
         )
         raise RoleRefused(msg)
-    if role == ORCHESTRATOR:
+    if role == ORCHESTRATOR and not probing:
         why_not = principal_started(env)
         if why_not is not None:
             msg = (

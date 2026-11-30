@@ -14,6 +14,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from pandoscope.reinset.probe import probe_line
 from pandoscope.reinset.profiles import Profile
 from pandoscope.reinset.role import DECLARABLE
 
@@ -44,16 +45,21 @@ def render(
     With a ``profile``, the text names the role, its source and the winning
     profile layer, lists the profile's skills,
     and ends with the session's task when the composer composed one.
+    Under the probe state, one line after the source names the state
+    and its substrate branch; the rest is the role's text alone (pandoscope#70).
     Without one, the text is the no-role reply that ``no_role_reply`` builds.
     """
     if profile is None:
         return no_role_reply(errors, order_session=order_session)
-    source = answers.get("resolved", {}).get("role_source")
+    resolved = answers.get("resolved", {})
     lines = [
         f"# Role: {profile.role}",
         "",
-        f"Source: {source}. Profile: {profile.path} (layer: {profile.layer}).",
+        f"Source: {resolved.get('role_source')}. "
+        f"Profile: {profile.path} (layer: {profile.layer}).",
     ]
+    if resolved.get("probe"):
+        lines.append(probe_line(str(resolved["probe"])))
     summary = profile.data.get("summary")
     if summary:
         lines += ["", str(summary)]

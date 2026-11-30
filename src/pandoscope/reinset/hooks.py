@@ -10,6 +10,8 @@ The file changes per role, and the registration stays the same.
 
 The file also carries the role's tool gate under the key ``gate``
 (meta#195, meta#197): ``{"role": <role>, "closed_tools": {<tool>: <group>}}``.
+Under the probe state it also holds ``"probe": {"substrate_branch": <branch>}``
+(pandoscope#70).
 The file exists exactly when the session has a role,
 so meta's tool gate reads a missing file as no role.
 """

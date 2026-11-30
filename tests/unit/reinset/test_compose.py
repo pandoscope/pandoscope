@@ -536,14 +536,13 @@ def test_the_orchestrator_instructions_hold_the_rule_on_session_messages(
     assert "never a confirmation" in result.render_text
 
 
-def test_a_declared_probe_composes_a_gate_without_compaction_hooks(
+def test_a_probe_role_line_changes_nothing(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
-    # The probe role renders no PreCompact hook, so the dispatcher lets a
-    # probe's own PreCompact hook decide (meta#195 dropped the guard switch).
-    result = declare("probe", ENV_RUN5_UI, session_root, home, path_dirs)
-    assert result.errors == []
-    assert result.role == "probe"
-    on_disk = json.loads(result.hooks_path.read_text())
-    assert set(on_disk) == {"gate"}
-    assert on_disk["gate"]["closed_tools"] == WORKER_CLOSED_TOOLS
+    # pandoscope#70: `role: probe` is refused and names the probe line.
+    _bundles(session_root)
+    compose(ENV_RUN5_UI, session_root, home, path_dirs)
+    before = _state(home)
+    with pytest.raises(RoleRefused, match="'probe: <substrate branch>'"):
+        declare("probe", ENV_RUN5_UI, session_root, home, path_dirs)
+    assert _state(home) == before
