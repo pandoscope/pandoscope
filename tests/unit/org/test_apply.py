@@ -39,9 +39,11 @@ class Run:
         forge: FakeForge,
         workdir: Path,
         confirm: Confirm | None = lambda: True,
+        dry_out: dict[str, str] | None = None,
     ) -> None:
         self.shown: list[tuple[str, list[Record]]] = []
         self.exec = ForgeExec(forge)
+        self.exec.dry_out = dry_out or {}
         self.code = apply_repo(
             resolve("lean", str(meta)),
             run=forge,
@@ -228,3 +230,28 @@ def test_uncommitted_config_is_refused_before_any_forge_call(tmp_path: Path) -> 
             show=lambda head, records: None,
         )
     assert forge.calls == []
+
+
+def test_the_plan_marks_each_deletion_apart_from_the_other_changes(
+    tmp_path: Path,
+) -> None:
+    """Second-round ruling 11: the owner sees which lines delete before approving."""
+    meta, forge = applied(tmp_path)
+    deletes = (
+        "DRIFT   lean ruleset 'old': outside the ruleset's scope 'only:meta'"
+        " (would fix)\n"
+    )
+    changes = "DRIFT   lean has_wiki: true, declared false (would fix)\n"
+    dry_out = {
+        "sync-gh-repo-rulesets.sh": deletes,
+        "sync-gh-repo-settings.sh": changes,
+    }
+
+    run = Run(meta, forge, tmp_path / "w", confirm=None, dry_out=dry_out)
+
+    plan = dict(run.shown)["plan"]
+    lines = [(record.state, record.text) for record in plan]
+    assert ("DELETE", f"rulesets: {deletes.strip()}") in lines
+    assert ("CHANGE", f"settings: {changes.strip()}") in lines
+    assert run.records()[-1].state == "APPROVAL"
+    assert run.code == 1

@@ -203,3 +203,25 @@ def test_a_line_names_both_sides_where_its_words_hold_them(
     records = from_steps("o/lean", reports, planned=True)
 
     assert (records[-1].desired, records[-1].observed) == (desired, observed)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "rulesets: DRIFT   lean ruleset 'x': outside the ruleset's scope 'only:meta'"
+        " (would fix)",
+        "credentials: DRIFT   lean var X: outside the credential's scope 'only:meta'"
+        " (would fix)",
+        "credentials: DRIFT   lean var X: repo-level copy shadows the org value"
+        " (would fix)",
+    ],
+)
+def test_a_planned_line_that_deletes_is_a_delete_for_the_owner(line: str) -> None:
+    """Every deletion stands apart from the other changes (second-round ruling 11)."""
+    reports = [StepReport("reconcile", "DRIFT", [line])]
+
+    records = from_steps("o/lean", reports, planned=True)
+
+    assert [record.state for record in records] == ["CHANGE", "DELETE"]
+    assert records[1].who == "owner"
+    assert exit_code(VERIFIED, records[1:]) == 1

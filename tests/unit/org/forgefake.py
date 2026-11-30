@@ -207,11 +207,15 @@ class ForgeExec:
     def __init__(self, forge: FakeForge) -> None:
         self.forge = forge
         self.calls: list[tuple[list[str], dict[str, str]]] = []
+        # What a script prints on a dry run, keyed by its file name; it then exits 1.
+        self.dry_out: dict[str, str] = {}
 
     def __call__(self, cmd: list[str], env: dict[str, str]) -> tuple[int, str]:
         self.calls.append((cmd, env))
         name = env["SYNC_REPOS"].removeprefix("only:")
         script = Path(cmd[1]).name
+        if "--dry-run" in cmd and script in self.dry_out:
+            return 1, self.dry_out[script]
         if "--dry-run" in cmd or script != "sync-gh-actions-credentials.sh":
             return 0, ""
         repo = self.forge.repos[name]

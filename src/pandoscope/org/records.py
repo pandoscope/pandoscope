@@ -25,7 +25,16 @@ VERIFIED = "verified"
 AS_OF_SNAPSHOT = "as of the snapshot"
 UNKNOWN = "unknown"
 # The states that exit 1: a difference, or someone has to act.
-ACT = ("CHANGE", "DRIFT", "MISSING", "MANUAL", "FAILED", "SKIPPED", "APPROVAL")
+ACT = (
+    "CHANGE",
+    "DELETE",
+    "DRIFT",
+    "MISSING",
+    "MANUAL",
+    "FAILED",
+    "SKIPPED",
+    "APPROVAL",
+)
 # The states that do not: equal, done by this run, a limit nobody can change, a fact.
 QUIET = ("OK", "DONE", "NOTE", "INFO")
 # A step's state word, as the per-repo steps report it, and its record state.
@@ -58,9 +67,20 @@ LINE_STATES = {
     "skipped": "SKIPPED",
     "skipped:": "SKIPPED",
 }
+# DECISION:SCOPE — meta's reconcilers print no word of their own for a fix that
+# deletes, so a planned line is a DELETE when its words are one of the fixes
+# they make with a DELETE call (second-round ruling 11): a ruleset or a
+# credential outside its scope, and a repo-level copy that shadows the org's.
+# A deletion worded otherwise stays a CHANGE.
+DELETES = (
+    "outside the ruleset's scope",
+    "outside the credential's scope",
+    "shadows the org value",
+)
 # A CHANGE waits on the owner's approval; only what the tool did is the tool's.
 WHO = {
     "CHANGE": "owner",
+    "DELETE": "owner",
     "DONE": "tool",
     "DRIFT": "owner",
     "MISSING": "owner",
@@ -107,7 +127,8 @@ def from_steps(
     One record per step, then one per line of it;
     a step's only line is also in the step's text, and a record of its own
     only when it has a state.
-    ``planned`` marks a dry run: a reconciler's DRIFT is then a pending CHANGE.
+    ``planned`` marks a dry run: a reconciler's DRIFT is then a pending CHANGE,
+    or a DELETE when it deletes.
     A line's leading OK, MISSING, MANUAL, NOTE, DRIFT or FIXED is its state;
     ``needs <file>: missing`` is MISSING; any other line is INFO.
     Each record names ``desired`` and ``observed`` where the step or its line
@@ -224,7 +245,7 @@ def render_json(record: Record) -> str:
 
 
 def _planned(state: str, *, planned: bool) -> str:
-    """A dry run's DRIFT is what the run would change: a CHANGE for the tool."""
+    """A dry run's DRIFT is what the run would change: a CHANGE for the owner."""
     return "CHANGE" if planned and state == "DRIFT" else state
 
 
@@ -234,11 +255,15 @@ def _line_state(line: str, *, planned: bool) -> str:
 
     A reconciler's line is ``<reconciler>: <its line>``;
     the state is the leading word of its line.
+    A planned change whose words name a deletion (``DELETES``) is a DELETE.
     """
     words = line.split()
     if line.startswith("needs ") and line.endswith(": missing"):
         return "MISSING"
     for word in words[:2]:
         if word in LINE_STATES:
-            return _planned(LINE_STATES[word], planned=planned)
+            state = _planned(LINE_STATES[word], planned=planned)
+            if state == "CHANGE" and any(mark in line for mark in DELETES):
+                return "DELETE"
+            return state
     return "INFO"
