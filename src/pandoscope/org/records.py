@@ -22,6 +22,8 @@ from pandoscope.org.reposync import StepReport
 
 # The grades: of a whole report, and of what one record observed.
 VERIFIED = "verified"
+# Live was read in this run, but not all of it (ruling 1 of #75, 2026-11-30).
+NOT_VERIFIED = "not verified"
 AS_OF_SNAPSHOT = "as of the snapshot"
 UNKNOWN = "unknown"
 # The states that exit 1: a difference, or someone has to act.
@@ -35,8 +37,10 @@ ACT = (
     "SKIPPED",
     "APPROVAL",
 )
-# The states that do not: equal, done by this run, a limit nobody can change, a fact.
-QUIET = ("OK", "DONE", "NOTE", "INFO")
+# The states that do not: equal, done by this run, a limit nobody can change, a fact,
+# and a read the caller may not do, which nobody has to act on but which
+# leaves the report not verified (ruling 1 of #75, 2026-11-30).
+QUIET = ("OK", "DONE", "NOTE", "INFO", "UNREAD")
 # A step's state word, as the per-repo steps report it, and its record state.
 STEP_STATES = {
     "exists": "OK",
@@ -55,6 +59,7 @@ STEP_STATES = {
     "FAILED": "FAILED",
     "incomplete": "SKIPPED",
     "skipped": "SKIPPED",
+    "unread": "UNREAD",
 }
 # A line's leading word, as the check and meta's reconcilers write it.
 LINE_STATES = {
@@ -66,6 +71,7 @@ LINE_STATES = {
     "FIXED": "DONE",
     "skipped": "SKIPPED",
     "skipped:": "SKIPPED",
+    "UNREAD": "UNREAD",
 }
 # DECISION:SCOPE — meta's reconcilers print no word of their own for a fix that
 # deletes, so a planned line is a DELETE when its words are one of the fixes
@@ -91,6 +97,7 @@ WHO = {
     "OK": "nobody",
     "NOTE": "nobody",
     "INFO": "nobody",
+    "UNREAD": "nobody",
 }
 
 
@@ -127,6 +134,7 @@ def from_steps(
     One record per step, then one per line of it;
     a step's only line is also in the step's text, and a record of its own
     only when it has a state.
+    A record of a read the caller may not do (UNREAD) is graded unknown.
     ``planned`` marks a dry run: a reconciler's DRIFT is then a pending CHANGE,
     or a DELETE when it deletes.
     A line's leading OK, MISSING, MANUAL, NOTE, DRIFT or FIXED is its state;
@@ -141,12 +149,15 @@ def from_steps(
         single = report.lines[0] if len(report.lines) == 1 else None
         text = f"{report.state} ({single})" if single else report.state
         desired, observed = _step_sides(report)
-        records.append(Record(what, state, text, desired, observed, grade))
+        step_grade = UNKNOWN if state == "UNREAD" else grade
+        records.append(Record(what, state, text, desired, observed, step_grade))
         for line in report.lines:
             line_state = _line_state(line, planned=planned)
             if single and line_state == "INFO":
                 continue
-            records.append(Record(what, line_state, line, *line_sides(line), grade))
+            line_grade = UNKNOWN if line_state == "UNREAD" else grade
+            sides = line_sides(line)
+            records.append(Record(what, line_state, line, *sides, line_grade))
     return records
 
 
@@ -223,12 +234,13 @@ def exit_code(grade: str, records: list[Record]) -> int:
     """
     Return the exit code of a report of ``grade`` with ``records``.
 
-    1 when any record's state is in ``ACT``; else 0 when ``grade`` is verified;
-    else 3.
+    1 when any record's state is in ``ACT``; else 0 when ``grade`` is verified
+    and nothing went unread; else 3.
     """
     if any(record.state in ACT for record in records):
         return 1
-    return 0 if grade == VERIFIED else 3
+    unread = any(record.state == "UNREAD" for record in records)
+    return 0 if grade == VERIFIED and not unread else 3
 
 
 def render_text(record: Record) -> str:

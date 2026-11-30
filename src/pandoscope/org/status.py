@@ -17,13 +17,19 @@ from typing import Any
 
 from pandoscope.org import forge, snapshot
 from pandoscope.org.checks import check_repo, requirements
-from pandoscope.org.drift import drift_records, secret_notes
+from pandoscope.org.drift import (
+    drift_records,
+    secret_notes,
+    unread_records,
+    unread_sections,
+)
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ConfigCommit, Member, config_commit
 from pandoscope.org.ownreconcile import needs, own_conf, reconcile_step
 from pandoscope.org.reconcile import Exec
 from pandoscope.org.records import (
     AS_OF_SNAPSHOT,
+    NOT_VERIFIED,
     STEP_STATES,
     UNKNOWN,
     VERIFIED,
@@ -72,6 +78,8 @@ def status_repo(
     followed by what ``apply`` would do, in order.
     Live drift from the committed snapshot is DRIFT in what the run would write,
     NOTE in anything else; each secret is a NOTE of its existence and update time.
+    A section the caller may not read, or a reconciler whose read was refused,
+    is UNREAD and grades the report not verified, naming what was not read.
     Raises what the steps raise, except a failed read of the caller,
     which grades the report from the snapshot.
     """
@@ -99,14 +107,45 @@ def status_repo(
         )
         records.append(Record(member.full, "CHANGE", text, "present", "not visible"))
     else:
-        found = snapshot.differences(committed, live)
+        # A section that could not be read is UNREAD, not a difference.
+        unread = unread_sections(live)
+        found = [
+            difference
+            for difference in snapshot.differences(committed, live)
+            if difference.section not in unread
+        ]
+        records += unread_records(member, live)
         records += drift_records(conf, member, found)
         records += secret_notes(conf, member, live)
     reports = plan(
         member, run=run, exec_=exec_, template_ref=template_ref, workdir=workdir
     )
     records += from_steps(member.full, reports, planned=True)
+    not_read = _not_read(member, records)
+    if not_read:
+        # Ruling 1 of #75 (2026-11-30): a partly read run is not verified.
+        grade = f"not read: {', '.join(not_read)}; grade: {NOT_VERIFIED}"
+        return Report(NOT_VERIFIED, f"{head}; {grade}", records)
     return Report(VERIFIED, f"{head}; grade: {VERIFIED}", records)
+
+
+def _not_read(member: Member, records: list[Record]) -> list[str]:
+    """
+    Name what the run could not read: each section, and each reconciler.
+
+    A reconciler's UNREAD line is ``<reconciler>: UNREAD <the read>``.
+    """
+    names = []
+    for record in records:
+        if record.state != "UNREAD":
+            continue
+        if record.what != f"{member.full} reconcile":
+            names.append(record.what.removeprefix(f"{member.full} "))
+            continue
+        reconciler, _, read = record.text.partition(": UNREAD ")
+        if read and " " not in reconciler:
+            names.append(f"the {reconciler} reconciler ({read.split(' (')[0]})")
+    return names
 
 
 def plan(

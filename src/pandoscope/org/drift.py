@@ -10,9 +10,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from pandoscope.org.checks import PLAN_REFUSAL
 from pandoscope.org.member import Member
 from pandoscope.org.orgconf import OrgConf, rules_for
-from pandoscope.org.records import VERIFIED, Record
+from pandoscope.org.records import UNKNOWN, VERIFIED, Record
 from pandoscope.org.snapshot import Difference
 
 # The repository's own fields the entry and the per-repo steps write.
@@ -73,6 +74,40 @@ def drift_records(
         text = f"the snapshot has {before}, live has {after}"
         records.append(Record(what, state, text, desired=before, observed=after))
     return records
+
+
+def unread_sections(live: dict[str, Any]) -> dict[str, str]:
+    """
+    Return each section of ``live`` the caller may not read, with the forge's reason.
+
+    The plan's refusal of rulesets is no refused read:
+    it is a limit of the plan that nobody can change (#77).
+    """
+    return {
+        section: str(value["unreadable"])
+        for section, value in live.items()
+        if isinstance(value, dict)
+        and "unreadable" in value
+        and PLAN_REFUSAL not in str(value["unreadable"])
+    }
+
+
+def unread_records(member: Member, live: dict[str, Any]) -> list[Record]:
+    """
+    Return one UNREAD record per section of ``live`` the caller may not read.
+
+    Ruling 1 of #75 (2026-11-30): nobody has to act on a refused read,
+    its grade is unknown, and it leaves the report not verified.
+    """
+    return [
+        Record(
+            f"{member.full} {section}",
+            "UNREAD",
+            f"not read: {reason}",
+            grade=UNKNOWN,
+        )
+        for section, reason in unread_sections(live).items()
+    ]
 
 
 def secret_notes(conf: OrgConf, member: Member, live: dict[str, Any]) -> list[Record]:

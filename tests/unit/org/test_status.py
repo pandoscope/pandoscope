@@ -6,16 +6,19 @@ from pathlib import Path
 
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.member import resolve, uncommitted
-from pandoscope.org.records import AS_OF_SNAPSHOT, UNKNOWN, VERIFIED
+from pandoscope.org.records import AS_OF_SNAPSHOT, NOT_VERIFIED, UNKNOWN, VERIFIED
 from pandoscope.org.status import Report, status_repo
 
-from .forgefake import FakeForge, ForgeExec
+from .forgefake import CANNOT_READ, FakeForge, ForgeExec
 from .metafixture import commit_all, git, make_meta
 from .test_apply import NOW, Run
 
 
-def status(meta: Path, forge: FakeForge, tmp_path: Path) -> tuple[Report, ForgeExec]:
+def status(
+    meta: Path, forge: FakeForge, tmp_path: Path, refused: set[str] | None = None
+) -> tuple[Report, ForgeExec]:
     fake_exec = ForgeExec(forge)
+    fake_exec.refused = refused or set()
     report = status_repo(
         resolve("lean", str(meta)),
         run=forge,
@@ -138,3 +141,72 @@ def test_a_secret_is_a_note_of_its_existence_and_update_time(tmp_path: Path) -> 
     assert f"exists, updated {updated}" in note.text
     assert "value" in note.text
     assert report.code == 0
+
+
+def test_sections_the_caller_may_not_read_make_the_report_not_verified(
+    tmp_path: Path,
+) -> None:
+    """Ruling 1 of #75 (2026-11-30): the review's first probe, an account with write."""
+    meta, forge, _ = applied(tmp_path)
+    forge.refused = {"hooks", "actions/permissions"}
+
+    report, _ = status(meta, forge, tmp_path)
+
+    assert report.grade == NOT_VERIFIED
+    assert report.head.endswith(
+        "; not read: webhooks, actions_permissions; grade: not verified"
+    )
+    unread = [r for r in report.records if r.state == "UNREAD"]
+    assert [r.what for r in unread] == [
+        "o/lean webhooks",
+        "o/lean actions_permissions",
+    ]
+    assert {(r.grade, r.who) for r in unread} == {(UNKNOWN, "nobody")}
+    assert "Must have admin rights" in unread[0].text
+    assert not [r for r in report.records if r.state == "NOTE" and "hooks" in r.what]
+    assert report.code == 3
+
+
+def test_a_reconciler_that_could_not_read_is_unread_and_the_check_still_runs(
+    tmp_path: Path,
+) -> None:
+    """The review's second probe: the credentials reconciler cannot read org vars."""
+    meta, forge, _ = applied(tmp_path)
+
+    report, _ = status(
+        meta, forge, tmp_path, refused={"sync-gh-actions-credentials.sh"}
+    )
+
+    assert report.grade == NOT_VERIFIED
+    assert "not read: the credentials reconciler" in report.head
+    assert "FAILED" not in [r.state for r in report.records]
+    reconcile = [r for r in report.records if r.what == "o/lean reconcile"]
+    assert {r.state for r in reconcile} == {"UNREAD"}
+    assert {r.who for r in reconcile} == {"nobody"}
+    assert any(CANNOT_READ.removeprefix("error: ") in r.text for r in reconcile)
+    assert ("o/lean check", "OK") in [(r.what, r.state) for r in report.records]
+    assert report.code == 3
+
+
+def test_a_difference_in_what_was_read_still_exits_1(tmp_path: Path) -> None:
+    meta, forge, _ = applied(tmp_path)
+    forge.refused = {"hooks"}
+    forge.repos["lean"].variables["LABELS_SYNC_ENABLED"] = "false"
+
+    report, _ = status(meta, forge, tmp_path)
+
+    assert report.grade == NOT_VERIFIED
+    assert ("o/lean variables LABELS_SYNC_ENABLED", "DRIFT") in [
+        (r.what, r.state) for r in report.records
+    ]
+    assert report.code == 1
+
+
+def test_the_plan_s_limit_on_rulesets_is_no_refused_read(tmp_path: Path) -> None:
+    """A private repository under GitHub Free holds no rulesets: nothing went unread."""
+    meta, forge, _ = applied(tmp_path)
+
+    report, _ = status(meta, forge, tmp_path)
+
+    assert report.grade == VERIFIED
+    assert "UNREAD" not in [r.state for r in report.records]

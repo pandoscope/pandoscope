@@ -34,6 +34,9 @@ SCRIPTS = (
 GATED_RULESETS = ("protect-main", "require-ci-ok")
 # Where meta's credentials sync reads secret material from by default.
 SECRETS_DIR = ".secrets"
+# How meta's reconcilers say, exiting 2, that a read they need was refused
+# (scripts/lib/scope.sh, sync_read_refused).
+REFUSED_READ = "error: cannot read "
 
 
 def own_conf(meta: Path, owner: str) -> OrgConf:
@@ -66,8 +69,11 @@ def reconcile_own(
     Run meta's reconcilers with their own confs for ``owner/repo`` only.
 
     Returns one outcome per reconciler.
+    A reconciler whose read was refused is not run to an end:
+    its outcome has no code and one ``UNREAD`` line naming the read.
     Raises ValueError when ``meta`` cannot narrow a run,
-    and RuntimeError naming the script and its output on an exit other than 0 or 1.
+    and RuntimeError naming the script and its output on any other exit
+    than 0 or 1.
     """
     require_narrowing(meta)
     env = {"SYNC_REPOS": f"only:{repo.name}"}
@@ -78,6 +84,13 @@ def reconcile_own(
         # pushing every secret waits for the material check of #75.
         cmd = ["bash", str(meta / "scripts" / script), *mode]
         code, out = exec_(cmd, env)
+        refused = [line for line in out.splitlines() if line.startswith(REFUSED_READ)]
+        if code == 2 and refused:
+            # Ruling 1 of #75 (2026-11-30): a refused read is not a failed step,
+            # and names nobody; the report is not verified.
+            unread = f"UNREAD {refused[0].removeprefix('error: ')}"
+            outcomes.append(Outcome(name, None, [unread]))
+            continue
         if code not in (0, 1):
             msg = (
                 f"{script} for {owner}/{repo.name} failed (exit {code}): {out.strip()}"

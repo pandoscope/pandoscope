@@ -194,6 +194,7 @@ def reconcile_report(outcomes: list[Outcome]) -> StepReport:
     and reported anything but MANUAL lines,
     else MANUAL when one did not converge,
     else "incomplete" when a reconciler was skipped,
+    else "unread" when a reconciler's read was refused (its only line is UNREAD),
     else "converged": every reconciler ran and exited 0.
     Each line names its reconciler.
     """
@@ -207,11 +208,23 @@ def reconcile_report(outcomes: list[Outcome]) -> StepReport:
         # A skipped reconciler never reads as converged (finding 2 of the #72 review).
         # Whether it fails the run is open question 1 of #71: for now it does not,
         # as before, so "incomplete" is not among the states that exit 1.
-        skipped = any(outcome.code is None for outcome in outcomes)
-        return StepReport("reconcile", "incomplete" if skipped else "converged", lines)
+        unread = [outcome for outcome in outcomes if _unread(outcome)]
+        skipped = any(
+            outcome.code is None and outcome not in unread for outcome in outcomes
+        )
+        if skipped:
+            return StepReport("reconcile", "incomplete", lines)
+        return StepReport("reconcile", "unread" if unread else "converged", lines)
     if all(_manual_only(outcome) for outcome in unconverged):
         return StepReport("reconcile", "MANUAL", lines)
     return StepReport("reconcile", "DRIFT", lines)
+
+
+def _unread(outcome: Outcome) -> bool:
+    """Whether ``outcome`` is a reconciler whose read was refused."""
+    return outcome.code is None and [line.split()[0] for line in outcome.lines] == [
+        "UNREAD"
+    ]
 
 
 def _manual_only(outcome: Outcome) -> bool:

@@ -22,6 +22,12 @@ LOGIN = "principal"
 NOT_FOUND = "stderr: Not Found (HTTP 404)"
 FREE_PLAN = "stderr: Upgrade to GitHub Pro or make this repository public (HTTP 403)"
 NOT_ADMIN = "stderr: Must have admin rights to Repository. (HTTP 404)"
+NOT_ADMIN_403 = "stderr: Must have admin rights to Repository. (HTTP 403)"
+# What meta's reconcilers print when a read they cannot do without is refused.
+CANNOT_READ = (
+    "error: cannot read orgs/o/actions/variables (the org's variables)"
+    " with this token; nothing was checked"
+)
 
 
 @dataclass
@@ -72,6 +78,8 @@ class FakeForge:
         self.files: dict[str, str] = {}
         self.members = {"helper-bot": "member"}
         self.base_permission = "write"
+        # The reads under a repository this login may not do, as "hooks".
+        self.refused: set[str] = set()
 
     def __call__(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
         cmd = tuple(cmd)
@@ -137,6 +145,10 @@ class FakeForge:
         if repo is None:
             raise RuntimeError(f"command failed (exit 1): gh api {path}\n{NOT_FOUND}")
         tail = parts[3:]
+        if "/".join(tail) in self.refused:
+            raise RuntimeError(
+                f"command failed (exit 1): gh api {path}\n{NOT_ADMIN_403}"
+            )
         if not tail:
             if rest == ["--jq", ".name"]:
                 return f"{name}\n"
@@ -209,11 +221,15 @@ class ForgeExec:
         self.calls: list[tuple[list[str], dict[str, str]]] = []
         # What a script prints on a dry run, keyed by its file name; it then exits 1.
         self.dry_out: dict[str, str] = {}
+        # The scripts whose reads are refused: they print CANNOT_READ and exit 2.
+        self.refused: set[str] = set()
 
     def __call__(self, cmd: list[str], env: dict[str, str]) -> tuple[int, str]:
         self.calls.append((cmd, env))
         name = env["SYNC_REPOS"].removeprefix("only:")
         script = Path(cmd[1]).name
+        if script in self.refused:
+            return 2, f"{CANNOT_READ}\n"
         if "--dry-run" in cmd and script in self.dry_out:
             return 1, self.dry_out[script]
         if "--dry-run" in cmd or script != "sync-gh-actions-credentials.sh":
