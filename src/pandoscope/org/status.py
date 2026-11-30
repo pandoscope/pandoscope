@@ -17,7 +17,7 @@ from typing import Any
 
 from pandoscope.org import forge, snapshot
 from pandoscope.org.checks import check_repo, requirements
-from pandoscope.org.drift import drift_records
+from pandoscope.org.drift import drift_records, secret_notes
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ConfigCommit, Member, config_commit
 from pandoscope.org.ownreconcile import needs, own_conf, reconcile_step
@@ -71,7 +71,7 @@ def status_repo(
     A repository absent from live and from the snapshot is one CHANGE record
     followed by what ``apply`` would do, in order.
     Live drift from the committed snapshot is DRIFT in what the run would write,
-    NOTE in anything else.
+    NOTE in anything else; each secret is a NOTE of its existence and update time.
     Raises what the steps raise, except a failed read of the caller,
     which grades the report from the snapshot.
     """
@@ -101,6 +101,7 @@ def status_repo(
     else:
         found = snapshot.differences(committed, live)
         records += drift_records(conf, member, found)
+        records += secret_notes(conf, member, live)
     reports = plan(
         member, run=run, exec_=exec_, template_ref=template_ref, workdir=workdir
     )

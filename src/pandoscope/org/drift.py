@@ -75,6 +75,34 @@ def drift_records(
     return records
 
 
+def secret_notes(conf: OrgConf, member: Member, live: dict[str, Any]) -> list[Record]:
+    """
+    Return a NOTE per secret the confs scope over ``member``: what could be checked.
+
+    A secret's value can never be read, so equal means it exists;
+    the note names its update time (ruling 5 of #75).
+    A secret live lacks is no note: the reconcile reports it.
+    """
+    secrets = live.get("secrets")
+    if not isinstance(secrets, dict) or "unreadable" in secrets:
+        return []
+    names = [
+        rule.name
+        for rule in rules_for(conf, member.repo.name)
+        if rule.kind == "secret" and rule.name in secrets
+    ]
+    return [
+        Record(
+            f"{member.full} secrets {name}",
+            "NOTE",
+            f"exists, updated {secrets[name]['updated_at']}; its value cannot be read,"
+            " so it is checked for existence, not for the value",
+            observed=str(secrets[name]["updated_at"]),
+        )
+        for name in names
+    ]
+
+
 def _presence(full: str, *, after: bool) -> Record:
     if after:
         text = "absent from the snapshot, present on live: created outside the tool"
