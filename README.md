@@ -326,13 +326,16 @@ pandoscope init repo --meta ~/src/meta --name lean --kind code \
 It asks only what the flags and the org file leave open:
 the name, kind, purpose and visibility, and the agent login when the org file names none.
 An **org** without an `org.yml` gets a first one that lists every repository of its live listing,
-with each field the forge does not hold asked on one screen.
+with each field the forge does not hold asked on one screen;
+the purposes asked there go into `org.yml` only,
+and setting the repositories' descriptions on the forge is a separate step.
 Its last screen shows the entry itself first, each field with where it came from (a flag, or asked),
 then what the repository would get from the config as it stands:
 each setting, variable, secret file (present or missing, never read),
 protection rule, collaborator rule and app, with the conf entry it comes from;
 what siblings of the same kind get that it does not;
-the template ref, the commit it resolves to and every **stamp** answer, defaults included;
+the template ref, the commit it resolves to and every **stamp** answer, defaults included
+(a default that only the **stamp** can compute is said to be computed then, never shown as its template source);
 the agent's access and what grants it; the person's steps and the notes.
 It asks for one confirmation of that screen, and only then writes the entry into `org.yml`,
 keeping the file's comments and order;
@@ -348,7 +351,9 @@ Its first line names the **org**, the config commit
 (and says when the entry is not committed yet) and the grade:
 `verified` when it read the forge in this run;
 `not verified` when it read only part of it, naming what it could not read
-(a section the caller may not read, or a reconciler whose read was refused, each an `UNREAD` line that nobody has to act on);
+(a section the caller may not read, or a reconciler whose read was refused, each an `UNREAD` line that nobody has to act on;
+the reconcilers print their own refused reads as `UNREAD`,
+and `status` and `apply` refuse a config whose `scripts/lib/scope.sh` does not declare `SYNC_REPOS_CONTRACT=2`);
 `as of the snapshot` when it could not, naming the snapshot's commit and when it was taken;
 `unknown` without a snapshot, or when config or snapshot changed since the last `apply`.
 Then one line per record: what `apply` would do, step by step,
@@ -359,7 +364,12 @@ It compares the forge with the committed snapshot,
 and says when the working tree holds a newer one that waits to be committed.
 A repository the caller does not see is reported as
 `absent in the snapshot; not visible to <caller> (absent, or private and unreadable); config declares it`,
+or, for an owner of the **org**, who sees every repository of it, as absent;
 followed by what `apply` would do.
+Where a **stamp** is due and the token `gh` uses lacks the `workflow` scope its push needs,
+the first commit step is a `MANUAL` line for the owner that names `gh auth refresh -h github.com -s workflow`.
+Run from a config checkout without `org.yml`, as on the default branch before the first config pull request merges,
+`status` and `apply` refuse and name the branch of each open pull request that adds it.
 
 ### `pandoscope apply repo NAME --meta META`
 
@@ -373,6 +383,7 @@ It refuses, before any write, when the forge differs from the committed snapshot
 the refusal updates the snapshot and prints the drift, ready to review and commit.
 A repository created outside the tool is such drift.
 Then it shows the plan, one line per change, each deletion a `DELETE` line of its own.
+A plan whose **stamp** the token `gh` uses may not push (no `workflow` scope) is refused before any write.
 It writes nothing until the pull request's head is the config checked out
 and every check on it is green, the merge-approval check among them
 (the snapshot gate, which turns green only after `apply`, is left out);
@@ -401,7 +412,9 @@ A rerun from the same config pull request's branch resumes where the last run st
 1 a difference, or someone has to act (`CHANGE`, `DELETE`, `MISSING`, `MANUAL`, `DRIFT`, a skipped or failed step, approval needed);
 2 refused input;
 3 nothing known to differ, but not verified against the forge, or only part of it read.
-A limit of the forge's plan that nobody can change, such as rulesets on a private repository under GitHub Free, is a `NOTE`.
+A limit of the forge's plan that nobody can change, such as rulesets or `allow_auto_merge` on a private repository under GitHub Free, is a `NOTE`.
+After the reconcile, `apply` compares the forge with every setting a reconciler reported fixed;
+one the forge did not take is `DRIFT`, not done.
 Both take `--json`: one JSON record per line with `what`, `state`, `text`, `desired`, `observed`, `grade` and `who` can act;
 a change that waits on the owner's approval is the owner's.
 They refuse `--secrets`, `--release-bot-app`, `--release-bot-client-id` and `--board-url`:
