@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from itertools import pairwise
 from pathlib import Path
 
 import yaml
@@ -101,3 +102,37 @@ def test_the_way_a_snapshot_was_taken_is_no_difference() -> None:
     observed = snapshot.take("o", "lean", forge_with_lean())
     before = {**observed, "taken": {"by": "apply"}, "excluded": ["x"]}
     assert snapshot.differences(before, observed) == []
+
+
+def unindented_sequences(text: str) -> list[str]:
+    """
+    Return each line where a block sequence starts no deeper than its key.
+
+    The equivalent of yamllint's default indentation rule (indent-sequences: true)
+    as the config repository's lint runs it: "wrong indentation: expected 2 but
+    found 0" for a list under a key.
+    """
+    found = []
+    lines = [line for line in text.splitlines() if line.strip() and line[0] != "#"]
+    for before, line in pairwise(lines):
+        if not (line.lstrip().startswith("- ") and before.rstrip().endswith(":")):
+            continue
+        key = len(before) - len(before.lstrip(" -"))
+        if len(line) - len(line.lstrip()) <= key:
+            found.append(line)
+    return found
+
+
+def test_a_written_snapshot_indents_its_lists_as_the_config_s_lint_wants(
+    tmp_path: Path,
+) -> None:
+    """Finding 8 of the trial of #86: 'wrong indentation: expected 2 but found 0'."""
+    observed = snapshot.take("o", "lean", forge_with_lean())
+    taken = {"by": "apply", "config": "c" * 40, "at": "t", "steps": ["exists created"]}
+
+    path = snapshot.write(tmp_path, "lean", observed, taken)
+
+    text = path.read_text()
+    assert "\n  steps:\n    - exists created\n" in text
+    assert unindented_sequences(text) == []
+    assert yaml.safe_load(text) == {"taken": taken, **observed}

@@ -18,6 +18,7 @@ from typing import Any
 
 import yaml
 
+from pandoscope.org import blockyaml
 from pandoscope.org.forge import Run
 
 SNAPSHOT_DIR = "snapshot"
@@ -163,9 +164,9 @@ def write(
     """
     path = path_of(meta, name)
     path.parent.mkdir(parents=True, exist_ok=True)
-    body = yaml.safe_dump(
-        {"taken": taken, **observed}, sort_keys=False, default_flow_style=False
-    )
+    # Finding 8 of the trial of #86: the config repository's yamllint wants
+    # each list indented under its key, as the org file is written.
+    body = blockyaml.dump({"taken": taken, **observed})
     path.write_text(HEADER.format(name=name) + body)
     return path
 

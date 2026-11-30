@@ -23,6 +23,7 @@ from typing import Any
 import yaml
 from ruamel.yaml import YAML
 
+from pandoscope.org.blockyaml import block_yaml
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE
 from pandoscope.org.orgconf import admits, read_org_conf
@@ -186,11 +187,10 @@ def _round_trip() -> YAML:
     Return the YAML that reads and writes the org file, keeping it as it was.
 
     Ruling 3 of #75 (2026-11-30): comments and order survive any edit.
-    The indents are the org file's own: a list two spaces in, under its key.
+    The indents are the org file's own: a list two spaces in, under its key
+    (``blockyaml``, which the snapshots share).
     """
-    found = YAML(typ="rt")
-    found.indent(mapping=2, sequence=4, offset=2)
-    found.width = 4096
+    found = block_yaml()
     found.preserve_quotes = True
     return found
 
