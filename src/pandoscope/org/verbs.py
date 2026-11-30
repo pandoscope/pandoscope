@@ -114,6 +114,7 @@ def run_apply_repo(
             confirm=confirm or terminal_confirm(),
             now=now,
             show=printer(member, as_json=args.json),
+            force=args.force,
         )
 
 

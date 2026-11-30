@@ -168,6 +168,13 @@ def add_verb_parsers(
         add_reconcile_options(
             repo, board_help="refused: the org's own settings files name the board"
         )
+        if verb == "apply":
+            repo.add_argument(
+                "--force",
+                action="store_true",
+                help="the principal's override: write although a check on the config"
+                " pull request's head is not green; names each check it overrode",
+            )
 
 
 def add_template_ref(parser: argparse.ArgumentParser) -> None:

@@ -4,8 +4,9 @@
 In order: refuse a config checkout with uncommitted changes,
 and a branch that lacks the default branch's newest commit;
 refuse on live drift from the committed snapshot, updating the snapshot;
-show the plan; refuse to write until an approver approved the config
-pull request whose branch it runs from (ruling 2 of #75, 2026-11-30),
+show the plan; refuse to write until every check on the head of the config
+pull request whose branch it runs from is green (ruling 2 of #75 and the
+principal's fourth ruling there, 2026-11-30), unless the principal forces it,
 and ask for approval at a terminal;
 run the per-repo steps; take the snapshot of what it acted on,
 ready to commit onto the same branch before the pull request merges.
@@ -19,7 +20,7 @@ from pathlib import Path
 
 from pandoscope.org import forge, snapshot
 from pandoscope.org.checks import check_repo
-from pandoscope.org.configpull import ConfigPull, config_pull, unapproved
+from pandoscope.org.configpull import ConfigPull, config_pull, unchecked
 from pandoscope.org.drift import drift_records
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ConfigCommit, Member, config_commit, uncommitted
@@ -46,6 +47,7 @@ def apply_repo(
     confirm: Confirm | None,
     now: Callable[[], datetime],
     show: Show,
+    force: bool = False,
 ) -> int:
     """
     Bring ``member`` to its config on the forge; return the exit code.
@@ -55,7 +57,9 @@ def apply_repo(
     ``confirm`` asks the owner to approve the plan; None means no terminal,
     and the run stops after the plan with an APPROVAL record.
     A plan with a change also stops there, with an APPROVAL record,
-    until an approver approved the config pull request of the branch.
+    until every check on the head of the branch's config pull request is green;
+    ``force``, the principal's override, lets it go on past checks that are not,
+    naming each one. It overrides nothing else and reaches no reconciler.
     A plan without a change needs no approval.
     The snapshot is written at the end, also when a step failed,
     with the steps that ran, and its commit message is prepared.
@@ -102,10 +106,14 @@ def apply_repo(
     if any(record.state == "FAILED" for record in shown):
         show("plan", shown)
         return 1
-    why = unapproved(member, pull, run=run, git=git) if changes else None
-    if why:
+    why, red = unchecked(pull, commit.sha, run=run) if changes else (None, [])
+    if why and not (force and red):
         show("plan", [*shown, Record(full, "APPROVAL", why)])
         return 1
+    # The principal's override of the checks alone: it never reaches a reconciler.
+    shown += [
+        Record(full, "INFO", f"overridden by --force: check {check}") for check in red
+    ]
     if changes and confirm is None:
         approval = Record(
             full,

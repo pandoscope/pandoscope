@@ -2,8 +2,9 @@
 The config pull request ``apply`` runs from (ruling 2 of #75, 2026-11-30).
 
 ``apply`` runs from the config pull request's branch, before the merge.
-It refuses until an approver the org file names approved that pull request,
-and when the branch lacks the default branch's newest commit.
+It refuses until every check on that pull request's head is green
+(the principal's fourth ruling on #75, comment 7280321585: the merge-approval
+check is one of them), and when the branch lacks the default branch's newest commit.
 The snapshot is committed onto the same branch, so the pull request merges
 with both; a snapshot without a config change goes in a pull request of its own.
 """
@@ -13,9 +14,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
-from pathlib import Path
 
-from pandoscope.org import snapshot
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ConfigCommit, Member
 
@@ -25,19 +24,29 @@ FORGE_URL = re.compile(
 )
 
 
+# The check of pandoscope/pandoscope#88 that holds a config pull request until
+# its snapshot is in: it turns green only after apply, so apply leaves it out.
+# DECISION:IFACE — #88's workflow must name its check this way.
+SNAPSHOT_GATE = "pandoscope snapshot"
+# A check run's conclusions that count as green.
+GREEN = ("success", "neutral", "skipped")
+
+
 @dataclass(frozen=True)
 class ConfigPull:
     """
     The branch the config checkout is on, and its open pull request.
 
     ``repo`` is the config repository as ``<owner>/<name>``;
-    ``number`` and ``url`` are None when no pull request is open for ``branch``.
+    ``number``, ``url`` and ``head`` (its newest commit on the forge)
+    are None when no pull request is open for ``branch``.
     """
 
     repo: str
     branch: str
     number: int | None
     url: str | None
+    head: str | None = None
 
 
 def config_pull(
@@ -88,25 +97,41 @@ def config_pull(
     pulls = [pull for page in pages for pull in page]
     if not pulls:
         return ConfigPull(repo, branch, None, None)
-    return ConfigPull(repo, branch, int(pulls[0]["number"]), str(pulls[0]["html_url"]))
+    first = pulls[0]
+    return ConfigPull(
+        repo,
+        branch,
+        int(first["number"]),
+        str(first["html_url"]),
+        str(first["head"]["sha"]),
+    )
 
 
-def unapproved(member: Member, pull: ConfigPull, *, run: Run, git: Run) -> str | None:
+def unchecked(pull: ConfigPull, sha: str, *, run: Run) -> tuple[str | None, list[str]]:
     """
-    Return why ``pull`` does not let apply write; None when it does.
+    Return why ``pull`` does not let apply write, and each check that is not green.
 
-    It lets apply write when an approver the org file names approved it
-    in their latest review, of a commit whose config, the snapshots aside,
-    is the config checked out.
+    ``sha`` is the config commit checked out. The reason is None when the pull
+    request's head is ``sha`` and every check on it is green.
+    A pending check counts as one that failed; the snapshot gate is left out.
+    The checks are named, as ``<name> (<state>)``, only when they are the reason:
+    they alone can be overridden (``--force``).
+    Raises what ``run`` raises.
     """
-    approvers = ", ".join(member.approvers)
     if pull.number is None:
-        return (
+        why = (
             f"no open pull request of {pull.repo} for branch {pull.branch}:"
-            " apply writes to live only config an approver approved;"
-            f" open a pull request for {pull.branch} and have an approver"
-            f" ({approvers}) approve it"
+            " apply writes to live only config whose pull request has every check"
+            f" green; push {pull.branch} and open a pull request for it"
         )
+        return why, []
+    if pull.head != sha:
+        why = (
+            f"pull request {pull.url} has {pull.head} as its head, not the config"
+            f" checked out ({sha}): its checks are another commit's;"
+            f" push {pull.branch}, or pull it, then run apply again"
+        )
+        return why, []
     pages = json.loads(
         run(
             [
@@ -114,53 +139,44 @@ def unapproved(member: Member, pull: ConfigPull, *, run: Run, git: Run) -> str |
                 "api",
                 "--paginate",
                 "--slurp",
-                f"repos/{pull.repo}/pulls/{pull.number}/reviews?per_page=100",
+                f"repos/{pull.repo}/commits/{sha}/check-runs?per_page=100",
             ],
             None,
         )
     )
-    latest: dict[str, dict[str, str]] = {}
-    for review in (review for page in pages for review in page):
-        login = review["user"]["login"]
-        # A comment leaves a reviewer's verdict as it was, as on the forge.
-        if login in member.approvers and review["state"] != "COMMENTED":
-            latest[login] = review
-    approved = [
-        review["commit_id"]
-        for review in latest.values()
-        if review["state"] == "APPROVED"
+    runs = [item for page in pages for item in page["check_runs"]]
+    status = json.loads(
+        run(["gh", "api", f"repos/{pull.repo}/commits/{sha}/status"], None)
+    )
+    states = {
+        str(item["name"]): (
+            str(item["conclusion"]) if item["status"] == "completed" else "pending"
+        )
+        for item in runs
+    }
+    states.update(
+        {str(item["context"]): str(item["state"]) for item in status["statuses"]}
+    )
+    states.pop(SNAPSHOT_GATE, None)
+    if not states:
+        # DECISION:SCOPE — no check at all is no approval: the merge-approval
+        # check is one of the checks, so a head without any has none.
+        why = (
+            f"no check ran on the head of pull request {pull.url}:"
+            " apply writes to live only once every check there is green,"
+            " the merge-approval check among them"
+        )
+        return why, []
+    red = [
+        f"{name} ({state})"
+        for name, state in sorted(states.items())
+        if state not in GREEN
     ]
-    # DECISION:SEC — an approval counts for the config it saw: a commit pushed
-    # after it that changes config (anything but the snapshots) needs a new one.
-    # The snapshot commits apply itself adds onto the branch keep it.
-    if any(_same_config(member.meta, sha, git) for sha in approved):
-        return None
-    return (
-        f"pull request {pull.url} has no approval by an approver ({approvers})"
-        " of the config this branch holds: apply writes to live only after"
-        " that approval; have an approver approve the pull request as it stands"
+    if not red:
+        return None, []
+    why = (
+        f"not every check on the head of pull request {pull.url} is green:"
+        f" {', '.join(red)}; apply writes to live only once they are"
+        " (the principal may override this with --force)"
     )
-
-
-def _same_config(meta: Path, sha: str, git: Run) -> bool:
-    """Whether commit ``sha`` holds the config checked out, the snapshots aside."""
-    try:
-        changed = git(
-            [
-                "git",
-                "-C",
-                str(meta),
-                "diff",
-                "--name-only",
-                sha,
-                "HEAD",
-                "--",
-                ".",
-                f":(exclude){snapshot.SNAPSHOT_DIR}",
-            ],
-            None,
-        )
-    except RuntimeError:
-        # A reviewed commit this clone lacks cannot be compared: no approval.
-        return False
-    return not changed.strip()
+    return why, red

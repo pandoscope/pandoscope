@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 from pandoscope.org.apply import Confirm, apply_repo
+from pandoscope.org.configpull import SNAPSHOT_GATE
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.member import resolve, uncommitted
 from pandoscope.org.records import Record
@@ -42,6 +43,7 @@ class Run:
         dry_out: dict[str, str] | None = None,
         *,
         pull: bool = True,
+        force: bool = False,
     ) -> None:
         if pull:
             open_config_pull(meta, forge)
@@ -59,6 +61,7 @@ class Run:
             confirm=confirm,
             now=lambda: NOW,
             show=lambda head, records: self.shown.append((head, records)),
+            force=force,
         )
 
     def heads(self) -> list[str]:
@@ -282,11 +285,13 @@ def test_apply_runs_from_the_config_pull_request_s_branch_and_names_it_last(
     assert last.endswith(f"then merge pull request {PULL}")
 
 
-def test_apply_refuses_to_write_until_an_approver_approved_the_pull_request(
-    tmp_path: Path,
+@pytest.mark.parametrize("state", ["pending", "failure"])
+def test_apply_refuses_to_write_until_every_check_on_the_head_is_green(
+    tmp_path: Path, state: str
 ) -> None:
+    """The principal's fourth ruling on #75: a pending check refuses as a failed one."""
     meta, forge = make_meta(tmp_path), FakeForge()
-    open_config_pull(meta, forge, approved=False)
+    open_config_pull(meta, forge, checks={"merge approval": state, "lint": "success"})
 
     run = Run(meta, forge, tmp_path / "w", pull=False)
 
@@ -294,38 +299,68 @@ def test_apply_refuses_to_write_until_an_approver_approved_the_pull_request(
     last = run.records()[-1]
     assert last.state == "APPROVAL"
     assert f"pull request {PULL}" in last.text
-    assert "approver (human)" in last.text
+    assert f"merge approval ({state})" in last.text
+    assert "lint" not in last.text
+    assert "--force" in last.text
     assert forge.writes() == []
     assert not (meta / "snapshot").exists()
 
 
-def test_a_review_by_someone_the_org_file_does_not_name_is_no_approval(
+def test_the_snapshot_gate_is_left_out_since_it_turns_green_only_after_apply(
     tmp_path: Path,
 ) -> None:
     meta, forge = make_meta(tmp_path), FakeForge()
-    open_config_pull(meta, forge)
-    forge.reviews[1][0]["user"]["login"] = "helper-bot"
+    checks = {"merge approval": "success", SNAPSHOT_GATE: "failure"}
+    open_config_pull(meta, forge, checks=checks)
+
+    run = Run(meta, forge, tmp_path / "w", pull=False)
+
+    assert run.code == 0, run.states()
+
+
+def test_a_head_without_any_check_is_refused(tmp_path: Path) -> None:
+    meta, forge = make_meta(tmp_path), FakeForge()
+    open_config_pull(meta, forge, checks={})
 
     run = Run(meta, forge, tmp_path / "w", pull=False)
 
     assert run.records()[-1].state == "APPROVAL"
+    assert "no check" in run.records()[-1].text
     assert forge.writes() == []
 
 
-def test_an_approval_of_other_config_than_the_branch_holds_is_no_approval(
+def test_config_the_pull_request_s_head_does_not_hold_is_refused(
     tmp_path: Path,
 ) -> None:
+    """Its checks are of another commit: push first."""
     meta, forge = make_meta(tmp_path), FakeForge()
     open_config_pull(meta, forge)
     org_yml = meta / "org.yml"
     org_yml.write_text(org_yml.read_text().replace("A trial", "The trial"))
-    commit_all(meta, "chore: reword lean after the approval")
+    commit_all(meta, "chore: reword lean, not pushed")
 
     run = Run(meta, forge, tmp_path / "w", pull=False)
 
     assert run.code == 1
     assert run.records()[-1].state == "APPROVAL"
+    assert "push" in run.records()[-1].text
     assert forge.writes() == []
+
+
+def test_force_overrides_the_checks_and_names_each_it_overrode(tmp_path: Path) -> None:
+    """The principal's override; it never reaches a reconciler."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+    open_config_pull(meta, forge, checks={"merge approval": "pending"})
+
+    run = Run(meta, forge, tmp_path / "w", pull=False, force=True)
+
+    assert run.code == 0, run.states()
+    overridden = [r for r in run.records() if "overridden by --force" in r.text]
+    assert [r.text for r in overridden] == [
+        "overridden by --force: check merge approval (pending)"
+    ]
+    assert forge.repos["lean"].branches == ["main"]
+    assert all("--force" not in cmd for cmd, _ in run.exec.calls)
 
 
 def test_without_a_pull_request_apply_writes_nothing(tmp_path: Path) -> None:

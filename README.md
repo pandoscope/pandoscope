@@ -373,9 +373,12 @@ It refuses, before any write, when the forge differs from the committed snapshot
 the refusal updates the snapshot and prints the drift, ready to review and commit.
 A repository created outside the tool is such drift.
 Then it shows the plan, one line per change, each deletion a `DELETE` line of its own.
-It writes nothing until an approver the org file names approved the pull request
-for the config the branch holds;
-then it asks for approval at a terminal,
+It writes nothing until the pull request's head is the config checked out
+and every check on it is green, the merge-approval check among them
+(the snapshot gate, which turns green only after `apply`, is left out);
+the principal may override the checks with `--force`, which names each check it overrode
+and never reaches a reconciler.
+Then it asks for approval at a terminal,
 and without one it stops after the plan and says approval is needed.
 The run creates the repository, **stamps** `main`'s first commit at the full commit
 `--template-ref` resolves to (the **stamp** passes its own hooks first),

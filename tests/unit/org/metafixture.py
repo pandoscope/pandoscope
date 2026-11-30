@@ -123,33 +123,35 @@ def commit_all(meta: Path, message: str) -> str:
 
 
 def open_config_pull(
-    meta: Path, forge: FakeForge, *, approved: bool = True, branch: str = "config-lean"
+    meta: Path,
+    forge: FakeForge,
+    *,
+    checks: dict[str, str] | None = None,
+    branch: str = "config-lean",
 ) -> None:
     """
-    Put ``meta`` on the branch of an open config pull request, as the owner would.
+    Put ``meta`` on the pushed branch of an open config pull request.
 
-    The fake forge holds the pull request, the default branch's newest commit,
-    and, when ``approved``, an approver's approving review of the branch's commit.
-    A checkout already on that branch is left as it is.
+    The fake forge holds the pull request, its head (the checkout's HEAD),
+    the default branch's newest commit, and the checks on the head:
+    ``checks`` maps a check's name to ``success``, ``failure`` or ``pending``;
+    by default the merge-approval check is green.
+    A checkout already on that branch keeps it; the pull request's head
+    moves to its HEAD, as a push would, with the same checks.
     """
     if git(meta, "branch", "--show-current") != branch:
         git(meta, "switch", "-q", "-c", branch)
     forge.default_head = git(meta, "rev-parse", "origin/main")
-    if any(pull["head"]["ref"] == branch for pull in forge.pulls):
-        return
-    number = len(forge.pulls) + 1
-    forge.pulls.append(
-        {
+    head = git(meta, "rev-parse", "HEAD")
+    pull = next((pull for pull in forge.pulls if pull["head"]["ref"] == branch), None)
+    if pull is None:
+        number = len(forge.pulls) + 1
+        pull = {
             "number": number,
             "html_url": f"https://github.com/o/meta/pull/{number}",
             "head": {"ref": branch},
+            "checks": {"merge approval": "success"} if checks is None else checks,
         }
-    )
-    if approved:
-        forge.reviews[number] = [
-            {
-                "user": {"login": "human"},
-                "state": "APPROVED",
-                "commit_id": git(meta, "rev-parse", "HEAD"),
-            }
-        ]
+        forge.pulls.append(pull)
+    pull["head"]["sha"] = head
+    forge.checks.setdefault(head, dict(pull["checks"]))

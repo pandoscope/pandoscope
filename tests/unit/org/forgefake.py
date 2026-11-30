@@ -78,11 +78,12 @@ class FakeForge:
         self.files: dict[str, str] = {}
         self.members = {"helper-bot": "member"}
         self.base_permission = "write"
-        # The config repository o/meta: its open pull requests, their reviews
-        # by number, and the newest commit of its default branch, main.
+        # The config repository o/meta: its open pull requests, the checks on
+        # each commit (name to success, failure or pending), and the newest commit
+        # of its default branch, main.
         self.config = "meta"
         self.pulls: list[dict[str, Any]] = []
-        self.reviews: dict[int, list[dict[str, Any]]] = {}
+        self.checks: dict[str, dict[str, str]] = {}
         self.default_head: str | None = None
         # The org's plan, as the org object names it to an owner; None hides it.
         self.plan: str | None = "free"
@@ -174,7 +175,7 @@ class FakeForge:
         return json.dumps(self._listing(repo, tail))
 
     def _config(self, path: str, tail: list[str]) -> str:
-        """Answer for the config repository's branches, pull requests and reviews."""
+        """Answer for the config repository's branches, pull requests and checks."""
         if tail == ["branches", "main"] and self.default_head:
             return json.dumps({"name": "main", "commit": {"sha": self.default_head}})
         if tail == ["pulls"]:
@@ -183,8 +184,18 @@ class FakeForge:
             ref = fields.get("head", ":").split(":", 1)[1]
             found = [pull for pull in self.pulls if pull["head"]["ref"] == ref]
             return json.dumps([found])
-        if len(tail) == 3 and tail[0] == "pulls" and tail[2] == "reviews":
-            return json.dumps([self.reviews.get(int(tail[1]), [])])
+        if len(tail) == 3 and tail[0] == "commits" and tail[2] == "check-runs":
+            runs = [
+                {
+                    "name": name,
+                    "status": "in_progress" if state == "pending" else "completed",
+                    "conclusion": None if state == "pending" else state,
+                }
+                for name, state in self.checks.get(tail[1], {}).items()
+            ]
+            return json.dumps([{"total_count": len(runs), "check_runs": runs}])
+        if len(tail) == 3 and tail[0] == "commits" and tail[2] == "status":
+            return json.dumps({"state": "pending", "statuses": []})
         raise RuntimeError(f"command failed (exit 1): gh api {path}\n{NOT_FOUND}")
 
     def _org(self, parts: list[str], rest: list[str]) -> str:
