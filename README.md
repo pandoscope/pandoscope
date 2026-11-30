@@ -213,6 +213,7 @@ so an **org** can hold several code repos,
 only the **memory repos** it uses,
 and repo names of its own.
 It lives in the **org**'s meta repo as `org.yml`.
+A plan file that does not list every repository of the **org**'s live listing is refused.
 `pandoscope org plan ORG --project … --description … --approver …` prints the default plan as such a file,
 to edit and commit:
 
@@ -293,7 +294,9 @@ pandoscope org sync my-org --meta ~/src/meta \
 
 The org file is `--plan`, by default `org.yml` in the meta checkout,
 and it must name the agent login its sessions act as under `agent`.
-The command runs `repo sync` for every entry without its reconcile step,
+It refuses an org file that does not list every repository of the **org**'s live listing,
+so no command reads a partial file as the whole **org**.
+The command runs every entry's per-repo steps without their reconcile step,
 then each reconciler once for the whole **org**, as `org init` does,
 then the check for every repo.
 It is `org init` without what only a first setup does:
@@ -305,73 +308,84 @@ a check reports MISSING, or a step fails.
 A dry run reports a planned repo that does not exist yet as
 `reconcile would reconcile (the repo does not exist yet)`,
 and a reconciler's `converged` then covers only the repos that exist, and says so.
-A repo whose `repo sync` fails ends the run before the next repo and the reconcile,
+A repo whose steps fail ends the run before the next repo and the reconcile,
 because the reconcile would protect a `main` its **stamp** has yet to reach.
 
-### `pandoscope repo sync FILE`
+### `pandoscope init repo --meta META`
 
-Bring one repository to its entry in a repo-mode file,
-for a project managed without an org file.
-The file names the `owner` (an org or a personal account), the `agent`, the `approvers`,
-and one entry under `repo`, in the fields an org file's entries have.
-Both kinds of file are read strictly:
-a key named twice, a key the format does not know,
-and a `private` or `direct_pushes` that is not `true` or `false` are refused by name.
+A wizard for a new member repository of an **org** whose config runs:
+its entry in `org.yml` at the root of the **org**'s config checkout (`--meta`),
+and the reconcilers' confs under `scripts/` there, used unchanged.
+It changes nothing on the forge.
 
 ```sh
-pandoscope repo sync pandoscope.yml --meta ~/src/meta \
-  --release-bot-app my-release-bot --release-bot-client-id Iv23... \
-  --dry-run
+pandoscope init repo --meta ~/src/meta --name lean --kind code \
+  --purpose "A trial project." --private
 ```
 
-The command runs four steps, each checking state before it acts:
-it creates the repository, **stamps** `main`'s first commit,
-reconciles the repository, and checks it.
-The **stamp** is made at the full commit `--template-ref` resolves to,
-and its commit message holds what a verifier needs to **stamp** again and compare:
-the template, the ref, that commit with copier's `git describe` of it,
-the copier version and that defaults were on,
-the inputs from the entry, and every answer copier recorded.
-Before the commit, the **stamp** has to pass its own hooks
-(`prek run --all-files` in its directory, as the template's CI runs them):
-a **stamp** that fails them, or a host without `prek`, is never pushed.
-A step that fails is printed as `FAILED` with what it said,
-after the steps already done, and the run stops there;
-a repository created before a failed **stamp** exists and is empty,
-and the next run **stamps** it.
-The check prints one line per point, starting `OK`, `MISSING` or `MANUAL`.
+It asks only what the flags and the org file leave open:
+the name, kind, purpose and visibility, and the agent login when the org file names none.
+It writes the entry into `org.yml`;
+an **org** without one gets a first `org.yml` that lists every repository of its live listing,
+with each field the forge does not hold asked on one screen.
+Its last screen shows what the repository would get from the config as it stands:
+each setting, variable, secret file (present or missing, never read),
+protection rule, collaborator rule and app, with the conf entry it comes from;
+what siblings of the same kind get that it does not;
+the template ref, the commit it resolves to and every **stamp** answer, defaults included;
+the agent's access and what grants it; the person's steps and the notes.
+Its last line is the `apply` command to run
+once the entry has reached the config's default branch through a pull request.
 
-With `--meta`, the reconcile step runs meta's reconcilers in `org init`'s order
-with `SYNC_REPOS=only:<name>`, so they touch this repository and nothing else.
-It refuses a meta checkout whose `scripts/lib/scope.sh` does not declare
-the contract line `SYNC_REPOS_CONTRACT=1` (pandoscope/meta#212),
-because its reconcilers might ignore `SYNC_REPOS` and reconcile the whole org instead.
-It also refuses a `--secrets` directory that does not exist:
-pass the one that holds the org's secret material
-(`org init` makes a fresh one, for a new org).
-The run writes its generated confs and the reconcilers' state into that directory.
-The command takes the reconcile options `org init` takes;
-without `--board-url` the credentials name no board.
-Without `--release-bot-app` and `--release-bot-client-id`
-the credentials reconciler is skipped, so the repository gets no Actions variables,
-secrets or merge-bot switch, and the reconcile step reports `incomplete`, never `converged`.
-Without `--meta` the reconcile step is skipped.
-A dry run neither reconciles nor checks a repository that does not exist yet;
-without a forge call it says what the first real run needs instead:
-the commit the template ref resolves to,
-the secret files the credentials reconciler reads and whether each exists
-(looked at for existence only, never read),
-and every point the check will require, the agent's push access among them.
-The forge answers "not found" for a private repository the caller cannot read,
-so a repository the caller does not see is reported as
-`would create (not visible to <caller>: absent, or private and unreadable)`,
-and a create refused because the name exists says so.
-A caller who may not create repositories gets a `MANUAL` exists step
-naming an owner as the one who creates it, and the run stops there.
-The command exits 1 when a step reports MISSING, DRIFT or FAILED;
-a MANUAL line names what someone else must do and does not fail the run.
-A refusal, such as an invalid file, prints `error: <message>` and exits 2,
-as it does for the `org` commands.
+### `pandoscope status repo NAME --meta META`
+
+How a member repository stands against its config.
+It never changes anything, neither on the forge nor in local files.
+Its first line names the **org**, the config commit and the grade:
+`verified` when it read the forge in this run;
+`as of the snapshot` when it could not, naming the snapshot's commit and when it was taken;
+`unknown` without a snapshot, or when config or snapshot changed since the last `apply`.
+Then one line per record: what `apply` would do, step by step,
+drift of the forge from the committed snapshot
+(`DRIFT` where `apply` writes, `NOTE` elsewhere),
+and a `NOTE` per secret with its update time, since a secret's value cannot be read.
+A repository the caller does not see is reported as
+`absent in the snapshot; not visible to <caller> (absent, or private and unreadable); config declares it`,
+followed by what `apply` would do.
+
+### `pandoscope apply repo NAME --meta META`
+
+The only command that writes to the forge, run at the owner's terminal.
+It refuses a config checkout with uncommitted changes,
+prints the config commit it applies and says when that commit is not on the default branch.
+It refuses, before any write, when the forge differs from the committed snapshot
+`snapshot/<name>.yml` in what it would write;
+the refusal updates the snapshot and prints the drift, ready to review and commit.
+A repository created outside the tool is such drift.
+Then it shows the plan, one line per change,
+and asks for approval at a terminal;
+without one it stops after the plan and says approval is needed.
+The run creates the repository, **stamps** `main`'s first commit at the full commit
+`--template-ref` resolves to (the **stamp** passes its own hooks first),
+reconciles it with meta's own scripts, confs and secrets directory
+narrowed with `SYNC_REPOS=only:<name>`,
+and checks it.
+A secret that is missing is set; one that exists is left alone.
+It ends by writing the snapshot of what it acted on, also when a step failed,
+with the steps that ran, and prints the commands that commit it with a prepared message.
+A rerun of the same config resumes where the last run stopped.
+
+`status` and `apply` share their exit codes:
+0 verified equal, notes allowed;
+1 a difference, or someone has to act (`MISSING`, `MANUAL`, `DRIFT`, a skipped or failed step, approval needed);
+2 refused input;
+3 nothing known to differ, but not verified against the forge.
+A limit of the forge's plan that nobody can change, such as rulesets on a private repository under GitHub Free, is a `NOTE`.
+Both take `--json`: one JSON record per line with `what`, `state`, `text`, `desired`, `observed`, `grade` and `who` can act.
+They refuse `--secrets`, `--release-bot-app`, `--release-bot-client-id` and `--board-url`:
+the **org**'s own settings files name all of that.
+A repository with a config file of its own (`pandoscope.yml`) is a standalone repository,
+refused until pandoscope/pandoscope#79.
 
 More commands land as the tool grows.
 
