@@ -59,6 +59,13 @@ def holds_rulesets(owner: str, repo: Repo, run: Run) -> bool:
     try:
         found = json.loads(run(["gh", "api", f"orgs/{owner}"], None))
     except RuntimeError:
+        # DECISION:FALLBACK — the org object cannot be read, or names no plan
+        # (it names it to owners only; see the return below), so the plan is unknown.
+        # What runs instead: the rulesets stay points to check, as on a plan that
+        # holds them. The session is told by those "will check: ... has ruleset"
+        # lines, and after the run by the check's NOTE when the plan holds none.
+        # Test: test_status.py, test_rulesets_are_still_a_point_to_check_where_
+        # the_plan_may_hold_them.
         return True
     return (found.get("plan") or {}).get("name") != FREE_PLAN
 
