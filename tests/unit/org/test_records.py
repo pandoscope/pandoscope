@@ -280,5 +280,29 @@ def test_a_converged_reconcile_counts_what_it_changed() -> None:
     assert steps == [
         "changed 2 settings and 1 credential",
         "changed 1 setting",
-        f"every reconciler ran and found nothing to change ({fixed[3]})",
+        "every reconciler ran and found nothing to change",
+    ]
+
+
+def test_a_reconcile_difference_is_one_line_and_the_step_counts() -> None:
+    """Finding 6 of the trial of #86: 'DRIFT (settings: DRIFT ...)', then the line."""
+    line = "settings: DRIFT   lean has_wiki: true, declared false"
+    reports = [
+        StepReport("reconcile", "DRIFT", [line]),
+        StepReport(
+            "reconcile",
+            "MANUAL",
+            [line, "credentials: MANUAL  app x: install it on lean"],
+        ),
+        StepReport("reconcile", "unread", ["credentials: UNREAD orgs/o/x (why)"]),
+    ]
+
+    records = from_steps("o/lean", reports, planned=False)
+
+    assert [r.text for r in records if line in r.text] == [line, line]
+    steps = [r.text for r in records if ": " not in r.text]
+    assert steps == [
+        "1 setting to change",
+        "1 setting to change; 1 credential for a person to do",
+        "1 credential not read",
     ]

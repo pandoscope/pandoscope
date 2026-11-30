@@ -132,8 +132,8 @@ def from_steps(
     Return the records of what the per-repo steps of ``full`` reported.
 
     One record per step, then one per line of it;
-    a step's only line is also in the step's text, and a record of its own
-    only when it has a state.
+    a step's only line without a state is in the step's text instead;
+    a reconcile's text counts its lines (``_reconciled``).
     A record of a read the caller may not do (UNREAD) is graded unknown.
     ``planned`` marks a dry run: a reconciler's DRIFT is then a pending CHANGE,
     or a DELETE when it deletes.
@@ -147,13 +147,17 @@ def from_steps(
         what = f"{full} {report.step}"
         state = _planned(STEP_STATES[report.state], planned=planned)
         single = report.lines[0] if len(report.lines) == 1 else None
+        if single and _line_state(single, planned=planned) != "INFO":
+            # Finding 6 of the trial of #86: a line with a state is a record
+            # of its own, so the step's text does not repeat it.
+            single = None
         text = _step_text(report, single)
         desired, observed = _step_sides(report)
         step_grade = UNKNOWN if state == "UNREAD" else grade
         records.append(Record(what, state, text, desired, observed, step_grade))
         for line in report.lines:
             line_state = _line_state(line, planned=planned)
-            if single and line_state == "INFO":
+            if single:
                 continue
             line_grade = UNKNOWN if line_state == "UNREAD" else grade
             sides = line_sides(line)
@@ -197,10 +201,10 @@ def _step_text(report: StepReport, single: str | None) -> str:
         else:
             whose = "missing" if report.state == "MISSING" else "for a person to do"
             word = f"{points.count(report.state)} of {len(points)} points {whose}"
-    if report.step == "reconcile" and report.state == "converged":
-        changed = _changed(report.lines)
-        if changed:
-            return f"changed {changed}"
+    if report.step == "reconcile" and report.state != "would reconcile":
+        counted = _reconciled(report.lines)
+        if counted:
+            return counted
     if report.state == "would reconcile":
         counts = [
             _counted(sum(line.startswith(start) for line in report.lines), noun)
@@ -214,25 +218,44 @@ def _step_text(report: StepReport, single: str | None) -> str:
     return f"{word} ({single})" if single else word
 
 
-def _changed(lines: list[str]) -> str:
-    """
-    Count the FIXED lines of a reconcile per reconciler, as words; empty for none.
+# A reconciler line's leading word that counts in the reconcile's summary,
+# and how the summary words the count (findings 4 and 6 of the trial of #86).
+COUNTED = {
+    "FIXED": "changed {}",
+    "DRIFT": "{} to change",
+    "MANUAL": "{} for a person to do",
+    "UNREAD": "{} not read",
+}
 
+
+def _reconciled(lines: list[str]) -> str:
+    """
+    Count a reconcile's lines per leading word and reconciler, as words.
+
+    One part per word of ``COUNTED``, in the order the lines name them,
+    e.g. "changed 2 settings and 1 credential; 1 setting to change".
+    Empty when no line counts.
     A reconciler's line is ``<reconciler>: <its line>``; the reconcilers' names
     are plural nouns (settings, rulesets, credentials, collaborators).
     """
-    counts: dict[str, int] = {}
+    counts: dict[str, dict[str, int]] = {}
     for line in lines:
         reconciler, _, words = line.partition(": ")
-        if words.split()[:1] == ["FIXED"]:
-            counts[reconciler] = counts.get(reconciler, 0) + 1
-    named = [
-        _counted(count, reconciler.removesuffix("s"))
-        for reconciler, count in counts.items()
-    ]
-    if len(named) <= 1:
-        return "".join(named)
-    return f"{', '.join(named[:-1])} and {named[-1]}"
+        word = words.split()[0] if words.split() else ""
+        if word in COUNTED:
+            per = counts.setdefault(word, {})
+            per[reconciler] = per.get(reconciler, 0) + 1
+    parts = []
+    for word, per in counts.items():
+        named = [
+            _counted(count, reconciler.removesuffix("s"))
+            for reconciler, count in per.items()
+        ]
+        joined = named[-1]
+        if len(named) > 1:
+            joined = f"{', '.join(named[:-1])} and {named[-1]}"
+        parts.append(COUNTED[word].format(joined))
+    return "; ".join(parts)
 
 
 def _counted(count: int, noun: str) -> str:
