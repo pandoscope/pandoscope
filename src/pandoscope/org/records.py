@@ -14,6 +14,8 @@ Exit codes (second-round ruling 2 of #75):
 from __future__ import annotations
 
 import json
+import re
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
 from pandoscope.org.reposync import StepReport
@@ -56,8 +58,9 @@ LINE_STATES = {
     "skipped": "SKIPPED",
     "skipped:": "SKIPPED",
 }
+# A CHANGE waits on the owner's approval; only what the tool did is the tool's.
 WHO = {
-    "CHANGE": "tool",
+    "CHANGE": "owner",
     "DONE": "tool",
     "DRIFT": "owner",
     "MISSING": "owner",
@@ -107,6 +110,8 @@ def from_steps(
     ``planned`` marks a dry run: a reconciler's DRIFT is then a pending CHANGE.
     A line's leading OK, MISSING, MANUAL, NOTE, DRIFT or FIXED is its state;
     ``needs <file>: missing`` is MISSING; any other line is INFO.
+    Each record names ``desired`` and ``observed`` where the step or its line
+    holds them (``_step_sides``, ``line_sides``).
     """
     records: list[Record] = []
     for report in reports:
@@ -114,13 +119,83 @@ def from_steps(
         state = _planned(STEP_STATES[report.state], planned=planned)
         single = report.lines[0] if len(report.lines) == 1 else None
         text = f"{report.state} ({single})" if single else report.state
-        records.append(Record(what, state, text, observed=report.state, grade=grade))
+        desired, observed = _step_sides(report)
+        records.append(Record(what, state, text, desired, observed, grade))
         for line in report.lines:
             line_state = _line_state(line, planned=planned)
             if single and line_state == "INFO":
                 continue
-            records.append(Record(what, line_state, line, grade=grade))
+            records.append(Record(what, line_state, line, *line_sides(line), grade))
     return records
+
+
+def _step_sides(report: StepReport) -> tuple[str | None, str | None]:
+    """
+    Return what config desires of a step and what was observed.
+
+    The repository's existence and its first commit name both sides;
+    any other step names its state word as what was observed.
+    """
+    first = report.lines[0] if report.lines else ""
+    if report.step == "exists":
+        seen = first.split(":")[0] if first.startswith("not visible") else None
+        found = "present" if report.state in ("exists", "created") else seen
+        return "present", found or report.state
+    if report.step == "first commit" and first.startswith("at "):
+        stamp = f"main from the template {first}"
+        return stamp, stamp if report.state == "stamped" else "no main"
+    return None, report.state
+
+
+# The shapes of the lines whose words name both sides: the check's (checks.py)
+# and meta's reconcilers' (their apply descriptions), each with what it means.
+Sides = Callable[[re.Match[str]], tuple[str, str]]
+SIDES: tuple[tuple[re.Pattern[str], Sides], ...] = (
+    (
+        re.compile(r"has '(?P<o>.*)', config wants '(?P<d>.*)'"),
+        lambda m: (m["d"], m["o"]),
+    ),
+    (
+        re.compile(r": (?P<o>[^,:]+), declared (?P<d>\S+)$"),
+        lambda m: (m["d"], m["o"]),
+    ),
+    (re.compile(r"^needs .+: (?P<o>missing|present)$"), lambda m: ("present", m["o"])),
+    (re.compile(r": missing$"), lambda m: ("present", "absent")),
+    (
+        re.compile(r": differs from the canonical body$"),
+        lambda m: ("the canonical body", "another body"),
+    ),
+    (
+        re.compile(r"\S+ is (?P<o>private|public)(: the entry says (?P<d>\w+))?$"),
+        lambda m: (m["d"] or m["o"], m["o"]),
+    ),
+    (
+        re.compile(r"default branch is (?P<o>\S+?)(: it should be (?P<d>\S+))?$"),
+        lambda m: (m["d"] or m["o"], m["o"]),
+    ),
+    (
+        re.compile(r"has ruleset \S+(?P<gap>: it is not there)?$"),
+        lambda m: ("present", "absent" if m["gap"] else "present"),
+    ),
+    (
+        re.compile(r"\S+ has (?P<o>\S+) on \S+(: it needs (?P<d>\w+))?$"),
+        lambda m: (m["d"] or "write", m["o"]),
+    ),
+)
+
+
+def line_sides(line: str) -> tuple[str | None, str | None]:
+    """
+    Return what config desires and what was observed, as ``line`` words them.
+
+    None and None for a line whose words name neither.
+    """
+    words = line.removesuffix(" (would fix)")
+    for pattern, sides in SIDES:
+        found = pattern.search(words)
+        if found:
+            return sides(found)
+    return None, None
 
 
 def exit_code(grade: str, records: list[Record]) -> int:

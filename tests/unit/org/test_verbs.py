@@ -52,7 +52,12 @@ def test_json_prints_one_record_per_line(
     assert records[0]["grade"] == "verified"
     keys = {"what", "state", "text", "desired", "observed", "grade", "who"}
     assert all(set(record) == keys for record in records)
-    assert records[1]["who"] == "tool"
+    assert records[1]["who"] == "owner"
+    exists = next(r for r in records if r["what"] == "o/lean exists")
+    assert (exists["desired"], exists["observed"]) == (
+        "present",
+        "not visible to principal",
+    )
 
 
 def test_a_status_that_cannot_read_live_exits_3(tmp_path: Path) -> None:

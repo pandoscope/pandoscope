@@ -37,7 +37,7 @@ def test_equal_but_not_verified_exits_3(grade: str) -> None:
     assert exit_code(grade, [Record("o/lean", "OK")]) == 3
 
 
-def test_a_dry_run_s_drift_is_a_pending_change_for_the_tool() -> None:
+def test_a_dry_run_s_drift_is_a_pending_change_for_the_owner() -> None:
     reports = [
         StepReport("exists", "exists"),
         StepReport("reconcile", "DRIFT", ["rulesets: DRIFT   lean  protect-main"]),
@@ -51,7 +51,7 @@ def test_a_dry_run_s_drift_is_a_pending_change_for_the_tool() -> None:
         ("o/lean reconcile", "CHANGE"),
         ("o/lean reconcile", "CHANGE"),
     ]
-    assert records[1].who == "tool"
+    assert records[1].who == "owner"
 
 
 def test_drift_after_a_run_that_was_not_dry_is_the_owner_s() -> None:
@@ -121,3 +121,85 @@ def test_a_record_renders_as_one_line_and_as_one_json_object() -> None:
         "who": "owner",
     }
     assert "\n" not in render_json(record)
+
+
+def test_a_change_waits_on_the_owner_and_only_what_the_tool_did_is_the_tool_s() -> None:
+    """A CHANGE needs the owner's approval: who is owner (#86 review, 6)."""
+    assert Record("o/lean", "CHANGE").who == "owner"
+    assert Record("o/lean", "DONE").who == "tool"
+
+
+def sides(records: list[Record]) -> list[tuple[str, str | None, str | None]]:
+    return [(record.text, record.desired, record.observed) for record in records]
+
+
+def test_a_pending_creation_and_stamp_name_both_sides() -> None:
+    reports = [
+        StepReport(
+            "exists",
+            "would create",
+            ["not visible to principal: absent, or private and unreadable"],
+        ),
+        StepReport("first commit", "would stamp", [f"at v5.1.0, commit {'ab' * 20}"]),
+    ]
+
+    records = from_steps("o/lean", reports, planned=True)
+
+    assert [(r.desired, r.observed) for r in records] == [
+        ("present", "not visible to principal"),
+        (f"main from the template at v5.1.0, commit {'ab' * 20}", "no main"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("line", "desired", "observed"),
+    [
+        (
+            "credentials: DRIFT   lean var X: repo has 'a', config wants 'b'",
+            "b",
+            "a",
+        ),
+        (
+            "settings: DRIFT   lean has_wiki: true, declared false (would fix)",
+            "false",
+            "true",
+        ),
+        (
+            "collaborators: DRIFT   lean bob: write, declared triage (would fix)",
+            "triage",
+            "write",
+        ),
+        (
+            "credentials: DRIFT   lean secret T: missing (would fix)",
+            "present",
+            "absent",
+        ),
+        (
+            "rulesets: DRIFT   lean ruleset 'x': differs from the canonical body"
+            " (would fix)",
+            "the canonical body",
+            "another body",
+        ),
+        ("OK o/lean is private", "private", "private"),
+        ("MISSING o/lean is public: the entry says private", "private", "public"),
+        ("OK o/lean's default branch is main", "main", "main"),
+        ("MISSING o/lean's default branch is dev: it should be main", "main", "dev"),
+        ("OK o/lean has ruleset protect-main", "present", "present"),
+        (
+            "MISSING o/lean has ruleset protect-main: it is not there",
+            "present",
+            "absent",
+        ),
+        ("OK helper-bot has write on o/lean", "write", "write"),
+        ("MISSING helper-bot has read on o/lean: it needs write", "write", "read"),
+        ("needs /m/.secrets/T: missing", "present", "missing"),
+    ],
+)
+def test_a_line_names_both_sides_where_its_words_hold_them(
+    line: str, desired: str, observed: str
+) -> None:
+    reports = [StepReport("check", "MISSING", ["first", line])]
+
+    records = from_steps("o/lean", reports, planned=True)
+
+    assert (records[-1].desired, records[-1].observed) == (desired, observed)
