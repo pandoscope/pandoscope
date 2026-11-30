@@ -1,0 +1,121 @@
+"""The verbs on the command line: status repo, apply repo, --json, exit codes (#77)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from pandoscope.cli import build_parser, main
+from pandoscope.org.forge import run as local_git
+from pandoscope.org.verbs import run_apply_repo, run_status_repo
+
+from .forgefake import FakeForge, ForgeExec
+from .metafixture import commit_all, make_meta
+from .test_apply import NOW, Run, stamp_answers
+from .test_repo_entry import ENTRY
+
+
+def status(meta: Path, fake: FakeForge, *flags: str) -> int:
+    args = build_parser().parse_args(
+        ["status", "repo", "lean", "--meta", str(meta), *flags]
+    )
+    return run_status_repo(
+        args, run=fake, git=local_git, exec_=ForgeExec(fake), now=lambda: NOW
+    )
+
+
+def test_status_prints_its_grade_first_then_a_line_per_record(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta = make_meta(tmp_path)
+
+    code = status(meta, FakeForge())
+
+    lines = capsys.readouterr().out.splitlines()
+    assert code == 1
+    assert lines[0].startswith("o/lean: member of o; config ")
+    assert lines[0].endswith("grade: verified")
+    assert lines[1].startswith("CHANGE   o/lean: absent in the snapshot;")
+
+
+def test_json_prints_one_record_per_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta = make_meta(tmp_path)
+
+    status(meta, FakeForge(), "--json")
+
+    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert records[0]["text"].endswith("grade: verified")
+    assert records[0]["grade"] == "verified"
+    keys = {"what", "state", "text", "desired", "observed", "grade", "who"}
+    assert all(set(record) == keys for record in records)
+    assert records[1]["who"] == "tool"
+
+
+def test_a_status_that_cannot_read_live_exits_3(tmp_path: Path) -> None:
+    meta, fake = make_meta(tmp_path), FakeForge()
+    assert Run(meta, fake, tmp_path / "w").code == 0
+    commit_all(meta, "chore(snapshot): o/lean after apply")
+    fake.offline = True
+    assert status(meta, fake) == 3
+
+
+def test_apply_without_a_terminal_stops_after_the_plan(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, fake = make_meta(tmp_path), FakeForge()
+    args = build_parser().parse_args(["apply", "repo", "lean", "--meta", str(meta)])
+
+    code = run_apply_repo(
+        args,
+        run=fake,
+        git=local_git,
+        exec_=ForgeExec(fake),
+        stamp_with=stamp_answers,
+        now=lambda: NOW,
+    )
+
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "APPROVAL o/lean: approval needed" in out
+    assert fake.writes() == []
+
+
+@pytest.mark.parametrize(
+    "flag",
+    [
+        ["--secrets", "s"],
+        ["--release-bot-app", "a"],
+        ["--release-bot-client-id", "c"],
+        ["--board-url", "u"],
+    ],
+)
+def test_the_generated_confs_flags_are_refused_with_exit_2(
+    tmp_path: Path, flag: list[str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta = make_meta(tmp_path)
+    assert main(["status", "repo", "lean", "--meta", str(meta), *flag]) == 2
+    assert flag[0] in capsys.readouterr().err
+
+
+def test_a_standalone_repository_exits_2_naming_its_ticket(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = tmp_path / "pandoscope.yml"
+    path.write_text(ENTRY)
+    assert main(["apply", "repo", str(path)]) == 2
+    assert "pandoscope/pandoscope#79" in capsys.readouterr().err
+
+
+def test_repo_sync_is_no_command() -> None:
+    with pytest.raises(SystemExit):
+        build_parser().parse_args(["repo", "sync", "pandoscope.yml"])
+
+
+def test_the_default_template_ref_is_the_release_with_the_readme_seed() -> None:
+    """v5.1.0 carries agentic-engineering-template#342 (#77)."""
+    args = build_parser().parse_args(["apply", "repo", "lean"])
+    assert args.template_ref == "v5.1.0"

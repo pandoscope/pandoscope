@@ -253,3 +253,21 @@ def test_a_dry_run_never_calls_a_repo_that_does_not_exist_converged(
     assert "settings: converged\n" not in out
     once = "meta, app would be reconciled once created"
     assert f"settings: converged on the repos that exist; {once}\n" in out
+
+
+LISTING = ("gh", "api", "--paginate", "orgs/o/repos?per_page=100")
+
+
+def test_an_org_file_that_lacks_a_live_repo_is_refused_naming_it(
+    tmp_path: Path,
+) -> None:
+    """No command reads a partial org file as the whole org (#77)."""
+    fake = FakeRun({LISTING: "meta\napp\nstray\n"})
+    with pytest.raises(ValueError, match="stray"):
+        run_org_sync(
+            build_parser().parse_args(sync_args(org_meta(tmp_path))),
+            run=fake,
+            exec_=FakeExec(),
+            stamp_with=stamp_answers,
+        )
+    assert not any(cmd[:3] == ("gh", "repo", "create") for cmd in fake.commands())

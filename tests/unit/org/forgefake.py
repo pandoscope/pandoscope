@@ -8,6 +8,7 @@ Org ``o`` is on GitHub Free: a private repository holds no rulesets.
 
 from __future__ import annotations
 
+import base64
 import json
 import shutil
 from collections.abc import Sequence
@@ -67,6 +68,10 @@ class FakeForge:
         self.hooks_fail = False
         self.offline = False
         self.tick = 0
+        # File contents the forge answers: "<owner>/<repo>/<path>" to text.
+        self.files: dict[str, str] = {}
+        self.members = {"helper-bot": "member"}
+        self.base_permission = "write"
 
     def __call__(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
         cmd = tuple(cmd)
@@ -114,6 +119,15 @@ class FakeForge:
         path, rest = args[0], args[1:]
         if path == "user":
             return f"{LOGIN}\n"
+        if path.startswith("orgs/"):
+            return self._org(path.split("?")[0].split("/")[1:], rest)
+        if "/contents/" in path:
+            key = path.split("?")[0].removeprefix("repos/").replace("/contents", "")
+            if key not in self.files:
+                msg = f"command failed (exit 1): gh api {path}\n{NOT_FOUND}"
+                raise RuntimeError(msg)
+            encoded = base64.b64encode(self.files[key].encode()).decode()
+            return json.dumps({"content": encoded, "encoding": "base64"})
         parts = path.split("?")[0].split("/")
         owner, name = parts[1], parts[2]
         repo = self.repos.get(name) if owner == self.owner else None
@@ -133,6 +147,28 @@ class FakeForge:
         if tail[0] == "collaborators" and len(tail) == 3:
             return "write\n"
         return json.dumps(self._listing(repo, tail))
+
+    def _org(self, parts: list[str], rest: list[str]) -> str:
+        if parts[0] != self.owner:
+            raise RuntimeError(f"command failed (exit 1): gh api orgs\n{NOT_FOUND}")
+        if parts[1:] == []:
+            return json.dumps(
+                {
+                    "login": self.owner,
+                    "default_repository_permission": self.base_permission,
+                }
+            )
+        if parts[1:] == ["repos"]:
+            if rest == ["--jq", ".[].name"]:
+                return "".join(f"{name}\n" for name in self.repos)
+            items = [
+                {"name": r.name, "description": r.description, "private": r.private}
+                for r in self.repos.values()
+            ]
+            return json.dumps([items])
+        if parts[1] == "memberships" and parts[2] in self.members:
+            return json.dumps({"state": "active", "role": self.members[parts[2]]})
+        raise RuntimeError(f"command failed (exit 1): gh api orgs\n{NOT_FOUND}")
 
     def _listing(self, repo: LiveRepo, tail: list[str]) -> Any:
         if tail == ["actions", "variables"]:

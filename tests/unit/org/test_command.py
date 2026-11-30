@@ -322,3 +322,15 @@ def test_missing_plan_flags_are_refused_before_any_forge_call(tmp_path: Path) ->
     with pytest.raises(ValueError, match="--plan"):
         run_org_init(build_parser().parse_args(argv), run=fake, exec_=FakeExec())
     assert fake.commands() == []
+
+
+def test_org_init_refuses_a_plan_file_that_lacks_a_live_repo(tmp_path: Path) -> None:
+    """No command reads a partial org file as the whole org (#77)."""
+    meta = fake_meta(tmp_path)
+    plan = tmp_path / "org.yml"
+    plan.write_text(PLAN_FILE)
+    listing = ("gh", "api", "--paginate", "orgs/o/repos?per_page=100")
+    fake = FakeRun({listing: "meta\nstray\n"})
+    with pytest.raises(ValueError, match="stray"):
+        run_org_init(plan_args(meta, plan, "--dry-run"), run=fake, exec_=FakeExec())
+    assert not any(cmd[:3] == ("gh", "project", "create") for cmd in fake.commands())

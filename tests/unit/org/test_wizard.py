@@ -1,0 +1,167 @@
+"""``init repo``: the wizard for a new member repository (#77)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+import yaml
+
+from pandoscope.cli import build_parser
+from pandoscope.org.forge import run as local_git
+from pandoscope.org.planfile import read_plan
+from pandoscope.org.verbs import run_init_repo
+
+from .forgefake import FakeForge, LiveRepo
+from .metafixture import make_meta
+
+TEMPLATE = "pandoscope/agentic-engineering-template/copier.yml"
+COPIER_YML = """\
+_subdirectory: template
+agentic_project_name:
+  type: str
+  help: The project's name
+agentic_license:
+  type: str
+  default: MIT
+agentic_tool: !include other.yml
+"""
+V510 = "ab" * 20
+
+
+class Asked:
+    """Answer each prompt from a table keyed by the prompt's start; record them."""
+
+    def __init__(self, answers: dict[str, str] | None = None) -> None:
+        self.answers = answers or {}
+        self.prompts: list[str] = []
+
+    def __call__(self, prompt: str) -> str:
+        self.prompts.append(prompt)
+        for start, answer in self.answers.items():
+            if prompt.startswith(start):
+                return answer
+        msg = f"the wizard asked {prompt!r}, which this test does not answer"
+        raise AssertionError(msg)
+
+
+def forge() -> FakeForge:
+    fake = FakeForge()
+    fake.files[TEMPLATE] = COPIER_YML
+    return fake
+
+
+def init(meta: Path, fake: FakeForge, ask: Asked, *flags: str) -> int:
+    args = build_parser().parse_args(["init", "repo", "--meta", str(meta), *flags])
+    return run_init_repo(args, run=fake, git=local_git, ask=ask)
+
+
+ALL_FLAGS = ("--name", "new", "--kind", "docs", "--purpose", "New docs.", "--private")
+
+
+def test_the_entry_is_written_into_the_org_file_and_nothing_on_the_forge(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, fake = make_meta(tmp_path), forge()
+
+    code = init(meta, fake, Asked(), *ALL_FLAGS)
+
+    assert code == 0
+    plan = {repo.name: repo for repo in read_plan(meta / "org.yml", "o")}
+    assert list(plan) == ["meta", "waybill", "lean", "new"]
+    assert plan["new"].purpose == "New docs."
+    assert plan["new"].private
+    assert plan["new"].answers["agentic_project_kind"] == "docs"
+    assert fake.writes() == []
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[-1] == f"pandoscope apply repo new --meta {meta}"
+
+
+def test_the_wizard_asks_only_what_the_flags_and_the_org_file_leave_open(
+    tmp_path: Path,
+) -> None:
+    meta = make_meta(tmp_path)
+    ask = Asked({"kind": "code", "purpose": "Trial two.", "private": "y"})
+
+    init(meta, forge(), ask, "--name", "lean2")
+
+    assert [prompt.split()[0] for prompt in ask.prompts] == [
+        "kind",
+        "purpose",
+        "private?",
+    ]
+    plan = {repo.name: repo for repo in read_plan(meta / "org.yml", "o")}
+    assert plan["lean2"].purpose == "Trial two."
+
+
+def test_a_name_the_org_file_lists_is_refused_and_the_file_kept(
+    tmp_path: Path,
+) -> None:
+    meta = make_meta(tmp_path)
+    before = (meta / "org.yml").read_text()
+    with pytest.raises(ValueError, match="lean"):
+        init(meta, forge(), Asked(), "--name", "lean", "--kind", "code")
+    assert (meta / "org.yml").read_text() == before
+
+
+def test_a_first_org_file_lists_every_repository_of_the_live_listing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, fake = make_meta(tmp_path, org_yml=None), forge()
+    fake.repos["meta"] = LiveRepo("meta", True, "Org config.", ["main"])
+    fake.repos["waybill"] = LiveRepo("waybill", True, "", ["main"])
+    fake.files["o/meta/.copier-answers.agentic.yml"] = (
+        "agentic_subtemplate: template\nagentic_project_kind: docs\n"
+    )
+    ask = Asked(
+        {
+            "purpose of o/waybill": "Orders.",
+            "agent": "helper-bot",
+            "approvers": "human, other",
+        }
+    )
+
+    init(meta, fake, ask, *ALL_FLAGS)
+
+    data = yaml.safe_load((meta / "org.yml").read_text())
+    assert data["org"] == "o"
+    assert data["agent"] == "helper-bot"
+    assert data["approvers"] == ["human", "other"]
+    entries = {entry["name"]: entry for entry in data["repos"]}
+    assert list(entries) == ["meta", "waybill", "new"]
+    assert entries["meta"]["kind"] == "docs"
+    assert entries["meta"]["purpose"] == "Org config."
+    assert entries["waybill"] == {
+        "name": "waybill",
+        "kind": "plain",
+        "purpose": "Orders.",
+        "direct_pushes": True,
+    }
+    out = capsys.readouterr().out
+    assert "o/waybill: purpose" in out.split("purpose of o/waybill")[0]
+    assert fake.writes() == []
+
+
+def test_the_last_screen_shows_what_the_repository_would_get(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta = make_meta(tmp_path)
+
+    init(meta, forge(), Asked(), *ALL_FLAGS)
+
+    out = capsys.readouterr().out
+    assert "o/new: member of o; config " in out
+    assert 'setting has_wiki = false (repo-settings.conf: "has_wiki|false|all")' in out
+    assert "variable LABELS_SYNC_ENABLED = true (actions-credentials.conf:" in out
+    secret = meta / ".secrets" / "LABELS_TOKEN"
+    assert f"secret LABELS_TOKEN from {secret}: present" in out
+    assert "protection rule protect-main (repo-rulesets.conf:" in out
+    assert "collaborator rule: every non-owner collaborator held at triage" in out
+    assert "app o-release-bot" in out
+    assert "sibling meta of kind docs gets variable DOCS_SITE" in out
+    assert f"template at v5.1.0, commit {V510}" in out
+    assert "answer agentic_project_kind = docs (the entry)" in out
+    assert "answer agentic_license = MIT (the template's default)" in out
+    assert "agent helper-bot: member of o; the org's base permission write" in out
+    assert "NOTE" in out
+    assert "owner's step: merge" in out
