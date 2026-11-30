@@ -89,6 +89,23 @@ The implementer profile carries the rules that hold for every pass,
 and a rule of one pass stands in that pass's file alone.
 Without an order, an environment role or a role line the session has no role:
 the composer installs nothing, deletes the hooks file and renders the `# No role` reply.
+
+Probe is a state of a session beside its role, not a role
+([pandoscope#70](https://github.com/pandoscope/pandoscope/issues/70)).
+The probe line `probe: <substrate branch>` sets it,
+and `pandoscope compose --probe <branch>` composes it, with or without `--declare <role>`.
+The line comes from the principal's message or a Routine's saved prompt;
+the composer refuses it in an order session, from fired data (`--from-data`) and from `REINSET_ROLE`.
+The state lifts the origin rule, so any session may declare `orchestrator` with it.
+In the state, a role line in the fired data of a Routine sets the role;
+outside it, such a line is refused.
+Under the state the role's instructions gain one line that names the state, the substrate branch and the privacy rule,
+the hooks file holds no hook of the role,
+and its gate closes the session tools that `WORKER_CLOSED_TOOLS` lists and every write tool of the GitHub MCP server
+(`GITHUB_WRITE_TOOLS` in `src/pandoscope/reinset/probe.py`)
+and names the branch under `gate.probe.substrate_branch`.
+meta's tool gate reads that branch and lets a push to it through.
+The state survives a compaction as a declared role does.
 The Routine's saved prompt is one orientation sentence.
 Every Routine saves the same sentence. It tells
 the model that the hooks composed its role and task into `CLAUDE.md`.
@@ -110,7 +127,7 @@ The dispatcher reads this file at every fire.
 
 The composer writes the following keys to the answers file:
 `detected` (harness facts),
-`resolved` (harness, environment, role, principal, model; the role null without an order),
+`resolved` (harness, environment, role, principal, model, probe; the role null without an order, the probe null outside the probe state),
 `order` (path, role, pass, model tier, subject, tickets; null without an order),
 `errors`,
 `installed` (the skills the role's bundle copied)
@@ -120,8 +137,7 @@ The composer validates the order against a strict schema
 (`src/pandoscope/reinset/schemas/order.json`). The schema rejects
 unknown keys. It requires `role`, `reviewer` or `implementer`.
 The principal starts an orchestrator,
-and a probe is started from within a session,
-so neither has an order.
+so it has no order.
 It requires `id` to equal the file
 name. It takes `subject` as `owner/repo#n`. It takes `tickets`
 as a list of the same form. It takes `checkouts` as a map from

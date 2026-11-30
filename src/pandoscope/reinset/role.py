@@ -105,7 +105,7 @@ def environment_role(env: Mapping[str, str]) -> str | None:
 
 
 def check_declaration(
-    role: str, env: Mapping[str, str], *, order_session: bool
+    role: str, env: Mapping[str, str], *, order_session: bool, probing: bool = False
 ) -> None:
     """
     Return None when the role line ``role: <role>`` may set ``role``.
@@ -115,7 +115,8 @@ def check_declaration(
     the role is probe, since probe is a state that the probe line sets;
     the role is reviewer, since a reviewer takes its task from an order;
     the role is not declarable;
-    the role is orchestrator and ``principal_started`` finds no signal.
+    the role is orchestrator and ``principal_started`` finds no signal,
+    unless the session is ``probing``: the probe state lifts that rule.
     """
     if order_session:
         msg = (
@@ -143,7 +144,7 @@ def check_declaration(
             f"declarable role; the declarable roles are {', '.join(DECLARABLE)}"
         )
         raise RoleRefused(msg)
-    if role == ORCHESTRATOR:
+    if role == ORCHESTRATOR and not probing:
         why_not = principal_started(env)
         if why_not is not None:
             msg = (

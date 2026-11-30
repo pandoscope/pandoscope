@@ -17,7 +17,7 @@ from pandoscope.reinset.order import (
     load_shortcodes,
     validate_order,
 )
-from pandoscope.reinset.role import RoleRefused
+from pandoscope.reinset.role import ProbeRefused, RoleRefused
 from pandoscope.stamp import TEMPLATE_URL, parse_data, stamp
 
 # `pandoscope compose --declare` exits with this code when the role line
@@ -84,12 +84,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--probe",
         default=None,
         metavar="BRANCH",
-        help="set the probe state with the substrate branch BRANCH (pandoscope#70)",
+        help=(
+            "set the probe state for a probe line 'probe: BRANCH' (pandoscope#70); "
+            f"exit {DECLARATION_REFUSED} and print the reason "
+            "when the line sets nothing"
+        ),
     )
     compose_parser.add_argument(
         "--from-data",
         action="store_true",
-        help="the lines came from the fired data of a Routine",
+        help=(
+            "the lines came from the fired data of a Routine: a probe line there "
+            "sets nothing, and a role line sets the role in the probe state only"
+        ),
     )
     order_parser = subparsers.add_parser(
         "order", help="waybill orders (pandoscope/waybill#1)"
@@ -127,13 +134,21 @@ def main(argv: list[str] | None = None) -> int:
             vcs_ref=args.vcs_ref,
         )
     if args.command == "compose":
-        if args.probe is not None or args.from_data:
-            raise NotImplementedError
-        if args.declare is None:
+        if args.declare is None and args.probe is None:
+            if args.from_data:
+                build_parser().error("--from-data needs --declare or --probe")
             print(run_compose(args.session_root).render_text, end="")
             return 0
         try:
-            composition = run_declare(args.declare, args.session_root)
+            composition = run_declare(
+                args.declare,
+                args.session_root,
+                probe=args.probe,
+                from_data=args.from_data,
+            )
+        except ProbeRefused as refusal:
+            print(f"PROBE LINE REFUSED: {refusal}")
+            return DECLARATION_REFUSED
         except RoleRefused as refusal:
             print(f"ROLE LINE REFUSED: {refusal}")
             return DECLARATION_REFUSED
@@ -205,15 +220,26 @@ def run_compose(session_root: str | None) -> Composition:
     return compose(os.environ, root, Path.home(), path_dirs)
 
 
-def run_declare(role: str, session_root: str | None) -> Composition:
+def run_declare(
+    role: str | None,
+    session_root: str | None,
+    *,
+    probe: str | None = None,
+    from_data: bool = False,
+) -> Composition:
     """
-    Compose ``role`` for a role line, from the process environment.
+    Compose for a role line, a probe line or both, from the process environment.
 
+    ``role`` and ``probe`` are what the lines name, None for a missing line;
+    ``from_data`` says that they came from the fired data of a Routine.
     ``session_root`` resolves as in ``run_compose``. Returns the composition.
-    Raises RoleRefused, with nothing changed, when the line sets nothing.
+    Raises ProbeRefused or RoleRefused, with nothing changed,
+    when a line sets nothing.
     """
     root, path_dirs = _session(session_root)
-    return declare(role, os.environ, root, Path.home(), path_dirs)
+    return declare(
+        role, os.environ, root, Path.home(), path_dirs, probe=probe, from_data=from_data
+    )
 
 
 def _session(session_root: str | None) -> tuple[Path, list[Path]]:

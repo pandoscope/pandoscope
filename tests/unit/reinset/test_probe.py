@@ -49,7 +49,6 @@ def _gate(home: Path) -> dict[str, object]:
 
 # A session that another session created reads `remote` with one
 # repository at most; a Routine's session reads `remote_trigger`.
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 @pytest.mark.parametrize("env", [ENV_RUN5_UI, ENV_RUN7_FIRED], ids=["created", "fired"])
 @pytest.mark.parametrize("role", DECLARABLE_ROLES)
 def test_a_probe_line_sets_the_role_and_the_probe_state_in_any_session(
@@ -67,7 +66,6 @@ def test_a_probe_line_sets_the_role_and_the_probe_state_in_any_session(
     assert result.render_text.startswith(f"# Role: {role}")
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 @pytest.mark.parametrize("role", [None, "implementer"])
 def test_the_probe_state_is_refused_in_an_order_session(
     session_root: Path, home: Path, path_dirs: list[Path], role: str | None
@@ -82,7 +80,6 @@ def test_the_probe_state_is_refused_in_an_order_session(
     assert _state(home) == before
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 def test_an_environment_sets_no_probe_state(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -94,7 +91,6 @@ def test_an_environment_sets_no_probe_state(
     assert any("'probe: <substrate branch>'" in error for error in result.errors)
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 @pytest.mark.parametrize("role", [None, "implementer"])
 def test_a_probe_line_in_fired_data_is_refused(
     session_root: Path, home: Path, path_dirs: list[Path], role: str | None
@@ -115,7 +111,6 @@ def test_a_probe_line_in_fired_data_is_refused(
     assert _state(home) == before
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 @pytest.mark.parametrize("branch", ["", "  ", "two words"])
 def test_a_probe_line_without_one_branch_is_refused(
     session_root: Path, home: Path, path_dirs: list[Path], branch: str
@@ -128,7 +123,6 @@ def test_a_probe_line_without_one_branch_is_refused(
     assert _state(home) == before
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 @pytest.mark.parametrize("role", DECLARABLE_ROLES)
 def test_a_saved_probe_line_then_a_role_line_in_fired_data_set_both(
     session_root: Path, home: Path, path_dirs: list[Path], role: str
@@ -147,7 +141,6 @@ def test_a_saved_probe_line_then_a_role_line_in_fired_data_set_both(
     assert _gate(home)["probe"] == {"substrate_branch": BRANCH}
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 def test_a_role_line_in_fired_data_is_ignored_without_the_probe_state(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -166,7 +159,6 @@ def test_a_role_line_in_fired_data_is_ignored_without_the_probe_state(
     assert _state(home) == before
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 @pytest.mark.parametrize("role", DECLARABLE_ROLES)
 def test_the_probe_state_quiets_the_handoff_hooks(
     session_root: Path, home: Path, path_dirs: list[Path], role: str
@@ -178,7 +170,6 @@ def test_the_probe_state_quiets_the_handoff_hooks(
     assert set(hooks) == {"gate"}
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 @pytest.mark.parametrize("role", DECLARABLE_ROLES)
 def test_the_gate_data_carries_the_probe_state_and_the_substrate_branch(
     session_root: Path, home: Path, path_dirs: list[Path], role: str
@@ -191,7 +182,6 @@ def test_the_gate_data_carries_the_probe_state_and_the_substrate_branch(
     assert result.answers["hooks"]["gate"] == gate
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 @pytest.mark.parametrize("role", DECLARABLE_ROLES)
 def test_the_probe_state_closes_the_session_tools_of_a_worker(
     session_root: Path, home: Path, path_dirs: list[Path], role: str
@@ -205,7 +195,6 @@ def test_the_probe_state_closes_the_session_tools_of_a_worker(
         assert closed[tool] == group
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 @pytest.mark.parametrize("tool", GITHUB_WRITES)
 @pytest.mark.parametrize("role", DECLARABLE_ROLES)
 def test_the_probe_state_closes_every_github_write(
@@ -218,7 +207,6 @@ def test_the_probe_state_closes_every_github_write(
     assert closed[tool] == "write to GitHub"
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 @pytest.mark.parametrize("role", DECLARABLE_ROLES)
 def test_a_push_to_the_substrate_branch_stays_open(
     session_root: Path, home: Path, path_dirs: list[Path], role: str
@@ -236,7 +224,6 @@ def test_a_push_to_the_substrate_branch_stays_open(
     assert gate["probe"] == {"substrate_branch": BRANCH}
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 @pytest.mark.parametrize("role", DECLARABLE_ROLES)
 def test_the_probe_state_survives_a_compaction(
     session_root: Path, home: Path, path_dirs: list[Path], role: str
@@ -250,7 +237,6 @@ def test_the_probe_state_survives_a_compaction(
     assert _state(home) == before
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 def test_a_role_from_fired_data_survives_a_compaction_with_the_state(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -266,7 +252,6 @@ def test_a_role_from_fired_data_survives_a_compaction_with_the_state(
     assert _state(home) == before
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 @pytest.mark.parametrize("role", DECLARABLE_ROLES)
 def test_the_instructions_differ_from_the_role_alone_by_one_line(
     session_root: Path, path_dirs: list[Path], tmp_path: Path, role: str
