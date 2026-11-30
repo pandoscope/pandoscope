@@ -6,7 +6,8 @@ It refuses until every check on that pull request's head is green
 (the principal's fourth ruling on #75, comment 7280321585: the merge-approval
 check is one of them), and when the branch lacks the default branch's newest commit.
 The snapshot is committed onto the same branch, so the pull request merges
-with both; a snapshot without a config change goes in a pull request of its own.
+with both; a snapshot without a config change goes onto it too while it is
+open, and in a pull request of its own once the config has merged.
 """
 
 from __future__ import annotations

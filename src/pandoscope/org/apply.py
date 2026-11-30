@@ -36,6 +36,7 @@ from pandoscope.org.reposync import (
     scope_missing,
 )
 from pandoscope.org.seed import Stamp
+from pandoscope.org.snapshotbranch import TICKET, snapshot_branch
 from pandoscope.org.status import plan
 
 Show = Callable[[str, list[Record]], None]
@@ -106,10 +107,10 @@ def apply_repo(
             "INFO",
             "refused before any write: live differs from the committed snapshot"
             " in what this run would write; the snapshot now holds what live holds:"
-            " review its diff, commit it, then run apply again",
+            " review its diff and commit it as the next line says",
         )
         message = _message(f"{full} as found on live, which drifted", drift)
-        ready = _ready_alone(meta, path, message, git, commit, name, at)
+        ready = _ready(meta, path, message, git, pull, commit, name, at, rerun=True)
         show("refused", [*drift, refused, ready])
         return 1
     planned = plan(
@@ -160,7 +161,7 @@ def apply_repo(
             steps = [f"{report.step} {report.state}" for report in planned]
             path = snapshot.write(meta, name, live, {**taken, "steps": steps})
             message = _message(f"{full} after apply of config {commit.sha[:12]}", drift)
-            ready = _ready_alone(meta, path, message, git, commit, name, at)
+            ready = _ready(meta, path, message, git, pull, commit, name, at)
             show("snapshot", [ready])
         return exit_code(VERIFIED, shown)
     reports = _apply(
@@ -294,21 +295,52 @@ def _prepare(meta: Path, path: Path, message: str, git: Run) -> tuple[Path, Path
     return file, path.relative_to(meta)
 
 
-def _ready_onto(
-    meta: Path, path: Path, message: str, git: Run, pull: ConfigPull
+def _ready(
+    meta: Path,
+    path: Path,
+    message: str,
+    git: Run,
+    pull: ConfigPull,
+    commit: ConfigCommit,
+    name: str,
+    at: str,
+    *,
+    rerun: bool = False,
 ) -> Record:
     """
-    Return the last record of an apply: commit the snapshot onto the config branch.
+    Return the record that says where a snapshot without a config change goes.
 
-    It names the exact commands and, last, the pull request to merge,
-    so the default branch gets the config and the snapshot that matches it.
+    While the config is not merged (an open config pull request, or a branch
+    off the default one), onto that branch (finding 7 of the trial of #86);
+    once it is, in a pull request of its own.
+    ``rerun`` ends the commands with running apply again, as after a refusal.
+    """
+    if pull.url or not commit.on_default:
+        then = "then run apply again" if rerun else None
+        return _ready_onto(meta, path, message, git, pull, then)
+    return _ready_alone(meta, path, message, git, name, at)
+
+
+def _ready_onto(
+    meta: Path,
+    path: Path,
+    message: str,
+    git: Run,
+    pull: ConfigPull,
+    then: str | None = None,
+) -> Record:
+    """
+    Return the record that commits the snapshot onto the config branch.
+
+    It names the exact commands and, last, ``then``: by default the pull
+    request to merge, so the default branch gets the config and the snapshot
+    that matches it.
     """
     file, relative = _prepare(meta, path, message, git)
-    then = (
-        f"then merge pull request {pull.url}"
-        if pull.url
-        else f"then open a pull request for {pull.branch}, and merge it"
-    )
+    if then is None and pull.url:
+        then = f"then merge pull request {pull.url}"
+    if then is None:
+        then = f"then open a pull request for {pull.branch}, and merge it"
     return Record(
         str(relative),
         "INFO",
@@ -319,30 +351,30 @@ def _ready_onto(
 
 
 def _ready_alone(
-    meta: Path,
-    path: Path,
-    message: str,
-    git: Run,
-    commit: ConfigCommit,
-    name: str,
-    at: str,
+    meta: Path, path: Path, message: str, git: Run, name: str, at: str
 ) -> Record:
     """
     Return the record that puts a snapshot without a config change in its own PR.
 
-    A refusal on drift and a run with only notes change no config,
-    so their snapshot goes on a branch of its own from the default branch.
+    Once the config has merged, a refusal on drift and a run with only notes
+    change no config, so their snapshot goes on a branch of its own
+    (``snapshot_branch``), made from the commit checked out, which is the
+    default branch's newest: the modified snapshot carries over, and no command
+    switches to another commit with it in the working tree.
     """
     file, relative = _prepare(meta, path, message, git)
-    # DECISION:SCOPE — the branch is named after the repository and the run's time,
-    # so two such snapshots never share one.
-    branch = f"snapshot-{name}-{at.replace('-', '').replace(':', '')[:-3]}Z"
+    branch = snapshot_branch(meta, name, at)
+    ticket = ""
+    if TICKET in branch:
+        ticket = (
+            f", {TICKET} being the number of the ticket the pull request references"
+        )
     return Record(
         str(relative),
         "INFO",
         "the snapshot changes no config, so it goes in a pull request of its own:"
-        f" git -C {meta} switch -c {branch} {commit.default_branch}"
+        f" git -C {meta} switch -c {branch}"
         f" && git -C {meta} add {relative} && git -C {meta} commit -F {file}"
         f" && git -C {meta} push -u origin {branch};"
-        " then open a pull request of its own for it, and merge it",
+        f" then open a pull request of its own for it{ticket}, and merge it",
     )

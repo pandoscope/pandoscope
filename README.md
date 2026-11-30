@@ -391,7 +391,9 @@ with the steps that ran, and prints the commands that commit it onto the same br
 with a prepared message; its last line names the pull request to merge,
 so the default branch gets the config and the snapshot that matches it.
 A snapshot without a config change (a refusal on drift, a run with only notes)
-goes in a pull request of its own.
+goes onto the config pull request's branch while that pull request is open,
+and in a pull request of its own once the config has merged,
+on a branch that follows the config repository's branch pattern.
 A rerun from the same config pull request's branch resumes where the last run stopped.
 
 `status` and `apply` share their exit codes:

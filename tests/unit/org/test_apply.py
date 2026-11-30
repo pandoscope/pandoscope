@@ -6,6 +6,8 @@ The repository is a new private member repository of an org on GitHub Free.
 
 from __future__ import annotations
 
+import json
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -388,18 +390,57 @@ def test_a_branch_without_the_default_branch_s_newest_commit_is_refused(
     assert forge.writes() == []
 
 
-def test_a_drift_refusal_s_snapshot_goes_in_a_pull_request_of_its_own(
+def test_a_drift_refusal_s_snapshot_goes_onto_the_open_config_pull_request(
     tmp_path: Path,
 ) -> None:
+    """Finding 7 of the trial of #86: not a branch of its own from the default."""
     meta, forge = applied(tmp_path)
     forge.repos["lean"].variables["LABELS_SYNC_ENABLED"] = "false"
 
     run = Run(meta, forge, tmp_path / "w")
 
     last = run.records()[-1].text
-    assert f"git -C {meta} switch -c snapshot-lean-20261130T1200Z origin/main" in last
-    assert "push -u origin snapshot-lean-20261130T1200Z" in last
-    assert last.endswith("open a pull request of its own for it, and merge it")
+    assert "onto config-lean" in last
+    assert "switch" not in last
+    assert f"git -C {meta} push origin config-lean" in last
+    assert last.endswith("then run apply again")
+
+
+PATTERN = r"claude/((?:[a-z][a-z0-9]*?)?\d+(?:-(?:[a-z][a-z0-9]*?)?\d+)*)-"
+
+
+def merged(meta: Path, forge: FakeForge) -> None:
+    """Merge the config pull request ``meta`` is on, and check out the default."""
+    keywords = meta / ".github" / "reference-keywords.json"
+    keywords.parent.mkdir()
+    keywords.write_text(json.dumps({"branch_pattern": PATTERN}))
+    commit_all(meta, "chore: the ticket gate's keywords")
+    git(meta, "push", "-q", "origin", "HEAD:main")
+    git(meta, "fetch", "-q", "origin")
+    git(meta, "switch", "-q", "main")
+    git(meta, "merge", "-q", "--ff-only", "origin/main")
+    forge.default_head = git(meta, "rev-parse", "HEAD")
+    forge.pulls.clear()
+
+
+def test_after_the_merge_the_snapshot_goes_in_a_pull_request_of_its_own(
+    tmp_path: Path,
+) -> None:
+    """Finding 7 of the trial of #86: the branch follows the config's pattern."""
+    meta, forge = applied(tmp_path)
+    merged(meta, forge)
+    forge.repos["lean"].variables["LABELS_SYNC_ENABLED"] = "false"
+
+    run = Run(meta, forge, tmp_path / "w", pull=False)
+
+    assert run.code == 1
+    last = run.records()[-1].text
+    branch = "claude/<ticket>-snapshot-lean-20261130T1200Z"
+    assert f"git -C {meta} switch -c {branch} &&" in last
+    assert "origin/main &&" not in last
+    assert f"push -u origin {branch}" in last
+    assert re.match(PATTERN, branch.replace("<ticket>", "7"))
+    assert "<ticket>" in last.split("; then ")[-1]
 
 
 def test_the_uncommitted_refusal_names_the_snapshot_when_it_is_the_only_change(
