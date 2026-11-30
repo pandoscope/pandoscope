@@ -99,6 +99,12 @@ def existing_entries(
         print("the forge does not hold these fields, asked next:")
         for entry, wanted in missing:
             print(f"  {org}/{entry['name']}: {wanted}")
+        if any(wanted == "purpose" for _, wanted in missing):
+            # Finding 10 (c) of the trial of #86: the forge keeps its descriptions.
+            print(
+                f"the answers go into {ORG_FILE} only; setting the repositories'"
+                " descriptions on the forge is a separate step"
+            )
         for entry, wanted in missing:
             entry[wanted] = ask(f"{wanted} of {org}/{entry['name']}: ").strip()
     return entries

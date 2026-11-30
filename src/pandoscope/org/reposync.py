@@ -175,7 +175,7 @@ def _create(owner: str, repo: Repo, run: Run, *, dry_run: bool) -> StepReport:
     """
     login = forge.caller(run)
     if dry_run:
-        unseen = f"not visible to {login}: absent, or private and unreadable"
+        unseen = f"not visible to {login}: {forge.unseen(owner, login, run)}"
         return StepReport("exists", "would create", [unseen])
     try:
         forge.create_repo(owner, repo, run)

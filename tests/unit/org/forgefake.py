@@ -232,6 +232,8 @@ class FakeForge:
             ]
             return json.dumps([items])
         if parts[1] == "memberships" and parts[2] in self.members:
+            if rest == ["--jq", ".role"]:
+                return f"{self.members[parts[2]]}\n"
             return json.dumps({"state": "active", "role": self.members[parts[2]]})
         raise RuntimeError(f"command failed (exit 1): gh api orgs\n{NOT_FOUND}")
 

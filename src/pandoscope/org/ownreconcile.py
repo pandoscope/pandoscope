@@ -147,6 +147,7 @@ def reconcile_step(
     Return the reconcile step: ``reconcile_own``, reported, with ``undeclared_traits``.
 
     A trait line makes a converged step MANUAL; it never makes one DRIFT.
+    A dry run's collaborators sync with nothing to change says so, with its rule.
     ``limited`` names the settings the org's plan does not apply on a repository
     (``checks.plan_settings``): a line that sets one is a NOTE of the plan's limit.
     """
@@ -157,6 +158,8 @@ def reconcile_step(
         outcomes = [
             plan_limited(f"{owner}/{repo.name}", outcome, keys) for outcome in outcomes
         ]
+        if dry_run:
+            outcomes = [_said(outcome, conf, repo) for outcome in outcomes]
         report = reconcile_report(outcomes)
         traits = undeclared_traits(conf, repo)
         if not traits:
@@ -167,6 +170,45 @@ def reconcile_step(
         return StepReport("reconcile", state, [*traits, *report.lines])
 
     return step
+
+
+def collaborator_rule(conf: OrgConf, repo: Repo) -> str:
+    """
+    Say which collaborators the collaborators sync holds on ``repo``, and at what.
+
+    It holds roles only on a private repository whose rules set the switch
+    variable (repo-collaborators.conf: SWITCH).
+    """
+    switched = [
+        rule
+        for rule in rules_for(conf, repo.name)
+        if rule.kind == "var" and rule.name == conf.switch
+    ]
+    if not (repo.private and switched):
+        return (
+            "none; the collaborators sync holds roles only on"
+            f" a private repository that carries {conf.switch}"
+        )
+    return (
+        "every direct non-owner collaborator held at"
+        f" {conf.managed_role}; access through membership of {conf.org},"
+        " as the agent's, is left as it is"
+        f" (repo-collaborators.conf: SWITCH={conf.switch},"
+        f' set here by "{switched[0].entry}")'
+    )
+
+
+def _said(outcome: Outcome, conf: OrgConf, repo: Repo) -> Outcome:
+    """
+    Return ``outcome``, a collaborators sync with nothing to change saying so.
+
+    Finding 10 (a) of the trial of #86: the plan names the collaborators
+    also when there is nothing to change.
+    """
+    if outcome.name != "collaborators" or outcome.code != 0 or outcome.lines:
+        return outcome
+    line = f"OK nothing to change; the rule: {collaborator_rule(conf, repo)}"
+    return Outcome(outcome.name, 0, [line])
 
 
 def plan_limited(full: str, outcome: Outcome, keys: list[str]) -> Outcome:

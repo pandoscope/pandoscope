@@ -182,7 +182,9 @@ def test_a_reconciler_that_could_not_read_is_unread_and_the_check_still_runs(
     assert report.grade == NOT_VERIFIED
     assert "not read: the credentials reconciler" in report.head
     assert "FAILED" not in [r.state for r in report.records]
-    reconcile = [r for r in report.records if r.what == "o/lean reconcile"]
+    reconcile = [
+        r for r in report.records if r.what == "o/lean reconcile" and r.state != "OK"
+    ]
     assert {r.state for r in reconcile} == {"UNREAD"}
     assert {r.who for r in reconcile} == {"nobody"}
     assert any(CANNOT_READ.removeprefix("error: ") in r.text for r in reconcile)
@@ -418,3 +420,34 @@ def test_a_meta_without_the_unread_contract_is_refused_before_any_forge_call(
     with pytest.raises(ValueError, match="SYNC_REPOS_CONTRACT=2"):
         Run(meta, forge, tmp_path / "w", pull=False)
     assert forge.calls == []
+
+
+def test_the_plan_has_a_collaborators_line_when_there_is_nothing_to_change(
+    tmp_path: Path,
+) -> None:
+    """Finding 10 (a) of the trial of #86."""
+    meta, forge, _ = applied(tmp_path)
+
+    report, _ = status(meta, forge, tmp_path)
+
+    lines = [r for r in report.records if r.text.startswith("collaborators: ")]
+    assert [r.state for r in lines] == ["OK"]
+    assert lines[0].what == "o/lean reconcile"
+    assert lines[0].text.startswith("collaborators: OK nothing to change")
+    assert report.code == 0
+
+
+def test_for_an_owner_of_the_org_an_unseen_repository_is_absent(
+    tmp_path: Path,
+) -> None:
+    """Finding 10 (b) of the trial of #86: no 'or private and unreadable' hedge."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+    forge.members["principal"] = "admin"
+
+    report, _ = status(meta, forge, tmp_path)
+
+    assert report.records[0].text == (
+        "absent in the snapshot; not visible to principal"
+        " (absent: an owner of o sees every repository of it); config declares it"
+    )
+    assert not any("unreadable" in r.text for r in report.records)

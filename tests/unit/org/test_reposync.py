@@ -229,7 +229,9 @@ def test_dry_run_reports_every_change_and_makes_none(tmp_path: Path) -> None:
     assert reports["first commit"].state == "would stamp"
     ls_remote = ("git", "ls-remote", TEMPLATE_URL)
     scopes = ("gh", "api", "--include")
-    assert [cmd[:3] for cmd in fake.commands()] == [VIEW, ls_remote, scopes, USER]
+    owner = ("gh", "api", "orgs/o/memberships/principal")
+    expected = [VIEW, ls_remote, scopes, USER, owner]
+    assert [cmd[:3] for cmd in fake.commands()] == expected
     assert stamp.calls == []
 
 

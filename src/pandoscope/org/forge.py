@@ -156,6 +156,38 @@ def caller(run: Run) -> str:
     return run(["gh", "api", "user", "--jq", ".login"], None).strip()
 
 
+def owns(owner: str, login: str, run: Run) -> bool:
+    """
+    Return whether ``login`` is an owner of the org ``owner``.
+
+    False for a member, for a login the org's memberships do not show,
+    and for an ``owner`` that is a user account (the forge answers 404 or 403).
+    Raises what ``run`` raises for any other refusal.
+    """
+    try:
+        role = run(
+            ["gh", "api", f"orgs/{owner}/memberships/{login}", "--jq", ".role"], None
+        )
+    except RuntimeError as error:
+        if "HTTP 404" in str(error) or "HTTP 403" in str(error):
+            return False
+        raise
+    return role.strip() == "admin"
+
+
+def unseen(owner: str, login: str, run: Run) -> str:
+    """
+    Say what a repository of ``owner`` that ``login`` does not see is.
+
+    An owner of the org sees every repository of it, so for one it is absent;
+    for anyone else it is absent, or private and unreadable.
+    Raises what ``owns`` raises.
+    """
+    if owns(owner, login, run):
+        return f"absent: an owner of {owner} sees every repository of it"
+    return "absent, or private and unreadable"
+
+
 def token_scopes(run: Run) -> list[str] | None:
     """
     Return the OAuth scopes of the token gh uses, as the forge names them.

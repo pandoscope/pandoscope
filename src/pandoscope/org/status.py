@@ -119,9 +119,10 @@ def status_repo(
     live = snapshot.take(member.org, member.repo.name, run)
     records: list[Record] = []
     if not live["present"] and not (committed and committed.get("present")):
+        why = forge.unseen(member.org, login, run)
         text = (
-            f"absent in the snapshot; not visible to {login}"
-            " (absent, or private and unreadable); config declares it"
+            f"absent in the snapshot; not visible to {login} ({why});"
+            " config declares it"
         )
         records.append(Record(member.full, "CHANGE", text, "present", "not visible"))
     else:

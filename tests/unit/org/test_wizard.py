@@ -145,7 +145,13 @@ def test_a_first_org_file_lists_every_repository_of_the_live_listing(
         "direct_pushes": True,
     }
     out = capsys.readouterr().out
-    assert "o/waybill: purpose" in out.split("purpose of o/waybill")[0]
+    asked = out.split("purpose of o/waybill")[0]
+    assert "o/waybill: purpose" in asked
+    # Finding 10 (c) of the trial of #86: where the answers go.
+    assert (
+        "the answers go into org.yml only; setting the repositories' descriptions"
+        " on the forge is a separate step"
+    ) in asked
     assert fake.writes() == []
 
 

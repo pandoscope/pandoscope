@@ -25,7 +25,12 @@ from pandoscope.org.checks import PUSH
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, Member, config_commit
 from pandoscope.org.orgconf import OrgConf, Rule, rules_for
-from pandoscope.org.ownreconcile import SECRETS_DIR, own_conf, undeclared_traits
+from pandoscope.org.ownreconcile import (
+    SECRETS_DIR,
+    collaborator_rule,
+    own_conf,
+    undeclared_traits,
+)
 from pandoscope.org.plan import Repo
 from pandoscope.org.seed import resolve_template_ref
 from pandoscope.stamp import TEMPLATE_URL
@@ -74,7 +79,7 @@ def screen(
     lines += _entry(repo, sources or {})
     rules = rules_for(conf, repo.name)
     lines += [_rule_line(rule, member) for rule in rules]
-    lines += _collaborators(conf, rules, repo)
+    lines += _collaborators(conf, repo)
     lines += [
         f"app {app}: the repository joins its installation"
         " (actions-credentials.conf: MANAGED_APPS)"
@@ -133,22 +138,8 @@ def _rule_line(rule: Rule, member: Member) -> str:
     return f"{label} {rule.name} = {rule.value} {source}"
 
 
-def _collaborators(conf: OrgConf, rules: list[Rule], repo: Repo) -> list[str]:
-    switched = [
-        rule for rule in rules if rule.kind == "var" and rule.name == conf.switch
-    ]
-    if not (repo.private and switched):
-        return [
-            "collaborator rule: none; the collaborators sync holds roles only on"
-            f" a private repository that carries {conf.switch}"
-        ]
-    return [
-        "collaborator rule: every direct non-owner collaborator held at"
-        f" {conf.managed_role}; access through membership of {conf.org},"
-        " as the agent's, is left as it is"
-        f" (repo-collaborators.conf: SWITCH={conf.switch},"
-        f' set here by "{switched[0].entry}")'
-    ]
+def _collaborators(conf: OrgConf, repo: Repo) -> list[str]:
+    return [f"collaborator rule: {collaborator_rule(conf, repo)}"]
 
 
 def _siblings(conf: OrgConf, member: Member) -> list[str]:
