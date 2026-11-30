@@ -119,3 +119,46 @@ def test_the_default_template_ref_is_the_release_with_the_readme_seed() -> None:
     """v5.1.0 carries agentic-engineering-template#342 (#77)."""
     args = build_parser().parse_args(["apply", "repo", "lean"])
     assert args.template_ref == "v5.1.0"
+
+
+def apply_cli(meta: Path, fake: FakeForge, *, approve: bool) -> int:
+    args = build_parser().parse_args(["apply", "repo", "lean", "--meta", str(meta)])
+    return run_apply_repo(
+        args,
+        run=fake,
+        git=local_git,
+        exec_=ForgeExec(fake),
+        stamp_with=stamp_answers,
+        now=lambda: NOW,
+        confirm=(lambda: True) if approve else None,
+    )
+
+
+def test_each_phase_of_apply_starts_with_a_heading_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Plan and result never run together in the text output (#86 review, 7)."""
+    meta, fake = make_meta(tmp_path), FakeForge()
+
+    assert apply_cli(meta, fake, approve=True) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1] == "plan:"
+    result = lines.index("result:")
+    assert lines[result - 1].startswith(("o/lean check: ", "NOTE     o/lean check: "))
+    assert lines[result + 1].startswith("DONE     o/lean exists")
+
+
+def test_a_refusal_says_so_before_its_drift_lines(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, fake = make_meta(tmp_path), FakeForge()
+    assert Run(meta, fake, tmp_path / "w").code == 0
+    commit_all(meta, "chore(snapshot): o/lean after apply")
+    fake.repos["lean"].variables["LABELS_SYNC_ENABLED"] = "false"
+
+    assert apply_cli(meta, fake, approve=True) == 1
+
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[1] == "refused:"
+    assert lines[2].startswith("DRIFT    o/lean variables LABELS_SYNC_ENABLED")

@@ -77,10 +77,8 @@ def run_status_repo(
             workdir=Path(args.workdir or scratch),
             now=now,
         )
-    show = printer(member, as_json=args.json)
-    show(report.head, [])
-    if report.records:
-        show("records", report.records)
+    printer(member, as_json=args.json)(report.head, [])
+    print_records(report.records, as_json=args.json)
     return report.code
 
 
@@ -154,6 +152,9 @@ def printer(member: Member, *, as_json: bool) -> Show:
 
     A first line alone (no records) is the report's head;
     as JSON it is a record of its own, so every line of the output is one object.
+    A phase with records is named by its first line: in text,
+    a heading line of its own (``plan:``, ``refused:``, ``result:``),
+    so one phase never runs into the next.
     """
 
     def show(head: str, records: list[Record]) -> None:
@@ -161,10 +162,17 @@ def printer(member: Member, *, as_json: bool) -> Show:
             head_record = Record(member.full, "INFO", head, grade=_grade(head))
             print(render_json(head_record) if as_json else head)
             return
-        for record in records:
-            print(render_json(record) if as_json else render_text(record))
+        if not as_json:
+            print(f"{head}:")
+        print_records(records, as_json=as_json)
 
     return show
+
+
+def print_records(records: list[Record], *, as_json: bool) -> None:
+    """Print each record on a line of its own: as JSON, or as text."""
+    for record in records:
+        print(render_json(record) if as_json else render_text(record))
 
 
 def _grade(head: str) -> str:
