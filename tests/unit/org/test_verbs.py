@@ -176,3 +176,48 @@ def test_force_is_a_flag_of_apply_alone() -> None:
     assert args.force
     with pytest.raises(SystemExit):
         build_parser().parse_args(["status", "repo", "lean", "--force"])
+
+
+def test_without_an_org_file_status_names_the_open_config_pull_request(
+    tmp_path: Path,
+) -> None:
+    """Finding 9 of the trial of #86: the refusal on the default branch."""
+    meta, fake = make_meta(tmp_path, org_yml=None), FakeForge()
+    fake.pulls.append(
+        {
+            "number": 3,
+            "html_url": "https://github.com/o/meta/pull/3",
+            "head": {"ref": "claude/9-first-org-file", "sha": "d" * 40},
+            "files": [{"filename": "org.yml", "status": "added"}],
+        }
+    )
+    fake.pulls.append(
+        {
+            "number": 2,
+            "html_url": "https://github.com/o/meta/pull/2",
+            "head": {"ref": "docs", "sha": "e" * 40},
+            "files": [{"filename": "README.md", "status": "modified"}],
+        }
+    )
+
+    with pytest.raises(ValueError, match="before the first config pull request") as e:
+        status(meta, fake)
+
+    said = str(e.value)
+    assert f"{meta} has no org.yml on main" in said
+    assert (
+        "run from branch claude/9-first-org-file of pull request"
+        " https://github.com/o/meta/pull/3, which adds it"
+    ) in said
+    assert fake.writes() == []
+
+
+def test_without_an_org_file_or_a_pull_request_adding_one_init_is_named(
+    tmp_path: Path,
+) -> None:
+    meta, fake = make_meta(tmp_path, org_yml=None), FakeForge()
+
+    with pytest.raises(ValueError, match="no open pull request of o/meta adds it") as e:
+        status(meta, fake)
+
+    assert f"pandoscope init repo --meta {meta}" in str(e.value)

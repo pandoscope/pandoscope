@@ -16,8 +16,9 @@ from pathlib import Path
 
 from pandoscope.org import forge, reconcile
 from pandoscope.org.apply import Confirm, Show, apply_repo
+from pandoscope.org.configpull import adding, config_repo
 from pandoscope.org.effective import screen
-from pandoscope.org.member import Member, resolve
+from pandoscope.org.member import ORG_FILE, Member, resolve
 from pandoscope.org.orgconf import read_org_conf
 from pandoscope.org.records import Record, render_json, render_text
 from pandoscope.org.seed import Stamp
@@ -67,7 +68,7 @@ def run_status_repo(
     Raises ValueError for refused input: a refused flag, a standalone repository,
     or a member that cannot be resolved.
     """
-    member = _member(args)
+    member = _member(args, run, git)
     with tempfile.TemporaryDirectory(prefix="pandoscope-status-") as scratch:
         report = status_repo(
             member,
@@ -101,7 +102,7 @@ def run_apply_repo(
     Raises ValueError for refused input, as ``run_status_repo``,
     and for uncommitted config.
     """
-    member = _member(args)
+    member = _member(args, run, git)
     with tempfile.TemporaryDirectory(prefix="pandoscope-apply-") as scratch:
         return apply_repo(
             member,
@@ -226,11 +227,13 @@ def _grade(head: str) -> str:
     return grade if found else "verified"
 
 
-def _member(args: argparse.Namespace) -> Member:
+def _member(args: argparse.Namespace, run: forge.Run, git: forge.Run) -> Member:
     """
     Return the member repository ``args`` names, refusing the generated confs' flags.
 
-    Raises ValueError for such a flag, and what ``resolve`` raises.
+    Raises ValueError for such a flag; for a config checkout without an org file,
+    naming the open pull request that adds one (``_no_org_file``);
+    and what ``resolve`` raises.
     """
     given = [
         f"--{flag.replace('_', '-')}"
@@ -243,4 +246,36 @@ def _member(args: argparse.Namespace) -> Member:
             " with its org's own settings files and secrets directory, unchanged"
         )
         raise ValueError(msg)
+    checkout = Path(args.meta) if args.meta else None
+    if checkout and not Path(args.target).is_file():
+        if not (checkout / ORG_FILE).exists():
+            raise ValueError(_no_org_file(checkout, run, git))
     return resolve(args.target, args.meta)
+
+
+def _no_org_file(checkout: Path, run: forge.Run, git: forge.Run) -> str:
+    """
+    Say why ``checkout`` has no org file, and where to run from instead.
+
+    Before the first config pull request merges, the default branch holds no
+    org file; the branch of an open pull request that adds it does
+    (finding 9 of the trial of #86).
+    Raises what ``run`` and ``git`` raise.
+    """
+    branch = git(["git", "-C", str(checkout), "branch", "--show-current"], None)
+    repo = config_repo(checkout, git)
+    said = (
+        f"{checkout} has no {ORG_FILE} on {branch.strip() or 'the commit checked out'}:"
+        " this is the state before the first config pull request merges;"
+    )
+    pulls = adding(repo, ORG_FILE, run=run)
+    if not pulls:
+        return (
+            f"{said} no open pull request of {repo} adds it:"
+            f" `pandoscope init repo --meta {checkout}` writes the org's first one"
+        )
+    where = "; or ".join(
+        f"run from branch {pull.branch} of pull request {pull.url}, which adds it"
+        for pull in pulls
+    )
+    return f"{said} {where}"

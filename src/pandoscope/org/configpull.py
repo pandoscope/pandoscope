@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass
+from pathlib import Path
 
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ConfigCommit, Member
@@ -50,6 +51,74 @@ class ConfigPull:
     head: str | None = None
 
 
+def config_repo(meta: Path, git: Run) -> str:
+    """
+    Return the config repository ``meta`` is a clone of, as ``<owner>/<name>``.
+
+    Raises ValueError when origin names no repository on the forge.
+    """
+    url = git(["git", "-C", str(meta), "config", "--get", "remote.origin.url"], None)
+    found = FORGE_URL.search(url.strip())
+    if not found:
+        msg = (
+            f"{meta}'s origin ({url.strip()}) names no repository on the forge;"
+            " status and apply run from a clone of the org's config repository"
+        )
+        raise ValueError(msg)
+    return found["slug"]
+
+
+def adding(repo: str, path: str, *, run: Run) -> list[ConfigPull]:
+    """
+    Return each open pull request of ``repo`` that adds the file ``path``.
+
+    Raises what ``run`` raises.
+    """
+    pages = json.loads(
+        run(
+            [
+                "gh",
+                "api",
+                "--paginate",
+                "--slurp",
+                f"repos/{repo}/pulls?state=open&per_page=100",
+            ],
+            None,
+        )
+    )
+    found = []
+    for pull in (pull for page in pages for pull in page):
+        files = json.loads(
+            run(
+                [
+                    "gh",
+                    "api",
+                    "--paginate",
+                    "--slurp",
+                    f"repos/{repo}/pulls/{pull['number']}/files?per_page=100",
+                ],
+                None,
+            )
+        )
+        added = [
+            item
+            for page in files
+            for item in page
+            if item["filename"] == path and item["status"] == "added"
+        ]
+        if added:
+            found.append(
+                ConfigPull(
+                    repo,
+                    str(pull["head"]["ref"]),
+                    int(pull["number"]),
+                    str(pull["html_url"]),
+                    str(pull["head"]["sha"]),
+                )
+            )
+    return found
+
+
 def config_pull(
     member: Member, commit: ConfigCommit, *, run: Run, git: Run
 ) -> ConfigPull:
@@ -60,15 +129,7 @@ def config_pull(
     and when the branch lacks the newest commit of the default branch on the forge.
     """
     meta = member.meta
-    url = git(["git", "-C", str(meta), "config", "--get", "remote.origin.url"], None)
-    found = FORGE_URL.search(url.strip())
-    if not found:
-        msg = (
-            f"{meta}'s origin ({url.strip()}) names no repository on the forge;"
-            " apply runs from a clone of the org's config repository"
-        )
-        raise ValueError(msg)
-    repo = found["slug"]
+    repo = config_repo(meta, git)
     default = commit.default_branch.removeprefix("origin/")
     newest = json.loads(run(["gh", "api", f"repos/{repo}/branches/{default}"], None))
     sha = newest["commit"]["sha"]

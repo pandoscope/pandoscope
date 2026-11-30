@@ -190,9 +190,14 @@ class FakeForge:
         if tail == ["pulls"]:
             query = path.split("?", 1)[1] if "?" in path else ""
             fields = dict(item.split("=", 1) for item in query.split("&") if item)
-            ref = fields.get("head", ":").split(":", 1)[1]
+            if "head" not in fields:
+                return json.dumps([self.pulls])
+            ref = fields["head"].split(":", 1)[1]
             found = [pull for pull in self.pulls if pull["head"]["ref"] == ref]
             return json.dumps([found])
+        if len(tail) == 3 and tail[0] == "pulls" and tail[2] == "files":
+            pull = next(p for p in self.pulls if str(p["number"]) == tail[1])
+            return json.dumps([pull.get("files", [])])
         if len(tail) == 3 and tail[0] == "commits" and tail[2] == "check-runs":
             runs = [
                 {
