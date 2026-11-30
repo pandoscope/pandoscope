@@ -325,46 +325,58 @@ pandoscope init repo --meta ~/src/meta --name lean --kind code \
 
 It asks only what the flags and the org file leave open:
 the name, kind, purpose and visibility, and the agent login when the org file names none.
-It writes the entry into `org.yml`;
-an **org** without one gets a first `org.yml` that lists every repository of its live listing,
+An **org** without an `org.yml` gets a first one that lists every repository of its live listing,
 with each field the forge does not hold asked on one screen.
-Its last screen shows what the repository would get from the config as it stands:
+Its last screen shows the entry itself first, each field with where it came from (a flag, or asked),
+then what the repository would get from the config as it stands:
 each setting, variable, secret file (present or missing, never read),
 protection rule, collaborator rule and app, with the conf entry it comes from;
 what siblings of the same kind get that it does not;
 the template ref, the commit it resolves to and every **stamp** answer, defaults included;
 the agent's access and what grants it; the person's steps and the notes.
+It asks for one confirmation of that screen, and only then writes the entry into `org.yml`,
+keeping the file's comments and order;
+without a terminal it shows the screen and writes nothing.
 Its last line is the `apply` command to run
-once the entry has reached the config's default branch through a pull request.
+from the branch of the entry's config pull request, once an approver approved it.
 
 ### `pandoscope status repo NAME --meta META`
 
 How a member repository stands against its config.
 It never changes anything, neither on the forge nor in local files.
-Its first line names the **org**, the config commit and the grade:
+Its first line names the **org**, the config commit
+(and says when the entry is not committed yet) and the grade:
 `verified` when it read the forge in this run;
+`not verified` when it read only part of it, naming what it could not read
+(a section the caller may not read, or a reconciler whose read was refused, each an `UNREAD` line that nobody has to act on);
 `as of the snapshot` when it could not, naming the snapshot's commit and when it was taken;
 `unknown` without a snapshot, or when config or snapshot changed since the last `apply`.
 Then one line per record: what `apply` would do, step by step,
 drift of the forge from the committed snapshot
 (`DRIFT` where `apply` writes, `NOTE` elsewhere),
 and a `NOTE` per secret with its update time, since a secret's value cannot be read.
+It compares the forge with the committed snapshot,
+and says when the working tree holds a newer one that waits to be committed.
 A repository the caller does not see is reported as
 `absent in the snapshot; not visible to <caller> (absent, or private and unreadable); config declares it`,
 followed by what `apply` would do.
 
 ### `pandoscope apply repo NAME --meta META`
 
-The only command that writes to the forge, run at the owner's terminal.
-It refuses a config checkout with uncommitted changes,
-prints the config commit it applies and says when that commit is not on the default branch.
+The only command that writes to the forge, run at the owner's terminal
+from the branch of the config pull request, before the merge.
+It refuses a config checkout with uncommitted changes (naming the snapshot when that is the only one),
+and a branch that lacks the newest commit of the default branch;
+it prints the config commit it applies, the branch and its pull request.
 It refuses, before any write, when the forge differs from the committed snapshot
 `snapshot/<name>.yml` in what it would write;
 the refusal updates the snapshot and prints the drift, ready to review and commit.
 A repository created outside the tool is such drift.
-Then it shows the plan, one line per change,
-and asks for approval at a terminal;
-without one it stops after the plan and says approval is needed.
+Then it shows the plan, one line per change, each deletion a `DELETE` line of its own.
+It writes nothing until an approver the org file names approved the pull request
+for the config the branch holds;
+then it asks for approval at a terminal,
+and without one it stops after the plan and says approval is needed.
 The run creates the repository, **stamps** `main`'s first commit at the full commit
 `--template-ref` resolves to (the **stamp** passes its own hooks first),
 reconciles it with meta's own scripts, confs and secrets directory
@@ -372,16 +384,21 @@ narrowed with `SYNC_REPOS=only:<name>`,
 and checks it.
 A secret that is missing is set; one that exists is left alone.
 It ends by writing the snapshot of what it acted on, also when a step failed,
-with the steps that ran, and prints the commands that commit it with a prepared message.
-A rerun of the same config resumes where the last run stopped.
+with the steps that ran, and prints the commands that commit it onto the same branch
+with a prepared message; its last line names the pull request to merge,
+so the default branch gets the config and the snapshot that matches it.
+A snapshot without a config change (a refusal on drift, a run with only notes)
+goes in a pull request of its own.
+A rerun from the same config pull request's branch resumes where the last run stopped.
 
 `status` and `apply` share their exit codes:
 0 verified equal, notes allowed;
-1 a difference, or someone has to act (`MISSING`, `MANUAL`, `DRIFT`, a skipped or failed step, approval needed);
+1 a difference, or someone has to act (`CHANGE`, `DELETE`, `MISSING`, `MANUAL`, `DRIFT`, a skipped or failed step, approval needed);
 2 refused input;
-3 nothing known to differ, but not verified against the forge.
+3 nothing known to differ, but not verified against the forge, or only part of it read.
 A limit of the forge's plan that nobody can change, such as rulesets on a private repository under GitHub Free, is a `NOTE`.
-Both take `--json`: one JSON record per line with `what`, `state`, `text`, `desired`, `observed`, `grade` and `who` can act.
+Both take `--json`: one JSON record per line with `what`, `state`, `text`, `desired`, `observed`, `grade` and `who` can act;
+a change that waits on the owner's approval is the owner's.
 They refuse `--secrets`, `--release-bot-app`, `--release-bot-client-id` and `--board-url`:
 the **org**'s own settings files name all of that.
 A repository with a config file of its own (`pandoscope.yml`) is a standalone repository,
