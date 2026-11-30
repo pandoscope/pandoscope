@@ -72,6 +72,14 @@ SCRIPTS = (
 )
 
 
+# The agent's public SSH signing key, as the forge lists it (an example, no real key).
+AGENT_KEY = (
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleAgentSigningKeyForTests0000 helper-bot"
+)
+# The agent's id on the forge, and the noreply address the stamp commit carries.
+AGENT_ID = 4242
+AGENT_IDENTITY = f"helper-bot <{AGENT_ID}+helper-bot@users.noreply.github.com>"
+
 # Where the config repository of org o lives on the forge.
 CONFIG_URL = "https://github.com/o/meta.git"
 
@@ -112,6 +120,12 @@ def make_meta(root: Path, org_yml: str | None = ORG_YML) -> Path:
     git(meta, "config", f"url.{root / 'origin.git'}.insteadOf", CONFIG_URL)
     (meta / ".secrets").mkdir()
     (meta / ".secrets" / "LABELS_TOKEN").write_text("t\n")
+    # The agent's signing key on the owner's device (signer.AGENT_GITCONFIG).
+    key = meta / ".secrets" / "agent_signing.pub"
+    key.write_text(f"{AGENT_KEY}\n")
+    (meta / ".secrets" / "agent.gitconfig").write_text(
+        f"[gpg]\n\tformat = ssh\n[user]\n\tsigningkey = {key}\n"
+    )
     return meta
 
 

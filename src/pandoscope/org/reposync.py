@@ -18,6 +18,7 @@ from pandoscope.org.forge import Run
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Outcome
 from pandoscope.org.seed import Stamp, resolve_template_ref, stamp_first_commit
+from pandoscope.org.signer import Signer
 
 # How the forge refuses a create whose name the owner already holds,
 # and a create the caller has no right to (lower case, as matched).
@@ -49,6 +50,7 @@ def repo_steps(
     dry_run: bool = False,
     reconcile_needs: Callable[[Repo], list[str]] | None = None,
     check_needs: Callable[[Repo], list[str]] | None = None,
+    signer: Callable[[], Signer] | None = None,
 ) -> list[StepReport]:
     """
     Bring ``owner/repo`` to ``repo``, one step at a time; return one report per step.
@@ -62,12 +64,15 @@ def repo_steps(
     Under ``dry_run``, a repo that does not exist yet is neither reconciled nor checked;
     ``reconcile_needs`` and ``check_needs`` then say, without a forge call,
     what those steps will need of it, and the template ref is still resolved.
+    ``signer``, where given, names who authors and signs the stamp commit;
+    it is asked before anything is written, and only when a stamp is due.
 
     Each step checks state first and acts only when the state differs.
     ``dry_run`` reports every change and makes none.
     A step that fails is reported as FAILED, after the steps already done,
     and stops the run.
-    Raises ValueError, before any change, when the template has no ``template_ref``.
+    Raises ValueError, before any change, when the template has no ``template_ref``,
+    and what ``signer`` raises.
     """
     try:
         present = forge.repo_present(owner, repo.name, run)
@@ -85,6 +90,9 @@ def repo_steps(
         # so a push the forge would refuse leaves no empty repository behind.
         lines = [f"at {template_ref}, commit {commit}", *scope]
         return [StepReport("first commit", "MANUAL", lines)]
+    # The ruling on finding 3 of the trial of #86: a stamp the signer cannot
+    # sign is refused before the create, never committed as someone else.
+    signed = signer() if signer and unstamped and not dry_run else None
     if present:
         exists = StepReport("exists", "exists")
     else:
@@ -107,6 +115,7 @@ def repo_steps(
                 names,
                 commit,
                 scope,
+                signed,
                 dry_run=dry_run,
             )
         )
@@ -295,6 +304,7 @@ def _first_commit(
     names: list[str],
     commit: str | None,
     scope: list[str],
+    signer: Signer | None,
     *,
     dry_run: bool,
 ) -> StepReport:
@@ -331,5 +341,5 @@ def _first_commit(
         return StepReport("first commit", "MANUAL", lines)
     if dry_run:
         return StepReport("first commit", "would stamp", lines)
-    stamp_first_commit(owner, repo, workdir, run, stamp, template_ref, commit)
+    stamp_first_commit(owner, repo, workdir, run, stamp, template_ref, commit, signer)
     return StepReport("first commit", "stamped", lines)

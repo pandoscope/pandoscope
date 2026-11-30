@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from .fakes import TEMPLATE_REFS
+from .metafixture import AGENT_ID, AGENT_KEY
 
 LOGIN = "principal"
 NOT_FOUND = "stderr: Not Found (HTTP 404)"
@@ -90,6 +91,11 @@ class FakeForge:
         self.plan: str | None = "free"
         # The reads under a repository this login may not do, as "hooks".
         self.refused: set[str] = set()
+        # Each account's SSH signing keys on the forge, and its id.
+        self.signing_keys: dict[str, list[str]] = {"helper-bot": [AGENT_KEY]}
+        self.ids = {"helper-bot": AGENT_ID}
+        # The stamp commits made, as the commands that made them.
+        self.commits: list[tuple[str, ...]] = []
         # The OAuth scopes of gh's token; None for a token that names none.
         self.scopes: list[str] | None = ["repo", "read:org", "workflow"]
 
@@ -116,6 +122,14 @@ class FakeForge:
             name = cmd[-2].removesuffix(".git").rsplit("/", 1)[1]
             self.repos[name].branches = ["main"]
             return ""
+        if cmd[0] == "git" and "commit" in cmd:
+            self.commits.append(cmd)
+            return ""
+        if cmd[:3] == ("git", "log", "-1") and self.commits:
+            return self._made(self.commits[-1])
+        if cmd[:3] == ("git", "cat-file", "-p") and self.commits:
+            signed = "-S" in self.commits[-1]
+            return "tree t\n" + ("gpgsig -----BEGIN SSH SIGNATURE-----\n" * signed)
         if cmd[0] == "git":
             return ""
         if cmd[:3] == ("gh", "repo", "create"):
@@ -126,6 +140,14 @@ class FakeForge:
             return self._api(list(cmd[2:]))
         msg = f"the fake forge does not know {cmd}"
         raise AssertionError(msg)
+
+    @staticmethod
+    def _made(commit: tuple[str, ...]) -> str:
+        """Who made ``commit``, as ``git log -1`` prints author and committer."""
+        given = dict(arg.split("=", 1) for arg in commit if arg.startswith("user."))
+        name = given.get("user.name", "runner")
+        email = given.get("user.email", "runner@example.com")
+        return f"{name} <{email}>\n{name} <{email}>\n"
 
     def writes(self) -> list[tuple[str, ...]]:
         """Return the commands that change the forge."""
@@ -148,6 +170,12 @@ class FakeForge:
             return "\n".join(
                 ["HTTP/2.0 200 OK", *headers, "", f'{{"login": "{LOGIN}"}}']
             )
+        if path.startswith("users/"):
+            login, _, tail = path.removeprefix("users/").partition("/")
+            if tail == "ssh_signing_keys":
+                keys = self.signing_keys.get(login, [])
+                return json.dumps([{"id": n, "key": k} for n, k in enumerate(keys)])
+            return f"{self.ids[login]}\n"
         if path.startswith("orgs/"):
             return self._org(path.split("?")[0].split("/")[1:], rest)
         if "/contents/" in path:

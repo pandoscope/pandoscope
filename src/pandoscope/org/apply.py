@@ -36,6 +36,7 @@ from pandoscope.org.reposync import (
     scope_missing,
 )
 from pandoscope.org.seed import Stamp
+from pandoscope.org.signer import agent_signer
 from pandoscope.org.snapshotbranch import TICKET, snapshot_branch
 from pandoscope.org.status import plan
 
@@ -76,6 +77,8 @@ def apply_repo(
     The snapshot is written at the end, also when a step failed,
     with the steps that ran, and its commit message is prepared.
     A plan whose stamp gh's token may not push is refused before any write.
+    A plan with a stamp is refused before the approval, raising ValueError,
+    when the org's agent cannot author and sign it (``signer.agent_signer``).
     Raises ValueError, before any forge call, for a config checkout
     with uncommitted changes, or whose reconcilers do not declare the contract
     (``reconcile.require_narrowing``); before any write, for a branch that lacks the
@@ -131,6 +134,10 @@ def apply_repo(
         )
         show("refused", [*shown, refused])
         return 1
+    if any(report.state == "would stamp" for report in planned):
+        # The ruling on finding 3 of the trial of #86: the agent authors and
+        # signs the stamp; refused before the approval when it cannot.
+        agent_signer(meta, member.agent, run=run, git=git)
     why, red = unchecked(pull, commit.sha, run=run) if changes else (None, [])
     if why and not (force and red):
         show("plan", [*shown, Record(full, "APPROVAL", why)])
@@ -167,6 +174,7 @@ def apply_repo(
     reports = _apply(
         member,
         run=run,
+        git=git,
         exec_=exec_,
         stamp=stamp,
         template_ref=template_ref,
@@ -189,12 +197,17 @@ def _apply(
     member: Member,
     *,
     run: Run,
+    git: Run,
     exec_: Exec,
     stamp: Stamp,
     template_ref: str,
     workdir: Path,
 ) -> list[StepReport]:
-    """Run the per-repo steps for ``member``, writing to live; return their reports."""
+    """
+    Run the per-repo steps for ``member``, writing to live; return their reports.
+
+    A stamp is authored and signed by the org's agent (``signer.agent_signer``).
+    """
     conf = own_conf(member.meta, member.org)
     return repo_steps(
         member.org,
@@ -212,6 +225,7 @@ def _apply(
             limited=lambda entry: plan_settings(member.org, entry, run),
         ),
         check=lambda entry: check_repo(member.org, entry, member.agent, run),
+        signer=lambda: agent_signer(member.meta, member.agent, run=run, git=git),
     )
 
 

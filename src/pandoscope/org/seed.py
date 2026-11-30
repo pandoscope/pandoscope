@@ -10,10 +10,17 @@ import yaml
 
 from pandoscope.org.forge import CommandNotFound, Run
 from pandoscope.org.plan import Repo
+from pandoscope.org.signer import Signer, require_signed
 from pandoscope.stamp import TEMPLATE_URL, copier_version
 
 ANSWERS_FILE = ".copier-answers.agentic.yml"
 STAMP_MESSAGE = "chore: stamp agentic-engineering-template scaffold"
+# What a second stamp is expected to match (finding 3 of the trial of #86).
+REPRODUCIBLE = (
+    "Reproducible: a second stamp of these inputs is expected to match this"
+    " commit's tree and this message; its author, committer, dates and signature"
+    " are this run's"
+)
 # The push takes gh's credential, whatever git protocol gh is set to (#53).
 GH_CREDENTIAL = (
     "-c",
@@ -81,6 +88,7 @@ def stamp_first_commit(
     stamp: Stamp,
     template_ref: str,
     commit: str,
+    signer: Signer | None = None,
 ) -> None:
     """
     Stamp ``repo`` at ``commit``; push it as ``owner/repo``'s first commit on main.
@@ -92,6 +100,8 @@ def stamp_first_commit(
     The commit message is what a verifier needs to stamp again and compare
     (``stamp_message``).
     The push goes over HTTPS with gh's credential, whatever git protocol gh is set to.
+    With a ``signer``, the commit is authored, committed and signed as it
+    (its git config file gives the key), and pushed only when it is.
     Raises ValueError when the directory exists already,
     or when the stamp records no template commit or another one than ``commit``;
     StampRefused, before the commit, when the stamp fails its own hooks
@@ -120,7 +130,27 @@ def stamp_first_commit(
     failed = check_hooks(checkout, run)
     if failed:
         raise StampRefused("\n".join(failed))
-    run(["git", "commit", "-m", message], checkout)
+    if signer is None:
+        run(["git", "commit", "-m", message], checkout)
+    else:
+        run(
+            [
+                "git",
+                "-c",
+                f"include.path={signer.config}",
+                "-c",
+                f"user.name={signer.login}",
+                "-c",
+                f"user.email={signer.email}",
+                "commit",
+                "-S",
+                f"--author={signer.identity}",
+                "-m",
+                message,
+            ],
+            checkout,
+        )
+        require_signed(checkout, signer, run)
     url = f"https://github.com/{owner}/{repo.name}.git"
     run(["git", *GH_CREDENTIAL, "push", url, "main"], checkout)
 
@@ -184,7 +214,8 @@ def stamp_message(
 
     It names the template, the ref, the full commit and copier's description of it,
     the copier version and its defaults, the inputs the entry passed,
-    and every answer copier recorded, those a default gave included.
+    and every answer copier recorded, those a default gave included;
+    last, what a second stamp of these inputs is expected to match.
     """
     recorded = {key: value for key, value in answers.items() if not key.startswith("_")}
     return (
@@ -196,6 +227,7 @@ def stamp_message(
         " a question the inputs leave open takes its default\n"
         f"Inputs:\n{_block(repo.answers)}"
         f"Answers ({ANSWERS_FILE}):\n{_block(recorded)}"
+        f"{REPRODUCIBLE}\n"
     )
 
 

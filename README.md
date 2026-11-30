@@ -397,6 +397,34 @@ reconciles it with meta's own scripts, confs and secrets directory
 narrowed with `SYNC_REPOS=only:<name>`,
 and checks it.
 A secret that is missing is set; one that exists is left alone.
+
+The **stamp** commit is authored, committed and signed by the **org**'s agent,
+the `agent` the org file names, never by whoever runs `apply`:
+its login and its noreply address on the forge, and an SSH signature
+with a key the forge holds as one of the agent's signing keys.
+The owner's device names that key in the git config file `.secrets/agent.gitconfig`
+of the config checkout, which git ignores there:
+
+```ini
+[gpg]
+    format = ssh
+[user]
+    signingkey = /home/owner/.ssh/helper-bot-signing.pub
+```
+
+`user.signingkey` is an absolute path (or one under `~`) of the public key,
+its private key in ssh-agent, or of the private key with its `.pub` beside it,
+or the key itself as `key::<type> <base64>`.
+Before the approval, `apply` refuses a plan with a **stamp**
+when that file is missing, signs with anything but SSH,
+names a key that is not one of the agent's signing keys on the forge,
+or when `GIT_AUTHOR_*` or `GIT_COMMITTER_*` in the environment would name someone else;
+each refusal names what to set up.
+The commit is pushed only when it carries the agent's name and a signature.
+Its message lists every input of the **stamp**, and says what a second **stamp**
+of the same inputs is expected to match: the tree and the message;
+author, committer, dates and signature are each run's own.
+
 It ends by writing the snapshot of what it acted on, also when a step failed,
 with the steps that ran, and prints the commands that commit it onto the same branch
 with a prepared message; its last line names the pull request to merge,
