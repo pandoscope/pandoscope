@@ -52,6 +52,9 @@ class FakeRun:
                 return out
         if tuple(cmd[:3]) == ("gh", "api", "user"):
             return f"{CALLER}\n"
+        if tuple(cmd) == ("gh", "api", "--include", "user"):
+            headers = "HTTP/2.0 200 OK\nX-Oauth-Scopes: repo, workflow\n"
+            return f'{headers}\n{{"login": "{CALLER}"}}'
         if tuple(cmd[:2]) == ("git", "ls-remote"):
             # As git does: every ref whose full name is one of the patterns.
             return "".join(

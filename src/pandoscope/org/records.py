@@ -166,6 +166,7 @@ STEP_TEXTS = {
     ("exists", "exists"): "present on the forge",
     ("exists", "created"): "created on the forge",
     ("first commit", "present"): "main has commits; not stamped again",
+    ("first commit", "MANUAL"): "not stamped",
     ("reconcile", "converged"): "every reconciler ran and found nothing to change",
 }
 # The lines of a planned reconcile that name what it would set, and their nouns.

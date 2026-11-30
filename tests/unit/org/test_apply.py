@@ -412,3 +412,36 @@ def test_the_uncommitted_refusal_names_the_snapshot_when_it_is_the_only_change(
         Run(meta, forge, tmp_path / "w1")
     assert "snapshot/lean.yml" in str(refused.value)
     assert "the snapshot the last apply wrote" in str(refused.value)
+
+
+def test_a_push_credential_without_the_workflow_scope_is_refused_before_any_write(
+    tmp_path: Path,
+) -> None:
+    """Finding 1 of the trial of #86: the repo was created, then the push refused."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+    forge.scopes = ["repo"]
+
+    run = Run(meta, forge, tmp_path / "w")
+
+    assert run.code == 1
+    assert run.heads()[-1] == "refused"
+    manual = next(r for r in run.records() if r.state == "MANUAL" and "scope" in r.text)
+    assert "gh auth refresh -h github.com -s workflow" in manual.text
+    assert "gh auth refresh -h github.com -s workflow" in run.records()[-1].text
+    assert forge.writes() == []
+    assert not (meta / "snapshot").exists()
+
+
+def test_a_token_that_names_no_scopes_is_a_note_and_the_stamp_goes_on(
+    tmp_path: Path,
+) -> None:
+    """A fine-grained or app token answers without X-OAuth-Scopes: it cannot be read."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+    forge.scopes = None
+
+    run = Run(meta, forge, tmp_path / "w")
+
+    assert run.code == 0, run.states()
+    note = next(r for r in run.records() if r.state == "NOTE" and "scopes" in r.text)
+    assert note.what == "o/lean first commit"
+    assert ("o/lean first commit", "DONE") in run.states()

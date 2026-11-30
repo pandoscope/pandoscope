@@ -156,6 +156,24 @@ def caller(run: Run) -> str:
     return run(["gh", "api", "user", "--jq", ".login"], None).strip()
 
 
+def token_scopes(run: Run) -> list[str] | None:
+    """
+    Return the OAuth scopes of the token gh uses, as the forge names them.
+
+    None when the forge names none: a fine-grained or an app token,
+    whose permissions no header states.
+    Raises what ``run`` raises.
+    """
+    out = run(["gh", "api", "--include", "user"], None)
+    for line in out.splitlines():
+        if not line.strip():
+            break
+        name, _, value = line.partition(":")
+        if name.strip().lower() == "x-oauth-scopes":
+            return [scope.strip() for scope in value.split(",") if scope.strip()]
+    return None
+
+
 def repo_present(owner: str, name: str, run: Run) -> bool:
     """
     Return whether the caller sees ``owner/name``; ``owner`` is an org or a user.

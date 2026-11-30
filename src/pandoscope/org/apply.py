@@ -27,7 +27,12 @@ from pandoscope.org.member import ConfigCommit, Member, config_commit, uncommitt
 from pandoscope.org.ownreconcile import own_conf, reconcile_step
 from pandoscope.org.reconcile import Exec
 from pandoscope.org.records import VERIFIED, Record, exit_code, from_steps
-from pandoscope.org.reposync import StepReport, repo_steps
+from pandoscope.org.reposync import (
+    WORKFLOW_SCOPE,
+    StepReport,
+    repo_steps,
+    scope_missing,
+)
 from pandoscope.org.seed import Stamp
 from pandoscope.org.status import plan
 
@@ -63,6 +68,7 @@ def apply_repo(
     A plan without a change needs no approval.
     The snapshot is written at the end, also when a step failed,
     with the steps that ran, and its commit message is prepared.
+    A plan whose stamp gh's token may not push is refused before any write.
     Raises ValueError, before any forge call, for a config checkout
     with uncommitted changes; before any write, for a branch that lacks the
     default branch's newest commit; and what the steps raise.
@@ -105,6 +111,16 @@ def apply_repo(
     changes = any(record.state == "CHANGE" for record in shown)
     if any(record.state == "FAILED" for record in shown):
         show("plan", shown)
+        return 1
+    if any(scope_missing(report.lines) for report in planned):
+        # Finding 1 of the trial of #86: the forge would refuse the stamp's push.
+        refused = Record(
+            full,
+            "INFO",
+            "refused before any write: the token gh uses lacks the workflow scope"
+            f" the stamp's push needs; run {WORKFLOW_SCOPE}, then apply again",
+        )
+        show("refused", [*shown, refused])
         return 1
     why, red = unchecked(pull, commit.sha, run=run) if changes else (None, [])
     if why and not (force and red):

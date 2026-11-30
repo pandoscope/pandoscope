@@ -323,3 +323,21 @@ def test_status_says_when_the_working_tree_holds_a_newer_snapshot(
         "the working tree holds a snapshot newer than the committed one,"
         " taken 2026-11-30T12:00:00Z by apply"
     )
+
+
+def test_a_push_credential_without_the_workflow_scope_is_manual_for_the_owner(
+    tmp_path: Path,
+) -> None:
+    """Finding 1 of the trial of #86: the stamp push was refused after the create."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+    forge.scopes = ["repo", "read:org"]
+
+    report, _ = status(meta, forge, tmp_path)
+
+    assert report.code == 1
+    manual = [r for r in report.records if r.state == "MANUAL"]
+    assert [r.what for r in manual] == ["o/lean first commit", "o/lean first commit"]
+    assert "gh auth refresh -h github.com -s workflow" in manual[1].text
+    assert "workflow scope" in manual[1].text
+    assert all(r.who == "owner" for r in manual)
+    assert forge.writes() == []

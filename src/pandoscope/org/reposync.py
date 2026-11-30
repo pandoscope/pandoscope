@@ -23,6 +23,8 @@ from pandoscope.org.seed import Stamp, resolve_template_ref, stamp_first_commit
 # and a create the caller has no right to (lower case, as matched).
 NAME_TAKEN = "name already exists"
 NOT_PERMITTED = ("http 403", "not accessible", "permission")
+# What gives gh's token the scope the stamp's push of workflow files needs.
+WORKFLOW_SCOPE = "gh auth refresh -h github.com -s workflow"
 
 
 @dataclass(frozen=True)
@@ -77,6 +79,12 @@ def repo_steps(
     # so a ref the template lacks leaves no empty repo behind.
     unstamped = repo.stamped and not names
     commit = resolve_template_ref(template_ref, run) if unstamped else None
+    scope = push_scope(run) if unstamped else []
+    if scope_missing(scope) and not dry_run:
+        # Finding 1 of the trial of #86: refuse before the create,
+        # so a push the forge would refuse leaves no empty repository behind.
+        lines = [f"at {template_ref}, commit {commit}", *scope]
+        return [StepReport("first commit", "MANUAL", lines)]
     if present:
         exists = StepReport("exists", "exists")
     else:
@@ -98,6 +106,7 @@ def repo_steps(
                 template_ref,
                 names,
                 commit,
+                scope,
                 dry_run=dry_run,
             )
         )
@@ -119,6 +128,40 @@ def repo_steps(
     if check is not None:
         reports.append(check_step(repo, check, exists, check_needs))
     return reports
+
+
+def push_scope(run: Run) -> list[str]:
+    """
+    Return what the stamp's push needs of gh's token that it may lack, as lines.
+
+    The push writes workflow files, which the forge accepts from an OAuth token
+    only with the workflow scope (finding 1 of the trial of #86).
+    Empty when the token holds it; one MANUAL line for the owner when it lacks it;
+    one NOTE when the token names no scopes.
+    Raises what ``run`` raises.
+    """
+    scopes = forge.token_scopes(run)
+    if scopes is None:
+        # DECISION:FALLBACK — missing: the scopes of a token that names none
+        # (a fine-grained or an app token). In their place the stamp goes on,
+        # and a NOTE on the first commit step tells the session that its
+        # workflows permission was not read. Test (test_apply.py):
+        # test_a_token_that_names_no_scopes_is_a_note_and_the_stamp_goes_on.
+        return [
+            "NOTE the token gh uses names no OAuth scopes (a fine-grained or an app"
+            " token): its permission to push workflow files is not read here"
+        ]
+    if "workflow" in scopes:
+        return []
+    return [
+        f"MANUAL the token gh uses lacks the workflow scope ({', '.join(scopes)}),"
+        f" which the stamp's push of workflow files needs: {WORKFLOW_SCOPE}"
+    ]
+
+
+def scope_missing(lines: list[str]) -> bool:
+    """Whether ``lines`` of ``push_scope`` say the token lacks the workflow scope."""
+    return any(line.startswith("MANUAL") for line in lines)
 
 
 def _create(owner: str, repo: Repo, run: Run, *, dry_run: bool) -> StepReport:
@@ -242,6 +285,7 @@ def _first_commit(
     template_ref: str,
     names: list[str],
     commit: str | None,
+    scope: list[str],
     *,
     dry_run: bool,
 ) -> StepReport:
@@ -252,6 +296,8 @@ def _first_commit(
     ``template_ref`` resolved to, None when main has commits.
     A repository with commits but no main is the principal's to sort out:
     stamping it would put an unrelated history beside its own.
+    ``scope`` is what ``push_scope`` said of gh's token: a stamp it would refuse
+    is MANUAL, and a NOTE goes with the step.
     """
     if not repo.stamped:
         return StepReport(
@@ -271,7 +317,9 @@ def _first_commit(
     if commit is None:
         msg = f"no template commit resolved to stamp {owner}/{repo.name} at"
         raise ValueError(msg)
-    lines = [f"at {template_ref}, commit {commit}"]
+    lines = [f"at {template_ref}, commit {commit}", *scope]
+    if scope_missing(scope):
+        return StepReport("first commit", "MANUAL", lines)
     if dry_run:
         return StepReport("first commit", "would stamp", lines)
     stamp_first_commit(owner, repo, workdir, run, stamp, template_ref, commit)

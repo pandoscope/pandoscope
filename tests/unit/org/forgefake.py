@@ -89,6 +89,8 @@ class FakeForge:
         self.plan: str | None = "free"
         # The reads under a repository this login may not do, as "hooks".
         self.refused: set[str] = set()
+        # The OAuth scopes of gh's token; None for a token that names none.
+        self.scopes: list[str] | None = ["repo", "read:org", "workflow"]
 
     def __call__(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
         cmd = tuple(cmd)
@@ -139,6 +141,12 @@ class FakeForge:
         path, rest = args[0], args[1:]
         if path == "user":
             return f"{LOGIN}\n"
+        if args == ["--include", "user"]:
+            named = [] if self.scopes is None else [", ".join(self.scopes)]
+            headers = [f"X-Oauth-Scopes: {scopes}" for scopes in named]
+            return "\n".join(
+                ["HTTP/2.0 200 OK", *headers, "", f'{{"login": "{LOGIN}"}}']
+            )
         if path.startswith("orgs/"):
             return self._org(path.split("?")[0].split("/")[1:], rest)
         if "/contents/" in path:
