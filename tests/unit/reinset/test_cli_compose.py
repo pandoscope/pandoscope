@@ -78,3 +78,41 @@ def test_a_refused_declaration_exits_3_with_one_line_naming_the_reason(
     assert reason in out
     assert out.count("\n") == 1
     assert not cli_env.exists()
+
+
+@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
+def test_declare_with_a_probe_line_prints_the_render_of_the_role(
+    cli_env: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["compose", "--declare", "implementer", "--probe", "dojo/probe-x"]
+    assert main(argv) == 0
+    assert capsys.readouterr().out.startswith("# Role: implementer")
+    assert yaml.safe_load(cli_env.read_text())["resolved"]["probe"] == "dojo/probe-x"
+
+
+@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
+def test_a_probe_line_alone_sets_the_probe_state(
+    cli_env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["compose", "--probe", "dojo/probe-x"]) == 0
+    assert capsys.readouterr().out.startswith("# No role")
+    assert yaml.safe_load(cli_env.read_text())["resolved"]["probe"] == "dojo/probe-x"
+
+
+@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
+def test_a_refused_probe_line_exits_3_with_one_line_naming_the_reason(
+    cli_env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ["compose", "--probe", "dojo/probe-x", "--from-data"]
+    assert main(argv) == DECLARATION_REFUSED
+    out = capsys.readouterr().out
+    assert out.startswith("PROBE LINE REFUSED: ")
+    assert "fired data" in out
+    assert out.count("\n") == 1
+    assert not cli_env.exists()
+
+
+@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
+def test_from_data_needs_a_line(cli_env: Path) -> None:
+    with pytest.raises(SystemExit):
+        main(["compose", "--from-data"])
