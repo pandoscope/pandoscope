@@ -19,7 +19,6 @@ def test_the_worker_roles_are_the_order_roles_without_orchestrator() -> None:
     assert WORKER_ROLES == ("implementer", "reviewer")
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 def test_probe_is_no_declarable_role() -> None:
     # pandoscope#70: probe is a state beside the role, not a role.
     assert DECLARABLE == ("orchestrator", "implementer")
@@ -142,7 +141,6 @@ def test_the_orchestrator_closes_no_tool() -> None:
     assert tool_gate("orchestrator") == {"role": "orchestrator", "closed_tools": {}}
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 @pytest.mark.parametrize("entrypoint", ["remote", "remote_desktop", None])
 def test_a_probe_role_line_is_refused_naming_the_probe_line(
     entrypoint: str | None,
@@ -155,7 +153,6 @@ def test_a_probe_role_line_is_refused_naming_the_probe_line(
         check_declaration("probe", env, order_session=False)
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 def test_an_environment_naming_probe_sets_no_probe_state() -> None:
     # pandoscope#70: the environment never sets the probe state.
     with pytest.raises(

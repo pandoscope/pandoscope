@@ -536,7 +536,6 @@ def test_the_orchestrator_instructions_hold_the_rule_on_session_messages(
     assert "never a confirmation" in result.render_text
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 def test_a_probe_role_line_changes_nothing(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:

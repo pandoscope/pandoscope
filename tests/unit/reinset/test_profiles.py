@@ -24,7 +24,6 @@ def test_no_profile_is_named_general(session_root: Path) -> None:
         load_profile("general", session_root)
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#70")
 def test_no_profile_is_named_probe(session_root: Path) -> None:
     # pandoscope#70: probe is a state; its privacy rule moved into the
     # line that marks the state, and its closed tools into the code.
