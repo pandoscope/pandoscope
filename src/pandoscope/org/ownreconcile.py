@@ -12,10 +12,16 @@ from __future__ import annotations
 from collections.abc import Callable
 from pathlib import Path
 
-from pandoscope.org.orgconf import OrgConf
+from pandoscope.org.orgconf import OrgConf, read_org_conf, rules_for
 from pandoscope.org.plan import Repo
-from pandoscope.org.reconcile import Exec, Outcome, run_script
-from pandoscope.org.reposync import StepReport
+from pandoscope.org.reconcile import (
+    REPORTED,
+    Exec,
+    Outcome,
+    require_narrowing,
+    run_script,
+)
+from pandoscope.org.reposync import StepReport, reconcile_report
 
 # The scripts in dependency order (as ``reconcile.reconcile`` runs them).
 SCRIPTS = (
@@ -37,7 +43,15 @@ def own_conf(meta: Path, owner: str) -> OrgConf:
     Raises ValueError when they name another org,
     and what ``orgconf.read_org_conf`` raises.
     """
-    raise NotImplementedError
+    conf = read_org_conf(meta)
+    if conf.org != owner:
+        msg = (
+            f"the settings files under {meta / 'scripts'} are org {conf.org!r}'s,"
+            f" not {owner!r}'s: a member repository is reconciled"
+            " with its own org's settings files, unchanged"
+        )
+        raise ValueError(msg)
+    return conf
 
 
 def reconcile_own(
@@ -55,7 +69,23 @@ def reconcile_own(
     Raises ValueError when ``meta`` cannot narrow a run,
     and RuntimeError naming the script and its output on an exit other than 0 or 1.
     """
-    raise NotImplementedError
+    require_narrowing(meta)
+    env = {"SYNC_REPOS": f"only:{repo.name}"}
+    mode = ["--dry-run"] if dry_run else []
+    outcomes = []
+    for name, script in SCRIPTS:
+        # DECISION:SEC — no --force: a secret that exists is left alone (#77);
+        # pushing every secret waits for the material check of #75.
+        cmd = ["bash", str(meta / "scripts" / script), *mode]
+        code, out = exec_(cmd, env)
+        if code not in (0, 1):
+            msg = (
+                f"{script} for {owner}/{repo.name} failed (exit {code}): {out.strip()}"
+            )
+            raise RuntimeError(msg)
+        lines = [line for line in out.splitlines() if line.startswith(REPORTED)]
+        outcomes.append(Outcome(name, code, lines))
+    return outcomes
 
 
 def undeclared_traits(conf: OrgConf, repo: Repo) -> list[str]:
@@ -66,7 +96,20 @@ def undeclared_traits(conf: OrgConf, repo: Repo) -> list[str]:
     ``GATED_RULESETS`` and of the collaborators' switch variable
     to leave it out.
     """
-    raise NotImplementedError
+    if not repo.direct_pushes:
+        return []
+    gated = [
+        rule
+        for rule in rules_for(conf, repo.name)
+        if (rule.kind == "ruleset" and rule.name in GATED_RULESETS)
+        or (rule.kind == "var" and rule.name == conf.switch)
+    ]
+    return [
+        f"MANUAL {repo.name} takes direct pushes, but {rule.conf}"
+        f' scopes "{rule.entry}" over it;'
+        f" add {repo.name} to that entry's except: list"
+        for rule in gated
+    ]
 
 
 def reconcile_step(
@@ -82,7 +125,19 @@ def reconcile_step(
 
     A trait line makes a converged step MANUAL; it never makes one DRIFT.
     """
-    raise NotImplementedError
+
+    def step(repo: Repo) -> StepReport:
+        outcomes = reconcile_own(owner, repo, meta, dry_run=dry_run, exec_=exec_)
+        report = reconcile_report(outcomes)
+        traits = undeclared_traits(conf, repo)
+        if not traits:
+            return report
+        # DECISION:SCOPE — a trait the confs do not declare is the owner's to
+        # declare in the settings files, not a divergence of live (ruling 9).
+        state = "MANUAL" if report.state == "converged" else report.state
+        return StepReport("reconcile", state, [*traits, *report.lines])
+
+    return step
 
 
 def needs(meta: Path, conf: OrgConf) -> Callable[[Repo], list[str]]:
@@ -92,4 +147,17 @@ def needs(meta: Path, conf: OrgConf) -> Callable[[Repo], list[str]]:
     One line per secret file the confs read for it,
     looked at for existence only, then the trait lines.
     """
-    raise NotImplementedError
+
+    def needed(repo: Repo) -> list[str]:
+        secrets = meta / SECRETS_DIR
+        found = {True: "present", False: "missing"}
+        # DECISION:SEC — existence only: a plan never reads secret material.
+        files = [
+            secrets / rule.value
+            for rule in rules_for(conf, repo.name)
+            if rule.kind == "secret"
+        ]
+        lines = [f"needs {path}: {found[path.exists()]}" for path in files]
+        return [*lines, *undeclared_traits(conf, repo)]
+
+    return needed

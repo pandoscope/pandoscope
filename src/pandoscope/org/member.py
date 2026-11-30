@@ -12,8 +12,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 from pandoscope.org.forge import Run
 from pandoscope.org.plan import Repo
+from pandoscope.org.planfile import read_agent, read_plan
 
 ORG_FILE = "org.yml"
 STANDALONE_TICKET = "pandoscope/pandoscope#79"
@@ -66,12 +69,49 @@ def resolve(target: str, meta: str | None) -> Member:
     for a ``meta`` without an org file, an org file without ``target``
     or without an agent, and what ``read_plan`` refuses.
     """
-    raise NotImplementedError
+    path = Path(target)
+    if path.is_file():
+        msg = (
+            f"{path} is a config file of its own: a standalone repository."
+            f" Standalone repositories come with {STANDALONE_TICKET};"
+            " this command manages a member repository of an org's config (--meta)"
+        )
+        raise ValueError(msg)
+    if not meta:
+        msg = f"give --meta, the org's config checkout that lists {target!r}"
+        raise ValueError(msg)
+    checkout = Path(meta)
+    org_file = checkout / ORG_FILE
+    if not org_file.exists():
+        msg = (
+            f"{checkout} has no {ORG_FILE}:"
+            f" `pandoscope init repo --meta {checkout}` writes the org's first one"
+        )
+        raise ValueError(msg)
+    data = yaml.safe_load(org_file.read_text())
+    org = data.get("org") if isinstance(data, dict) else None
+    if not isinstance(org, str):
+        msg = f"{org_file} names no org"
+        raise ValueError(msg)
+    plan = read_plan(org_file, org)
+    entries = {repo.name: repo for repo in plan}
+    if target not in entries:
+        msg = (
+            f"{org_file} lists no repository {target!r} (it lists {sorted(entries)}):"
+            f" `pandoscope init repo --meta {checkout}` adds its entry"
+        )
+        raise ValueError(msg)
+    agent = read_agent(org_file)
+    if agent is None:
+        msg = f"{org_file} names no agent; status and apply need agent: <login>"
+        raise ValueError(msg)
+    return Member(org, entries[target], agent, checkout, plan)
 
 
 def uncommitted(meta: Path, git: Run) -> list[str]:
     """Return ``git status --porcelain``'s lines for ``meta``: empty when clean."""
-    raise NotImplementedError
+    out = git(["git", "-C", str(meta), "status", "--porcelain"], None)
+    return [line for line in out.splitlines() if line.strip()]
 
 
 def config_commit(meta: Path, git: Run) -> ConfigCommit:
@@ -81,4 +121,22 @@ def config_commit(meta: Path, git: Run) -> ConfigCommit:
     Raises ValueError when ``meta`` has no ``origin/HEAD``,
     naming the command that sets it, and what ``git`` raises.
     """
-    raise NotImplementedError
+    sha = git(["git", "-C", str(meta), "rev-parse", "HEAD"], None).strip()
+    try:
+        default = git(
+            ["git", "-C", str(meta), "rev-parse", "--abbrev-ref", "origin/HEAD"], None
+        ).strip()
+    except RuntimeError as error:
+        msg = (
+            f"{meta} has no origin/HEAD, so the default branch of its config"
+            f" is not known: run `git remote set-head origin --auto` in {meta}"
+        )
+        raise ValueError(msg) from error
+    try:
+        git(["git", "-C", str(meta), "merge-base", "--is-ancestor", sha, default], None)
+    except RuntimeError as error:
+        # merge-base --is-ancestor answers "no" with exit 1 and nothing on stderr.
+        if "exit 1)" not in str(error):
+            raise
+        return ConfigCommit(sha, default, on_default=False)
+    return ConfigCommit(sha, default, on_default=True)

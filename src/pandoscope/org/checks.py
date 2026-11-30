@@ -1,7 +1,8 @@
 """
-`repo sync`'s check step: one line per point, starting OK, MISSING or MANUAL (#71).
+The check step: one line per point, starting OK, MISSING, MANUAL or NOTE (#71, #77).
 
-A MISSING line fails the run; a MANUAL line names what only someone else can do.
+A MISSING line fails the run; a MANUAL line names what only someone else can do;
+a NOTE line names a limit nobody can change.
 """
 
 from __future__ import annotations
@@ -45,7 +46,7 @@ def check_repo(owner: str, repo: Repo, agent: str | None, run: Run) -> StepRepor
     the rulesets meta places, and push access for ``agent``.
     The step's state is MISSING when any line is, else MANUAL when any line is, else OK.
     Raises what ``run`` raises, except the plan's refusal of rulesets,
-    which is a MANUAL line: only the owner can change the plan.
+    which is a NOTE line: a limit of the plan that nobody can change (#77).
     """
     full = f"{owner}/{repo.name}"
     lines: list[str] = []
@@ -99,7 +100,7 @@ def _rulesets(full: str, repo: Repo, run: Run) -> list[str]:
         if PLAN_REFUSAL not in str(error):
             raise
         return [
-            f"MANUAL {full}: the forge's plan holds no rulesets on a private repo;"
+            f"NOTE {full}: the forge's plan holds no rulesets on a private repo;"
             " the merge bot and the collaborator ceiling stand in for them"
         ]
     present = set(out.split())

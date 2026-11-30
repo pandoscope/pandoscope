@@ -13,11 +13,28 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
+from pandoscope.org import forge, snapshot
+from pandoscope.org.checks import check_repo, requirements
+from pandoscope.org.drift import drift_records
 from pandoscope.org.forge import Run
-from pandoscope.org.member import Member
+from pandoscope.org.member import ConfigCommit, Member, config_commit
+from pandoscope.org.ownreconcile import needs, own_conf, reconcile_step
 from pandoscope.org.reconcile import Exec
-from pandoscope.org.records import Record
+from pandoscope.org.records import (
+    AS_OF_SNAPSHOT,
+    STEP_STATES,
+    UNKNOWN,
+    VERIFIED,
+    Record,
+    exit_code,
+    from_steps,
+)
+from pandoscope.org.reposync import StepReport, repo_sync
+
+# The per-repo steps, longest first, as a snapshot's ``taken.steps`` names them.
+STEP_NAMES = ("first commit", "reconcile", "exists", "check")
 
 
 @dataclass(frozen=True)
@@ -31,7 +48,7 @@ class Report:
     @property
     def code(self) -> int:
         """Return the exit code ``records.exit_code`` gives the report."""
-        raise NotImplementedError
+        return exit_code(self.grade, self.records)
 
 
 def status_repo(
@@ -58,4 +75,157 @@ def status_repo(
     Raises what the steps raise, except a failed read of the caller,
     which grades the report from the snapshot.
     """
-    raise NotImplementedError
+    commit = config_commit(member.meta, git)
+    conf = own_conf(member.meta, member.org)
+    head = (
+        f"{member.full}: member of {member.org}; config {commit.sha} of {member.meta}"
+    )
+    try:
+        login = forge.caller(run)
+    except RuntimeError as error:
+        # DECISION:FALLBACK — live cannot be read (no forge credential, offline).
+        # What runs instead: the grade comes from the committed snapshot,
+        # "as of the snapshot" or "unknown"; the session is told in the first
+        # line's grade, in an INFO record naming the failed read, and by exit 3.
+        # Tests: test_status.py, test_without_live_*.
+        return _offline(member, commit, head, error, git, now)
+    committed = snapshot.committed(member.meta, member.repo.name, git)
+    live = snapshot.take(member.org, member.repo.name, run)
+    records: list[Record] = []
+    if not live["present"] and not (committed and committed.get("present")):
+        text = (
+            f"absent in the snapshot; not visible to {login}"
+            " (absent, or private and unreadable); config declares it"
+        )
+        records.append(Record(member.full, "CHANGE", text, "present", "not visible"))
+    else:
+        found = snapshot.differences(committed, live)
+        records += drift_records(conf, member, found)
+    reports = plan(
+        member, run=run, exec_=exec_, template_ref=template_ref, workdir=workdir
+    )
+    records += from_steps(member.full, reports, planned=True)
+    return Report(VERIFIED, f"{head}; grade: {VERIFIED}", records)
+
+
+def plan(
+    member: Member, *, run: Run, exec_: Exec, template_ref: str, workdir: Path
+) -> list[StepReport]:
+    """
+    Return what ``apply`` would do for ``member``: the per-repo steps as a dry run.
+
+    The reconcile is meta's own, narrowed to the repository;
+    the check runs on a repository that exists.
+    Raises what ``repo_sync`` raises.
+    """
+    conf = own_conf(member.meta, member.org)
+    return repo_sync(
+        member.org,
+        member.repo,
+        workdir,
+        run=run,
+        stamp=_no_stamp,
+        template_ref=template_ref,
+        reconcile=reconcile_step(
+            member.org, member.meta, conf, dry_run=True, exec_=exec_
+        ),
+        check=lambda entry: check_repo(member.org, entry, member.agent, run),
+        dry_run=True,
+        reconcile_needs=needs(member.meta, conf),
+        check_needs=lambda entry: [
+            f"will check: {point}"
+            for point in requirements(member.org, entry, member.agent)
+        ],
+    )
+
+
+def _no_stamp(directory: str, data: Any = None, **_: Any) -> None:
+    """A dry run never stamps; reaching this is a defect of the dry run."""
+    msg = f"a dry run reached the stamp of {directory}"
+    raise AssertionError(msg)
+
+
+def _offline(
+    member: Member,
+    commit: ConfigCommit,
+    head: str,
+    error: Exception,
+    git: Run,
+    now: Callable[[], datetime],
+) -> Report:
+    """Grade ``member`` from its committed snapshot: live could not be read."""
+    reason = str(error).splitlines()[-1].removeprefix("stderr:").strip()
+    unread = f"live not read: {reason}"
+    taken, why = _snapshot_grade(member, commit, git)
+    if taken is None:
+        records = [
+            Record(member.full, "INFO", unread, grade=UNKNOWN),
+            Record(member.full, "INFO", why, grade=UNKNOWN),
+        ]
+        return Report(UNKNOWN, f"{head}; grade: {UNKNOWN}", records)
+    path = f"{snapshot.SNAPSHOT_DIR}/{member.repo.name}.yml"
+    last = git(
+        ["git", "-C", str(member.meta), "log", "-1", "--format=%H", "--", path], None
+    ).strip()
+    age = _age(str(taken.get("at")), now())
+    records = [Record(member.full, "INFO", unread, grade=AS_OF_SNAPSHOT)]
+    for step in taken.get("steps") or []:
+        name = next(n for n in STEP_NAMES if str(step).startswith(f"{n} "))
+        state = STEP_STATES[str(step).removeprefix(f"{name} ")]
+        what = f"{member.full} {name}"
+        records.append(Record(what, state, str(step), grade=AS_OF_SNAPSHOT))
+    grade = (
+        f"snapshot {last}, taken {taken.get('at')} ({age} ago); grade: {AS_OF_SNAPSHOT}"
+    )
+    return Report(AS_OF_SNAPSHOT, f"{head}; {grade}", records)
+
+
+def _snapshot_grade(
+    member: Member, commit: ConfigCommit, git: Run
+) -> tuple[dict[str, Any] | None, str]:
+    """
+    Return the ``taken`` of a snapshot that grades a report, or None and why not.
+
+    It grades one when it is committed, was taken at the end of an apply,
+    and the config, the snapshots aside, is unchanged since that apply.
+    """
+    meta, name = member.meta, member.repo.name
+    data = snapshot.committed(meta, name, git)
+    if data is None:
+        return None, "no snapshot of the repository is committed in the config"
+    path = f"{snapshot.SNAPSHOT_DIR}/{name}.yml"
+    dirty = git(["git", "-C", str(meta), "status", "--porcelain", "--", path], None)
+    if dirty.strip():
+        return None, f"the snapshot has uncommitted changes: {dirty.strip()}"
+    taken = data.get("taken")
+    if not isinstance(taken, dict) or taken.get("by") != "apply":
+        return None, "the snapshot was not taken at the end of an apply"
+    applied = str(taken.get("config"))
+    try:
+        changed = git(
+            [
+                "git",
+                "-C",
+                str(meta),
+                "diff",
+                "--name-only",
+                applied,
+                commit.sha,
+                "--",
+                ".",
+                f":(exclude){snapshot.SNAPSHOT_DIR}",
+            ],
+            None,
+        ).split()
+    except RuntimeError:
+        return None, f"the config commit {applied} of the last apply is not here"
+    if changed:
+        return None, f"config changed since the last apply ({applied}): {changed}"
+    return taken, ""
+
+
+def _age(at: str, now: datetime) -> str:
+    """How long ago ``at`` (ISO 8601) was, in days or hours."""
+    then = datetime.fromisoformat(at.replace("Z", "+00:00"))
+    hours = int((now - then).total_seconds() // 3600)
+    return f"{hours // 24} d" if hours >= 48 else f"{hours} h"
