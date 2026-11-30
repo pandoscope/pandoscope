@@ -2,8 +2,9 @@
 ``init repo``: the wizard for a new member repository (#77).
 
 It changes nothing on the forge. It asks only what cannot be derived,
-writes the entry into the org file ``org.yml`` of the config checkout,
-shows what the repository would get, and ends with the ``apply`` command.
+shows what the repository would get, and writes the entry into the org file
+``org.yml`` of the config checkout once that screen is confirmed;
+it ends with the ``apply`` command.
 An org without an org file gets its first one, listing every repository
 of the org's live listing, so no command reads a partial file as the whole org.
 """
@@ -13,6 +14,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -101,22 +103,37 @@ def existing_entries(
     return entries
 
 
-def write_entry(
+@dataclass(frozen=True)
+class Draft:
+    """
+    The org file with the new entry, not written yet.
+
+    ``name`` is the new repository's; ``text`` the whole file as it would be;
+    ``org_file`` where it is written.
+    """
+
+    name: str
+    text: str
+    org_file: Path
+
+
+def draft_entry(
     meta: Path,
     org: str,
     given: Given,
     *,
     run: Run,
     ask: Ask,
-) -> str:
+) -> Draft:
     """
-    Write the new entry ``given`` and ``ask`` describe into ``meta``'s org file.
+    Return ``meta``'s org file with the new entry ``given`` and ``ask`` describe.
 
-    Returns the new repository's name.
+    Writes nothing: ``write_draft`` writes it once its screen was confirmed
+    (second-round ruling 4 of #75).
     Without an org file, the first one lists ``existing_entries`` too,
     with the agent and approvers asked.
-    Raises ValueError, leaving the file as it was, for a name the org file lists,
-    a kind outside the kinds, or a file ``read_plan`` refuses.
+    Raises ValueError for a name the org file lists,
+    a kind outside the kinds, or content ``read_plan`` refuses.
     """
     org_file = meta / ORG_FILE
     before = org_file.read_text() if org_file.exists() else None
@@ -144,18 +161,24 @@ def write_entry(
         )
     out = io.StringIO()
     _round_trip().dump(data, out)
-    org_file.write_text(out.getvalue())
-    try:
-        read_plan(org_file, org)
-        read_agent(org_file)
-    except ValueError:
-        # Refused content never stays in the org file.
-        if before is None:
-            org_file.unlink()
-        else:
-            org_file.write_text(before)
-        raise
-    return name
+    draft = Draft(name, out.getvalue(), org_file)
+    with tempfile.TemporaryDirectory(prefix="pandoscope-init-") as scratch:
+        # Refused content is refused before it reaches the org file.
+        read_plan(draft_file(draft, Path(scratch)), org)
+        read_agent(draft_file(draft, Path(scratch)))
+    return draft
+
+
+def draft_file(draft: Draft, directory: Path) -> Path:
+    """Write ``draft`` as an org file in ``directory``; return its path."""
+    path = directory / ORG_FILE
+    path.write_text(draft.text)
+    return path
+
+
+def write_draft(draft: Draft) -> None:
+    """Write ``draft`` into the org file of the config checkout."""
+    draft.org_file.write_text(draft.text)
 
 
 def _round_trip() -> YAML:

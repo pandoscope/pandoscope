@@ -22,7 +22,7 @@ from pandoscope.org.orgconf import read_org_conf
 from pandoscope.org.records import Record, render_json, render_text
 from pandoscope.org.seed import Stamp
 from pandoscope.org.status import status_repo
-from pandoscope.org.wizard import Ask, Given, write_entry
+from pandoscope.org.wizard import Ask, Given, draft_entry, draft_file, write_draft
 from pandoscope.stamp import stamp
 
 # The flags of the org commands' generated confs, which a member's reconcile refuses.
@@ -34,9 +34,11 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def terminal_confirm() -> Confirm | None:
+def terminal_confirm(
+    prompt: str = "Apply this plan to live? Type yes to approve: ",
+) -> Confirm | None:
     """
-    Return how the owner approves a plan at this terminal; None without one.
+    Return how the owner confirms at this terminal, asking ``prompt``; None without one.
 
     A terminal is a standard input and output that are both a TTY.
     """
@@ -44,8 +46,7 @@ def terminal_confirm() -> Confirm | None:
         return None
 
     def confirm() -> bool:
-        answer = input("Apply this plan to live? Type yes to approve: ")
-        return answer.strip() == "yes"
+        return input(prompt).strip() == "yes"
 
     return confirm
 
@@ -122,11 +123,19 @@ def run_init_repo(
     run: forge.Run = forge.run,
     git: forge.Run = forge.run,
     ask: Ask = input,
+    confirm: Confirm | None = None,
 ) -> int:
     """
     Run the ``init repo`` wizard for parsed ``args``; print its last screen.
 
-    Returns 0. Raises ValueError for refused input.
+    The screen is built from the entry before anything is written,
+    then ``confirm`` asks for the one confirmation of its content
+    (second-round ruling 4 of #75); only then is the entry written.
+    ``confirm`` None asks at this terminal when there is one;
+    without one, the screen is shown and nothing is written.
+    Returns 0 when the entry was written, 1 when it was not.
+    Raises ValueError for refused input, and what the screen raises,
+    each with the org file unchanged.
     """
     meta = Path(args.meta)
     org = read_org_conf(meta).org
@@ -139,10 +148,27 @@ def run_init_repo(
         agent=args.agent,
         approvers=list(args.approver),
     )
-    name = write_entry(meta, org, given, run=run, ask=ask)
-    member = resolve(name, str(meta))
-    for line in screen(member, run=run, git=git, template_ref=args.template_ref):
+    draft = draft_entry(meta, org, given, run=run, ask=ask)
+    with tempfile.TemporaryDirectory(prefix="pandoscope-init-") as scratch:
+        member = resolve(draft.name, str(meta), draft_file(draft, Path(scratch)))
+        lines = screen(member, run=run, git=git, template_ref=args.template_ref)
+    for line in lines:
         print(line)
+    confirm = confirm or terminal_confirm(
+        f"Write this entry into {draft.org_file}? Type yes to write: "
+    )
+    if confirm is None:
+        print(
+            "not written: init writes the entry only after one confirmation of"
+            " this screen at a terminal; run it there"
+        )
+        return 1
+    if not confirm():
+        print(f"not written: {draft.org_file} is unchanged")
+        return 1
+    write_draft(draft)
+    print(f"wrote the entry of {draft.name} into {draft.org_file}; next:")
+    print(lines[-1])
     return 0
 
 

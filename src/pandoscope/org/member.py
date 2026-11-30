@@ -67,11 +67,12 @@ class ConfigCommit:
     on_default: bool
 
 
-def resolve(target: str, meta: str | None) -> Member:
+def resolve(target: str, meta: str | None, org_file: Path | None = None) -> Member:
     """
     Return the member repository ``target`` names in the config checkout ``meta``.
 
     ``target`` is the repository's name.
+    ``org_file`` is read in place of ``meta``'s own, for an entry not written yet.
     Raises ValueError for a ``target`` that is a repo-mode file (standalone,
     naming the ticket that brings it) or another file (as ``read_entry``),
     for no ``meta``,
@@ -92,7 +93,7 @@ def resolve(target: str, meta: str | None) -> Member:
         msg = f"give --meta, the org's config checkout that lists {target!r}"
         raise ValueError(msg)
     checkout = Path(meta)
-    org_file = checkout / ORG_FILE
+    org_file = org_file or checkout / ORG_FILE
     if not org_file.exists():
         msg = (
             f"{checkout} has no {ORG_FILE}:"

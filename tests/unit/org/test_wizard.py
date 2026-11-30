@@ -8,6 +8,7 @@ import pytest
 import yaml
 
 from pandoscope.cli import build_parser
+from pandoscope.org.apply import Confirm
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.planfile import read_plan
 from pandoscope.org.verbs import run_init_repo
@@ -51,9 +52,15 @@ def forge() -> FakeForge:
     return fake
 
 
-def init(meta: Path, fake: FakeForge, ask: Asked, *flags: str) -> int:
+def init(
+    meta: Path,
+    fake: FakeForge,
+    ask: Asked,
+    *flags: str,
+    confirm: Confirm | None = lambda: True,
+) -> int:
     args = build_parser().parse_args(["init", "repo", "--meta", str(meta), *flags])
-    return run_init_repo(args, run=fake, git=local_git, ask=ask)
+    return run_init_repo(args, run=fake, git=local_git, ask=ask, confirm=confirm)
 
 
 ALL_FLAGS = ("--name", "new", "--kind", "docs", "--purpose", "New docs.", "--private")
@@ -223,3 +230,60 @@ def test_init_keeps_every_comment_and_the_order_of_the_org_file(
     assert (meta / "org.yml").read_text() == COMMENTED_ORG_YML + (
         "  - name: new\n    kind: docs\n    purpose: New docs.\n"
     )
+
+
+def test_the_screen_is_shown_and_confirmed_before_the_entry_is_written(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Second-round ruling 4 of #75: one confirmation of content, then the write."""
+    meta = make_meta(tmp_path)
+    before = (meta / "org.yml").read_text()
+    seen: list[str] = []
+
+    def confirm() -> bool:
+        seen.append(capsys.readouterr().out)
+        assert (meta / "org.yml").read_text() == before
+        return True
+
+    assert init(meta, forge(), Asked(), *ALL_FLAGS, confirm=confirm) == 0
+
+    assert f"pandoscope apply repo new --meta {meta}" in seen[0]
+    assert "new" in [repo.name for repo in read_plan(meta / "org.yml", "o")]
+    lines = capsys.readouterr().out.splitlines()
+    assert lines[-1] == f"pandoscope apply repo new --meta {meta}"
+
+
+def test_a_declined_screen_writes_nothing(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+    before = (meta / "org.yml").read_text()
+
+    code = init(meta, forge(), Asked(), *ALL_FLAGS, confirm=lambda: False)
+
+    assert code == 1
+    assert (meta / "org.yml").read_text() == before
+
+
+def test_without_a_terminal_init_shows_the_screen_and_writes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta = make_meta(tmp_path)
+    before = (meta / "org.yml").read_text()
+
+    code = init(meta, forge(), Asked(), *ALL_FLAGS, confirm=None)
+
+    assert code == 1
+    assert (meta / "org.yml").read_text() == before
+    out = capsys.readouterr().out
+    assert "o/new: member of o; config " in out
+    assert out.splitlines()[-1].startswith("not written: init writes the entry")
+
+
+def test_a_screen_that_fails_leaves_the_org_file_unchanged(tmp_path: Path) -> None:
+    """The review's first walk: the template's copier.yml could not be read."""
+    meta = make_meta(tmp_path)
+    before = (meta / "org.yml").read_text()
+
+    with pytest.raises(RuntimeError, match=r"copier\.yml"):
+        init(meta, FakeForge(), Asked(), *ALL_FLAGS)
+
+    assert (meta / "org.yml").read_text() == before
