@@ -257,3 +257,28 @@ def test_a_step_names_what_it_checked_or_found_not_its_state_twice() -> None:
     ]
     for record in records:
         assert record.text != record.state
+
+
+def test_a_converged_reconcile_counts_what_it_changed() -> None:
+    """Finding 4 of the trial of #86: 'found nothing to change' above FIXED lines."""
+    fixed = [
+        "settings: FIXED   lean has_wiki: true, declared false",
+        "settings: FIXED   lean allow_squash_merge: true, declared false",
+        "credentials: FIXED   lean variable LABELS_SYNC_ENABLED set",
+        "settings: NOTE    lean has_discussions: not exposed on the current plan",
+    ]
+    reports = [
+        StepReport("reconcile", "converged", fixed),
+        StepReport("reconcile", "converged", [fixed[0]]),
+        StepReport("reconcile", "converged", [fixed[3]]),
+    ]
+
+    records = from_steps("o/lean", reports, planned=False)
+
+    reconcilers = ("settings", "credentials")
+    steps = [r.text for r in records if r.text.split(":")[0] not in reconcilers]
+    assert steps == [
+        "changed 2 settings and 1 credential",
+        "changed 1 setting",
+        f"every reconciler ran and found nothing to change ({fixed[3]})",
+    ]

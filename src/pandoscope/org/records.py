@@ -197,6 +197,10 @@ def _step_text(report: StepReport, single: str | None) -> str:
         else:
             whose = "missing" if report.state == "MISSING" else "for a person to do"
             word = f"{points.count(report.state)} of {len(points)} points {whose}"
+    if report.step == "reconcile" and report.state == "converged":
+        changed = _changed(report.lines)
+        if changed:
+            return f"changed {changed}"
     if report.state == "would reconcile":
         counts = [
             _counted(sum(line.startswith(start) for line in report.lines), noun)
@@ -208,6 +212,27 @@ def _step_text(report: StepReport, single: str | None) -> str:
         if named:
             return f"would set {', '.join(named[:-1])} and {named[-1]}"
     return f"{word} ({single})" if single else word
+
+
+def _changed(lines: list[str]) -> str:
+    """
+    Count the FIXED lines of a reconcile per reconciler, as words; empty for none.
+
+    A reconciler's line is ``<reconciler>: <its line>``; the reconcilers' names
+    are plural nouns (settings, rulesets, credentials, collaborators).
+    """
+    counts: dict[str, int] = {}
+    for line in lines:
+        reconciler, _, words = line.partition(": ")
+        if words.split()[:1] == ["FIXED"]:
+            counts[reconciler] = counts.get(reconciler, 0) + 1
+    named = [
+        _counted(count, reconciler.removesuffix("s"))
+        for reconciler, count in counts.items()
+    ]
+    if len(named) <= 1:
+        return "".join(named)
+    return f"{', '.join(named[:-1])} and {named[-1]}"
 
 
 def _counted(count: int, noun: str) -> str:
