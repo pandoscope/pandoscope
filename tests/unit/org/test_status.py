@@ -124,3 +124,17 @@ def test_config_changed_since_the_apply_makes_it_unknown(tmp_path: Path) -> None
     assert report.code == 3
     assert any("config changed since" in r.text for r in report.records)
     assert git(meta, "status", "--porcelain") == ""
+
+
+def test_a_secret_is_a_note_of_its_existence_and_update_time(tmp_path: Path) -> None:
+    """A secret's value can never be checked; status says how far it got (ruling 5)."""
+    meta, forge, _ = applied(tmp_path)
+
+    report, _ = status(meta, forge, tmp_path)
+
+    note = next(r for r in report.records if r.what == "o/lean secrets LABELS_TOKEN")
+    assert note.state == "NOTE"
+    updated = forge.repos["lean"].secrets["LABELS_TOKEN"]
+    assert f"exists, updated {updated}" in note.text
+    assert "value" in note.text
+    assert report.code == 0
