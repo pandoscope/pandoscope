@@ -16,6 +16,7 @@ from pandoscope.org.command import (
     run_org_sync,
     run_repo_sync,
 )
+from pandoscope.org.verbs import run_apply_repo, run_init_repo, run_status_repo
 from pandoscope.reinset.compose import Composition, compose, declare
 from pandoscope.reinset.order import (
     ShortcodeError,
@@ -107,7 +108,78 @@ def build_parser() -> argparse.ArgumentParser:
     shortcodes_check.add_argument("file", help="the waybill's shortcodes.json")
     add_org_parser(subparsers)
     add_repo_parser(subparsers)
+    add_verb_parsers(subparsers)
     return parser
+
+
+def add_verb_parsers(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """Add ``init``, ``status`` and ``apply``, each for a ``repo`` (#77)."""
+    init = subparsers.add_parser("init", help="write config for something new")
+    init_sub = init.add_subparsers(dest="kind", required=True)
+    init_repo = init_sub.add_parser(
+        "repo",
+        help="a wizard for a new member repository: writes its entry into the"
+        " org file of --meta, shows what it would get, changes nothing on the forge",
+    )
+    init_repo.add_argument(
+        "--meta", required=True, help="checkout of the org's config repository"
+    )
+    init_repo.add_argument("--name", default=None, help="the repository's name")
+    init_repo.add_argument("--kind", default=None, help="code, docs, store or plain")
+    init_repo.add_argument(
+        "--store", default=None, help="the store subtemplate, for kind store"
+    )
+    init_repo.add_argument("--purpose", default=None, help="its description")
+    visibility = init_repo.add_mutually_exclusive_group()
+    visibility.add_argument(
+        "--private", dest="private", action="store_true", default=None
+    )
+    visibility.add_argument("--public", dest="private", action="store_false")
+    init_repo.add_argument(
+        "--agent", default=None, help="the login the org's agent sessions act as"
+    )
+    init_repo.add_argument(
+        "--approver",
+        action="append",
+        default=[],
+        help="human login whose Approve satisfies the merge gate (repeatable)",
+    )
+    add_template_ref(init_repo)
+    for verb, help_text in (
+        ("status", "how a member repository stands; changes nothing"),
+        ("apply", "bring a member repository to its config on the forge"),
+    ):
+        parser = subparsers.add_parser(verb, help=help_text)
+        verb_sub = parser.add_subparsers(dest="kind", required=True)
+        repo = verb_sub.add_parser("repo", help=help_text)
+        repo.add_argument("target", help="the repository's name in the org file")
+        repo.add_argument(
+            "--meta", default=None, help="checkout of the org's config repository"
+        )
+        repo.add_argument(
+            "--json", action="store_true", help="one JSON record per line"
+        )
+        repo.add_argument(
+            "--workdir",
+            default=None,
+            help="where to prepare a stamp (default: a temporary directory)",
+        )
+        add_template_ref(repo)
+        add_reconcile_options(
+            repo, board_help="refused: the org's own settings files name the board"
+        )
+
+
+def add_template_ref(parser: argparse.ArgumentParser) -> None:
+    """Add ``--template-ref``: the template ref a new repository is stamped at."""
+    parser.add_argument(
+        "--template-ref",
+        default=TEMPLATE_REF,
+        help="the template ref to stamp at: a tag, branch or commit "
+        f"(default: {TEMPLATE_REF})",
+    )
 
 
 def add_repo_parser(
@@ -311,6 +383,12 @@ def main(argv: list[str] | None = None) -> int:
         print(composition.render_text, end="")
     if args.command == "order":
         return run_order_check(args.files)
+    if args.command in ("init", "status", "apply"):
+        try:
+            return run_verb(args)
+        except ValueError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 2
     if args.command in ("repo", "org"):
         try:
             return run_org_or_repo(args)
@@ -343,6 +421,19 @@ def run_shortcodes_check(file: str) -> int:
         return 1
     print(f"{path}: ok")
     return 0
+
+
+def run_verb(args: argparse.Namespace) -> int:
+    """
+    Run the ``init``, ``status`` or ``apply`` command ``args`` names.
+
+    Returns its exit code. Raises ValueError for refused input.
+    """
+    if args.command == "init":
+        return run_init_repo(args)
+    if args.command == "status":
+        return run_status_repo(args)
+    return run_apply_repo(args)
 
 
 def run_org_or_repo(args: argparse.Namespace) -> int:

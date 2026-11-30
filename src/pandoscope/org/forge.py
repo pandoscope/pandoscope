@@ -192,3 +192,12 @@ def branches(owner: str, name: str, run: Run) -> list[str]:
         None,
     )
     return [line for line in out.splitlines() if line]
+
+
+def org_repos(org: str, run: Run) -> list[str]:
+    """
+    Return the name of every repository in ``org``'s live listing that the caller sees.
+
+    Raises what ``run`` raises.
+    """
+    raise NotImplementedError

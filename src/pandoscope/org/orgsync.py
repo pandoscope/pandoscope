@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 
+from pandoscope.org.forge import Run
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Outcome
 from pandoscope.org.reposync import StepReport, check_step, failed
@@ -84,3 +86,14 @@ def sync_org(
             repo.name: check_step(repo, check, repos[repo.name][0]) for repo in plan
         }
     return OrgResult(repos, outcomes, checks)
+
+
+def require_listed(org: str, plan: list[Repo], path: Path, run: Run) -> None:
+    """
+    Refuse an org file that does not list every repository of ``org``'s live listing.
+
+    No command reads a partial org file as the whole org (#77).
+    Raises ValueError naming the file and every repository it lacks,
+    and what ``run`` raises.
+    """
+    raise NotImplementedError
