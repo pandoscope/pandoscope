@@ -39,6 +39,9 @@ SECRETS_DIR = ".secrets"
 # How meta's reconcilers say, exiting 2, that a read they need was refused
 # (scripts/lib/scope.sh, sync_read_refused).
 REFUSED_READ = "error: cannot read "
+# The lines a member's reconcile reports: those of ``REPORTED``, and a read
+# the reconciler was refused (pandoscope/meta#223).
+MEMBER_REPORTED = (*REPORTED, "UNREAD")
 # A settings line that changes, or would change, one setting of one repository
 # (meta's sync-gh-repo-settings.sh: "<repo> <key>: <have>, declared <want>").
 SETTING_LINE = re.compile(r"^(DRIFT|FIXED)\s+(?P<repo>\S+) (?P<key>\w+): ")
@@ -73,7 +76,8 @@ def reconcile_own(
     """
     Run meta's reconcilers with their own confs for ``owner/repo`` only.
 
-    Returns one outcome per reconciler.
+    Returns one outcome per reconciler, with its DRIFT, MANUAL, FIXED
+    and UNREAD lines.
     A reconciler whose read was refused is not run to an end:
     its outcome has no code and one ``UNREAD`` line naming the read.
     Raises ValueError when ``meta`` cannot narrow a run,
@@ -101,7 +105,7 @@ def reconcile_own(
                 f"{script} for {owner}/{repo.name} failed (exit {code}): {out.strip()}"
             )
             raise RuntimeError(msg)
-        lines = [line for line in out.splitlines() if line.startswith(REPORTED)]
+        lines = [line for line in out.splitlines() if line.startswith(MEMBER_REPORTED)]
         outcomes.append(Outcome(name, code, lines))
     return outcomes
 

@@ -237,7 +237,8 @@ def reconcile_report(outcomes: list[Outcome]) -> StepReport:
     and reported anything but MANUAL lines,
     else MANUAL when one did not converge,
     else "incomplete" when a reconciler was skipped,
-    else "unread" when a reconciler's read was refused (its only line is UNREAD),
+    else "unread" when a reconciler's read was refused
+    (it printed UNREAD and no DRIFT or MANUAL line),
     else "converged": every reconciler ran and exited 0.
     Each line names its reconciler.
     """
@@ -246,12 +247,14 @@ def reconcile_report(outcomes: list[Outcome]) -> StepReport:
         if outcome.code == 1 and not outcome.lines:
             lines.append(f"{outcome.name}: exit 1 with no DRIFT or MANUAL line")
         lines += [f"{outcome.name}: {line}" for line in outcome.lines]
-    unconverged = [outcome for outcome in outcomes if outcome.code == 1]
+    unread = [outcome for outcome in outcomes if _unread(outcome)]
+    unconverged = [
+        outcome for outcome in outcomes if outcome.code == 1 and outcome not in unread
+    ]
     if not unconverged:
         # A skipped reconciler never reads as converged (finding 2 of the #72 review).
         # Whether it fails the run is open question 1 of #71: for now it does not,
         # as before, so "incomplete" is not among the states that exit 1.
-        unread = [outcome for outcome in outcomes if _unread(outcome)]
         skipped = any(
             outcome.code is None and outcome not in unread for outcome in outcomes
         )
@@ -264,10 +267,16 @@ def reconcile_report(outcomes: list[Outcome]) -> StepReport:
 
 
 def _unread(outcome: Outcome) -> bool:
-    """Whether ``outcome`` is a reconciler whose read was refused."""
-    return outcome.code is None and [line.split()[0] for line in outcome.lines] == [
-        "UNREAD"
-    ]
+    """
+    Whether ``outcome`` is a reconciler whose only gap is a read it was refused.
+
+    It printed an UNREAD line and no DRIFT or MANUAL line (pandoscope/meta#223),
+    whatever its exit code; or it stopped on the refused read, with no code.
+    """
+    reported = [line.split()[0] for line in outcome.lines]
+    if "UNREAD" not in reported:
+        return False
+    return "DRIFT" not in reported and "MANUAL" not in reported
 
 
 def _manual_only(outcome: Outcome) -> bool:

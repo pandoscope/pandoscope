@@ -168,7 +168,7 @@ def test_settings_make_main_every_repos_default_branch(tmp_path: Path) -> None:
 
 
 SCOPE_SH = 'sync_repos_scope() { echo "${SYNC_REPOS:-all}"; }\n'
-CONTRACT = "SYNC_REPOS_CONTRACT=1\n"
+CONTRACT = "SYNC_REPOS_CONTRACT=2\n"
 
 
 def narrowing_meta(root: Path) -> Path:
@@ -199,7 +199,7 @@ def test_a_meta_with_sync_repos_support_passes_the_guard(tmp_path: Path) -> None
             lambda meta: (meta / "scripts" / "lib" / "scope.sh").write_text(
                 "scope_valid() { :; }\n"
             ),
-            "SYNC_REPOS_CONTRACT=1",
+            "SYNC_REPOS_CONTRACT=2",
         ),
     ],
 )
@@ -224,7 +224,7 @@ def test_a_secrets_dir_that_exists_passes(tmp_path: Path) -> None:
     require_seeded("o", tmp_path)
 
 
-CONTRACT = "SYNC_REPOS_CONTRACT=1\n"
+CONTRACT = "SYNC_REPOS_CONTRACT=2\n"
 
 
 @pytest.mark.parametrize(
@@ -233,17 +233,22 @@ CONTRACT = "SYNC_REPOS_CONTRACT=1\n"
         SCOPE_SH,
         f"# {CONTRACT}{SCOPE_SH}",
         f"  {CONTRACT}{SCOPE_SH}",
-        f"SYNC_REPOS_CONTRACT=2\n{SCOPE_SH}",
-        f"SYNC_REPOS_CONTRACT=10\n{SCOPE_SH}",
+        f"SYNC_REPOS_CONTRACT=1\n{SCOPE_SH}",
+        f"SYNC_REPOS_CONTRACT=20\n{SCOPE_SH}",
     ],
 )
 def test_a_meta_that_does_not_declare_the_contract_is_refused_naming_it(
     tmp_path: Path, scope: str
 ) -> None:
-    """A name in a comment, or a half-built meta#212, proves no narrowing."""
+    """
+    A name in a comment, or a half-built meta#212, proves no narrowing.
+
+    A meta at the first contract prints no UNREAD lines (finding 5 of the
+    trial of #86, meta#223), so it is refused too.
+    """
     meta = narrowing_meta(tmp_path)
     (meta / "scripts" / "lib" / "scope.sh").write_text(scope)
-    with pytest.raises(ValueError, match="SYNC_REPOS_CONTRACT=1"):
+    with pytest.raises(ValueError, match="SYNC_REPOS_CONTRACT=2"):
         require_narrowing(meta)
 
 

@@ -92,7 +92,7 @@ def make_meta(root: Path, org_yml: str | None = ORG_YML) -> Path:
     work = root / "meta-work"
     scripts = work / "scripts"
     (scripts / "lib").mkdir(parents=True)
-    (scripts / "lib" / "scope.sh").write_text("SYNC_REPOS_CONTRACT=1\n")
+    (scripts / "lib" / "scope.sh").write_text("SYNC_REPOS_CONTRACT=2\n")
     for name, text in CONFS.items():
         (scripts / name).write_text(text)
     for name in SCRIPTS:

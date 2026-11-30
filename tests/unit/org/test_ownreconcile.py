@@ -62,7 +62,7 @@ def test_a_meta_that_cannot_narrow_is_refused_before_any_script(
     meta = make_meta(tmp_path)
     (meta / "scripts" / "lib" / "scope.sh").write_text("\n")
     fake = FakeExec()
-    with pytest.raises(ValueError, match="SYNC_REPOS_CONTRACT=1"):
+    with pytest.raises(ValueError, match="SYNC_REPOS_CONTRACT=2"):
         reconcile_own("o", LEAN, meta, dry_run=True, exec_=fake)
     assert fake.calls == []
 

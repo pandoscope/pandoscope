@@ -30,8 +30,10 @@ from pandoscope.org.plan import Repo
 Exec = Callable[[list[str], dict[str, str]], tuple[int, str]]
 REPORTED = ("DRIFT", "MANUAL", "FIXED")
 # meta's scripts/lib/scope.sh declares with this top-level line that every
-# reconciler narrows its repos to SYNC_REPOS (pandoscope/meta#212).
-CONTRACT = "SYNC_REPOS_CONTRACT=1"
+# reconciler narrows its repos to SYNC_REPOS (pandoscope/meta#212),
+# and prints a read it was refused as an UNREAD line of its own, not as MANUAL
+# (pandoscope/meta#223; finding 5 of the trial of #86).
+CONTRACT = "SYNC_REPOS_CONTRACT=2"
 CONTRACT_LINE = re.compile(rf"^{CONTRACT}$", re.MULTILINE)
 
 
@@ -86,9 +88,10 @@ def require_narrowing(meta: Path) -> None:
     """
     Refuse a meta checkout that does not declare the ``SYNC_REPOS`` contract.
 
-    The contract is the top-level line ``SYNC_REPOS_CONTRACT=1``
+    The contract is the top-level line ``SYNC_REPOS_CONTRACT=2``
     in ``scripts/lib/scope.sh``:
-    meta declares with it that every reconciler narrows its repos to ``SYNC_REPOS``.
+    meta declares with it that every reconciler narrows its repos to ``SYNC_REPOS``
+    and prints a refused read as an ``UNREAD`` line.
     Mirrored pair: meta's ``scripts/lib/scope.sh`` is the authority on the line.
     Raises ValueError naming the contract.
     """
@@ -104,8 +107,9 @@ def require_narrowing(meta: Path) -> None:
     msg = (
         f"meta checkout {meta} cannot narrow a reconcile with SYNC_REPOS,"
         f" so it would reconcile the whole org: {scope} {found};"
-        f" the reconcilers honour SYNC_REPOS from the meta that declares {CONTRACT}"
-        " there (pandoscope/meta#212)"
+        f" the reconcilers honour SYNC_REPOS, and print a refused read as UNREAD,"
+        f" from the meta that declares {CONTRACT} there"
+        " (pandoscope/meta#212, pandoscope/meta#223)"
     )
     raise ValueError(msg)
 

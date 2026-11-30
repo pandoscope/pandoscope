@@ -369,3 +369,52 @@ def test_auto_merge_the_free_plan_never_applies_is_a_note_in_status(
     assert [r.state for r in auto] == ["NOTE"]
     assert "o's plan holds no auto-merge on a private repository" in auto[0].text
     assert report.code == 0, [(r.what, r.state, r.text) for r in report.records]
+
+
+UNREAD_LINE = (
+    "UNREAD app o-release-bot: this token cannot list the installation's"
+    " repositories (HTTP 403)"
+)
+
+
+def test_a_reconciler_s_unread_line_is_unread_graded_unknown_naming_nobody(
+    tmp_path: Path,
+) -> None:
+    """Finding 5 of the trial of #86: a refused read came out as MANUAL."""
+    meta, forge, _ = applied(tmp_path)
+    fake_exec = ForgeExec(forge)
+    fake_exec.dry_out = {"sync-gh-actions-credentials.sh": f"{UNREAD_LINE}\n"}
+
+    report = status_repo(
+        resolve("lean", str(meta)),
+        run=forge,
+        git=local_git,
+        exec_=fake_exec,
+        template_ref="v5.1.0",
+        workdir=tmp_path / "status",
+        now=lambda: NOW,
+    )
+
+    unread = next(r for r in report.records if r.text.endswith(UNREAD_LINE))
+    assert unread.state == "UNREAD"
+    assert unread.grade == UNKNOWN
+    assert unread.who == "nobody"
+    assert not any(r.state == "MANUAL" for r in report.records)
+    assert report.grade == NOT_VERIFIED
+    assert "not read: the credentials reconciler (app o-release-bot" in report.head
+    assert report.code == 3, [(r.what, r.state, r.text) for r in report.records]
+
+
+def test_a_meta_without_the_unread_contract_is_refused_before_any_forge_call(
+    tmp_path: Path,
+) -> None:
+    """Finding 5 of the trial of #86: the tool requires the raised marker."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+    (meta / "scripts" / "lib" / "scope.sh").write_text("SYNC_REPOS_CONTRACT=1\n")
+    commit_all(meta, "chore: a meta before meta#223")
+
+    with pytest.raises(ValueError, match="SYNC_REPOS_CONTRACT=2"):
+        status(meta, forge, tmp_path)
+    with pytest.raises(ValueError, match="SYNC_REPOS_CONTRACT=2"):
+        Run(meta, forge, tmp_path / "w", pull=False)
+    assert forge.calls == []

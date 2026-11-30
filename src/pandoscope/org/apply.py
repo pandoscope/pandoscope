@@ -27,7 +27,7 @@ from pandoscope.org.drift import drift_records
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ConfigCommit, Member, config_commit, uncommitted
 from pandoscope.org.ownreconcile import own_conf, reconcile_step
-from pandoscope.org.reconcile import Exec
+from pandoscope.org.reconcile import Exec, require_narrowing
 from pandoscope.org.records import VERIFIED, Record, exit_code, from_steps
 from pandoscope.org.reposync import (
     WORKFLOW_SCOPE,
@@ -76,13 +76,15 @@ def apply_repo(
     with the steps that ran, and its commit message is prepared.
     A plan whose stamp gh's token may not push is refused before any write.
     Raises ValueError, before any forge call, for a config checkout
-    with uncommitted changes; before any write, for a branch that lacks the
+    with uncommitted changes, or whose reconcilers do not declare the contract
+    (``reconcile.require_narrowing``); before any write, for a branch that lacks the
     default branch's newest commit; and what the steps raise.
     """
     meta, name, full = member.meta, member.repo.name, member.full
     _require_committed(meta, git)
     commit = config_commit(meta, git)
     conf = own_conf(meta, member.org)
+    require_narrowing(meta)
     pull = config_pull(member, commit, run=run, git=git)
     head = f"{full}: member of {member.org}; applies config {commit.sha} of {meta}"
     if pull.url:

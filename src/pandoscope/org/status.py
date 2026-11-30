@@ -39,7 +39,7 @@ from pandoscope.org.member import (
 )
 from pandoscope.org.ownreconcile import needs, own_conf, reconcile_step
 from pandoscope.org.plan import Repo
-from pandoscope.org.reconcile import Exec
+from pandoscope.org.reconcile import Exec, require_narrowing
 from pandoscope.org.records import (
     AS_OF_SNAPSHOT,
     NOT_VERIFIED,
@@ -93,11 +93,14 @@ def status_repo(
     NOTE in anything else; each secret is a NOTE of its existence and update time.
     A section the caller may not read, or a reconciler whose read was refused,
     is UNREAD and grades the report not verified, naming what was not read.
-    Raises what the steps raise, except a failed read of the caller,
+    Raises ValueError, before any forge call, for a config checkout whose
+    reconcilers do not declare the contract (``reconcile.require_narrowing``);
+    what the steps raise, except a failed read of the caller,
     which grades the report from the snapshot.
     """
     commit = config_commit(member.meta, git)
     conf = own_conf(member.meta, member.org)
+    require_narrowing(member.meta)
     head = (
         f"{member.full}: member of {member.org}; config {commit.sha} of {member.meta}"
     )
