@@ -63,6 +63,10 @@ class RoleRefused(Exception):
     """A role line or the environment named a role that sets nothing; says why."""
 
 
+class ProbeRefused(RoleRefused):
+    """A probe line sets no probe state; says why (pandoscope#70)."""
+
+
 def environment_role(env: Mapping[str, str]) -> str | None:
     """
     Return the worker role that ``REINSET_ROLE`` names, or None when it names none.

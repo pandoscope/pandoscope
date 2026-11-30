@@ -80,6 +80,17 @@ def build_parser() -> argparse.ArgumentParser:
             "when the line sets nothing"
         ),
     )
+    compose_parser.add_argument(
+        "--probe",
+        default=None,
+        metavar="BRANCH",
+        help="set the probe state with the substrate branch BRANCH (pandoscope#70)",
+    )
+    compose_parser.add_argument(
+        "--from-data",
+        action="store_true",
+        help="the lines came from the fired data of a Routine",
+    )
     order_parser = subparsers.add_parser(
         "order", help="waybill orders (pandoscope/waybill#1)"
     )
@@ -116,6 +127,8 @@ def main(argv: list[str] | None = None) -> int:
             vcs_ref=args.vcs_ref,
         )
     if args.command == "compose":
+        if args.probe is not None or args.from_data:
+            raise NotImplementedError
         if args.declare is None:
             print(run_compose(args.session_root).render_text, end="")
             return 0

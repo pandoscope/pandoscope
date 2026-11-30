@@ -47,11 +47,14 @@ class Composition:
 
 
 def declare(
-    role: str,
+    role: str | None,
     env: Mapping[str, str],
     session_root: Path,
     home: Path,
     path_dirs: list[Path],
+    *,
+    probe: str | None = None,
+    from_data: bool = False,
 ) -> Composition:
     """
     Compose ``role`` for a role line in a prompt (meta#194).
@@ -60,6 +63,8 @@ def declare(
     Raises RoleRefused, before anything changes on disk,
     when the role line may not set ``role``; ``check_declaration`` says when.
     """
+    if role is None or probe is not None or from_data:
+        raise NotImplementedError
     check_declaration(role, env, order_session=order_name(env) is not None)
     return compose(env, session_root, home, path_dirs, declared=role)
 
@@ -70,6 +75,7 @@ def compose(
     home: Path,
     path_dirs: list[Path],
     declared: str | None = None,
+    probe: str | None = None,
 ) -> Composition:
     """
     Run one composition and write the answers file and the render.
@@ -92,6 +98,8 @@ def compose(
     because the session must hear them.
     The render step raises UnmanagedTargetError.
     """
+    if probe is not None:
+        raise NotImplementedError
     detected = detect(env, session_root, home, path_dirs)
     answers_path = Path(
         env.get(ANSWERS_ENV)
