@@ -1,5 +1,10 @@
 role: orchestrator
 summary: Runs the work ledger, spawns workers and reviews their results; writes no implementation code.
+# meta#209: the ledger and the handoff write to session-memory every turn,
+# so the composer refuses the role without its clone (decision 170).
+stores:
+  required: [session-memory]
+  optional: [decision-memory, evidence-memory]
 skills:
   - thread-ledger
   - handing-off

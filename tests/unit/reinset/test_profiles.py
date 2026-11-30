@@ -43,3 +43,28 @@ def test_meta_copy_replaces_the_shipped_profile_whole(session_root: Path) -> Non
 def test_unknown_role_has_no_profile(session_root: Path) -> None:
     with pytest.raises(FileNotFoundError, match="wizard"):
         load_profile("wizard", session_root)
+
+
+# meta#209, decisions 170 and 171: a role names the stores it requires
+# and the stores it can work without.
+EXPECTED_STORES = {
+    "implementer": ([], ["session-memory", "decision-memory", "evidence-memory"]),
+    "orchestrator": (["session-memory"], ["decision-memory", "evidence-memory"]),
+    "probe": ([], []),
+    "reviewer": ([], ["session-memory"]),
+}
+
+
+@pytest.mark.parametrize("role", sorted(EXPECTED_STORES))
+def test_every_shipped_profile_lists_its_required_and_optional_stores(
+    role: str, session_root: Path
+) -> None:
+    required, optional = EXPECTED_STORES[role]
+    stores = load_profile(role, session_root).data["stores"]
+    assert stores == {"required": required, "optional": optional}
+
+
+def test_the_stores_of_every_shipped_profile_are_known() -> None:
+    assert sorted(path.stem for path in SHIPPED.glob("*.yml")) == sorted(
+        EXPECTED_STORES
+    )

@@ -27,6 +27,7 @@ from pandoscope.reinset.role import (
     environment_role,
     tool_gate,
 )
+from pandoscope.reinset.stores import StoreError, missing_required
 
 ANSWERS_ENV = "REINSET_ANSWERS"
 CLAUDE_CODE = "claude-code"
@@ -85,6 +86,8 @@ def compose(
     deletes the hooks file and renders the no-role reply.
     A composer error leaves the session without a role.
     The errors are an order off the schema,
+    a profile whose stores are off the schema,
+    a required store of the role without a clone (meta#209),
     a review or implementer error from composing the task,
     an environment that names a role it may not set,
     a bundle skill or hook with no source, and a harness with no skill format.
@@ -133,6 +136,13 @@ def compose(
     profile: Profile | None = None
     if role is not None:
         profile = load_profile(role, session_root)
+        # meta#209: a role whose required store has no clone is refused,
+        # before anything is installed.
+        try:
+            errors += missing_required(profile, env, session_root)
+        except StoreError as error:
+            errors.append(str(error))
+    if profile is not None and not errors:
         installed, hooks = _install(
             profile, harness, session_root, home, detected, hooks_path, errors
         )

@@ -1,5 +1,9 @@
 role: probe
 summary: Measures one channel and writes one result file; no forge writes, no other work.
+# meta#209: a probe writes no store (decision 169).
+stores:
+  required: []
+  optional: []
 skills: []
 prose: |
   Never read, print or store a session id, email, uuid, token or store URL.

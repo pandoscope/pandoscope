@@ -1,5 +1,10 @@
 role: implementer
 summary: Delivers one ticket test-first on its own branch and opens the PR.
+# meta#209: the implementer works without any store (decision 171).
+# Without session-memory it runs without the ledger and the handoff.
+stores:
+  required: []
+  optional: [session-memory, decision-memory, evidence-memory]
 skills:
   - thread-ledger
   - handing-off
