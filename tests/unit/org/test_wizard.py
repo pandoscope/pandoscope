@@ -309,3 +309,45 @@ def test_the_screen_shows_the_entry_itself_first_with_where_each_field_came_from
         "entry visibility: private (asked)",
         "entry direct_pushes: false (the default; init does not ask it)",
     ]
+
+
+TEMPLATED_COPIER_YML = """\
+agentic_repo_host:
+  type: str
+  default: |-
+    {%- if agentic_forge == 'github' -%}
+    github.com
+    {%- else -%}
+    {{ agentic_forgejo_host }}
+    {%- endif %}
+  when: false
+agentic_mirror_slug:
+  type: str
+  default: "{{ agentic_project_slug | upper }}-mirror"
+agentic_repo_admin:
+  type: str
+  default: |-
+    {%- set found = resolve_repo_admin() -%}
+    {{ found }}
+agentic_admin_contact:
+  type: str
+  default: "{{ agentic_repo_admin }}@example.com"
+"""
+
+
+def test_a_templated_default_is_rendered_or_said_to_be_computed_at_stamp_time(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 0 of the trial of #86: the screen printed a default's Jinja source."""
+    meta, fake = make_meta(tmp_path), forge()
+    fake.files[TEMPLATE] = TEMPLATED_COPIER_YML
+
+    init(meta, fake, Asked(), *ALL_FLAGS)
+
+    out = capsys.readouterr().out
+    assert "{{" not in out
+    assert "{%" not in out
+    assert "answer agentic_repo_host = github.com (the template's default)" in out
+    assert "answer agentic_mirror_slug = NEW-mirror (the template's default)" in out
+    for key in ("agentic_repo_admin", "agentic_admin_contact"):
+        assert f"answer {key}: the template's default, computed at stamp time" in out

@@ -17,6 +17,8 @@ import json
 from typing import Any
 
 import yaml
+from jinja2 import StrictUndefined, TemplateError
+from jinja2.sandbox import SandboxedEnvironment
 
 from pandoscope.org import forge
 from pandoscope.org.checks import PUSH
@@ -183,16 +185,45 @@ def _template(repo: Repo, run: Run, ref: str) -> list[str]:
         f"answer {key} = {value} (the entry)"
         for key, value in sorted(repo.answers.items())
     ]
+    known: dict[str, Any] = dict(repo.answers)
     for key, question in _questions(run, commit).items():
         if key in repo.answers:
             continue
-        if isinstance(question, dict) and "default" in question:
-            lines.append(
-                f"answer {key} = {question['default']} (the template's default)"
-            )
-        else:
+        if not (isinstance(question, dict) and "default" in question):
             lines.append(f"answer {key}: the template gives no default")
+            continue
+        value = _render(question["default"], known)
+        if value is None:
+            lines.append(
+                f"answer {key}: the template's default, computed at stamp time"
+            )
+            continue
+        known[key] = value
+        lines.append(f"answer {key} = {value} (the template's default)")
     return lines
+
+
+def _render(default: Any, known: dict[str, Any]) -> Any:
+    """
+    Return ``default`` rendered with the answers ``known`` so far, as copier would.
+
+    A default that is not a string is its own value.
+    Returns None when the default needs what only the stamp has:
+    an answer not known yet, or a function of the template's Jinja extensions.
+    """
+    if not isinstance(default, str):
+        return default
+    # DECISION:FALLBACK — missing: the template's Jinja extensions (copier
+    # loads them at stamp time) and answers the stamp alone computes. In their
+    # place the line says the default is computed at stamp time, never its
+    # source (finding 0 of the trial of #86); the screen itself tells the
+    # owner. Test (test_wizard.py):
+    # test_a_templated_default_is_rendered_or_said_to_be_computed_at_stamp_time.
+    environment = SandboxedEnvironment(undefined=StrictUndefined)
+    try:
+        return environment.from_string(default).render(known)
+    except TemplateError:
+        return None
 
 
 def _questions(run: Run, commit: str) -> dict[str, Any]:
