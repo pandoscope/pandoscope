@@ -182,6 +182,18 @@ def test_a_board_url_the_principal_passes_is_used_as_given(tmp_path: Path) -> No
     assert f'"var|PROJECT_BOARD_URL|all|{BOARD}"' in credentials_conf(fake_exec)
 
 
+def test_a_dry_run_given_a_board_url_says_it_uses_that_board(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 6 of the fourth sonnet review of #86: the given board had no line."""
+    run_org_init(
+        args(fake_meta(tmp_path), "--board-url", BOARD, "--dry-run"),
+        run=FakeRun(),
+        exec_=FakeExec(),
+    )
+    assert f"board: given {BOARD}" in capsys.readouterr().out.splitlines()
+
+
 def test_dry_run_reports_the_board_it_would_create(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

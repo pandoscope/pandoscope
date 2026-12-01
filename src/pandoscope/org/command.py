@@ -263,8 +263,14 @@ def _release_bot(args: argparse.Namespace) -> tuple[str, str] | None:
 
 
 def _board(args: argparse.Namespace, run: forge.Run) -> str | None:
-    """Return the board URL the principal passed, else the org's own board's."""
+    """
+    Return the board URL the principal passed, else the org's own board's.
+
+    Prints a ``board:`` line for each outcome, a given board's too
+    (finding 6 of the fourth sonnet review of #86).
+    """
     if args.board_url:
+        print(f"board: given {args.board_url}")
         return str(args.board_url)
     url, event = forge.ensure_board(args.org, run, dry_run=args.dry_run)
     if url:
