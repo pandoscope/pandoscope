@@ -101,6 +101,9 @@ class FakeForge:
         # Whether ssh-keygen can sign with the agent's key: its private half
         # is loaded in ssh-agent.
         self.loadable = True
+        # The programs that hold the agent's key: a gpg.ssh.program
+        # not among them cannot sign with it.
+        self.signers = {"ssh-keygen"}
         # The OAuth scopes of gh's token; None for a token that names none.
         self.scopes: list[str] | None = ["repo", "read:org", "workflow"]
 
@@ -137,8 +140,8 @@ class FakeForge:
             return "tree t\n" + ("gpgsig -----BEGIN SSH SIGNATURE-----\n" * signed)
         if cmd[0] == "git":
             return ""
-        if cmd[:3] == ("ssh-keygen", "-Y", "sign"):
-            if not self.loadable:
+        if cmd[1:3] == ("-Y", "sign"):
+            if not self.loadable or cmd[0] not in self.signers:
                 msg = f"command failed (exit 255): {' '.join(cmd)}"
                 msg += "\nstderr: Couldn't find key in agent: agent refused operation"
                 raise RuntimeError(msg)

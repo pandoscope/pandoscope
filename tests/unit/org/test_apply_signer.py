@@ -38,6 +38,14 @@ def test_the_stamp_commit_is_authored_and_signed_by_the_org_s_agent(
     )
 
 
+def other_signer(meta: Path) -> None:
+    """Name a signing program in the agent's config that the fake forge lacks."""
+    config = meta / ".secrets" / "agent.gitconfig"
+    config.write_text(
+        f'{config.read_text()}[gpg "ssh"]\n\tprogram = /opt/other-signer\n'
+    )
+
+
 @pytest.mark.parametrize("terminal", [True, False])
 @pytest.mark.parametrize(
     ("setup", "said"),
@@ -56,8 +64,19 @@ def test_the_stamp_commit_is_authored_and_signed_by_the_org_s_agent(
             lambda meta, forge: setattr(forge, "loadable", False),
             "its private half must be loadable (ssh-agent)",
         ),
+        (
+            # Finding 2 of the second mythos review of #86: git signs with
+            # gpg.ssh.program, which here does not hold the agent's key.
+            lambda meta, forge: other_signer(meta),
+            "/opt/other-signer said",
+        ),
     ],
-    ids=["no config", "key not on the forge", "private half not loadable"],
+    ids=[
+        "no config",
+        "key not on the forge",
+        "private half not loadable",
+        "another signing program",
+    ],
 )
 def test_a_stamp_the_agent_cannot_sign_is_refused_after_the_plan_before_any_write(
     tmp_path: Path,

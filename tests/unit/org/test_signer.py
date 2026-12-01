@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -59,6 +60,42 @@ def test_a_config_that_cannot_sign_as_the_agent_is_refused_naming_it(
     config(meta, text)
     with pytest.raises(SignerSetup, match=said):
         signer(meta)
+
+
+# A gpg.ssh.program that git signs the stamp commit with instead of ssh-keygen.
+OTHER_SIGNER = "/opt/other-signer"
+
+
+@pytest.mark.parametrize("where", ["agent's config", "global config"])
+@pytest.mark.parametrize("holds", [True, False], ids=["holds the key", "lacks it"])
+def test_the_trial_signs_with_the_program_git_signs_the_stamp_with(
+    tmp_path: Path, where: str, *, holds: bool
+) -> None:
+    """
+    Finding 2 of the second mythos review of #86: the trial ran ssh-keygen.
+
+    Git signs the stamp commit with ``gpg.ssh.program`` as it reads it
+    with the agent's config included, so the trial runs that program.
+    """
+    meta = make_meta(tmp_path)
+    named = meta / ".secrets" / "agent.gitconfig"
+    if where == "global config":
+        named = Path(os.environ["GIT_CONFIG_GLOBAL"])
+    named.write_text(f'{named.read_text()}[gpg "ssh"]\n\tprogram = {OTHER_SIGNER}\n')
+    forge = FakeForge()
+    if holds:
+        forge.signers.add(OTHER_SIGNER)
+
+    def trial() -> Signer:
+        return agent_signer(meta, "helper-bot", run=forge, git=local_git, env={})
+
+    if holds:
+        assert trial().login == "helper-bot"
+    else:
+        with pytest.raises(SignerSetup, match=f"cannot sign.*{OTHER_SIGNER} said"):
+            trial()
+    signed = [cmd[0] for cmd in forge.calls if cmd[1:3] == ("-Y", "sign")]
+    assert signed == [OTHER_SIGNER]
 
 
 def test_an_identity_from_the_environment_is_refused(tmp_path: Path) -> None:
