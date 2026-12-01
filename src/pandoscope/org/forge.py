@@ -151,6 +151,46 @@ def ensure_board(org: str, run: Run, *, dry_run: bool) -> tuple[str | None, str]
     return created.strip(), "created"
 
 
+def record_board(org: str, url: str | None, run: Run, *, dry_run: bool) -> str:
+    """
+    Record ``url`` as ``org``'s board in the org variable PROJECT_BOARD_URL.
+
+    Returns what it did, as a line ``org init`` prints:
+    an equal value is left alone and said so; a dry run says it would set it,
+    and ``url`` None under ``dry_run`` is the board a dry run would create.
+    The variable is visible to every repository of the org,
+    as meta's credentials sync sets an ``all`` scope
+    (scripts/lib/gh-credentials-org.sh).
+    Raises ValueError for ``url`` None outside a dry run,
+    and what ``run`` raises for anything but an absent variable.
+    """
+    if url is None:
+        if dry_run:
+            return "PROJECT_BOARD_URL: would set to the board it would create"
+        msg = f"org={org!r} has no board to record in PROJECT_BOARD_URL"
+        raise ValueError(msg)
+    try:
+        held = run(
+            ["gh", "api", f"orgs/{org}/actions/variables/PROJECT_BOARD_URL"]
+            + ["--jq", ".value"],
+            None,
+        ).strip()
+    except RuntimeError as error:
+        if "HTTP 404" not in str(error):
+            raise
+        held = ""
+    if held == url:
+        return f"PROJECT_BOARD_URL: holds {url} already; left as it is"
+    if dry_run:
+        return f"PROJECT_BOARD_URL: would set to {url}"
+    run(
+        ["gh", "variable", "set", "PROJECT_BOARD_URL", "--org", org]
+        + ["--body", url, "--visibility", "all"],
+        None,
+    )
+    return f"PROJECT_BOARD_URL: set to {url}"
+
+
 def caller(run: Run) -> str:
     """Return the login gh acts as; raises what ``run`` raises."""
     return run(["gh", "api", "user", "--jq", ".login"], None).strip()

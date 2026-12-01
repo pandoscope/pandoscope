@@ -266,7 +266,10 @@ Without the flag, the command keeps a recorded board.
 With none recorded, it adopts the **org**'s only open project,
 or creates one titled after the **org** when there is none.
 Several open projects and no record stop the run with a list to pass `--board-url` from.
-The credentials step then records the board in the variable.
+The command then records the board in the variable, with or without a release bot,
+and leaves a variable that already holds it alone;
+a dry run says it would set it.
+The `board:` line says how the board was found, adopted, created or given.
 
 Generated confs, reconciler state and the secret material live in `--secrets`,
 by default `<meta>/.secrets/orgs/<org>`, which meta gitignores.

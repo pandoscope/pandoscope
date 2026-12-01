@@ -33,8 +33,10 @@ def run_org_init(
 
     Returns 0 when every reconciler converged, 1 when any reported drift
     or a manual step.
-    Without ``--board-url`` it finds or creates the org's project board,
-    and the credentials point the add-to-project workflow at it.
+    Without ``--board-url`` it finds or creates the org's project board.
+    It records the board, found, created or given, in the org variable
+    PROJECT_BOARD_URL (``forge.record_board``), where the add-to-project
+    workflow reads it.
     The repo plan comes from ``--plan``,
     else from ``--project``, ``--description`` and ``--approver``.
     Raises ValueError when ``--meta`` holds no reconcilers,
@@ -50,6 +52,10 @@ def run_org_init(
     if args.plan:
         require_listed(args.org, plan, Path(args.plan), run)
     board_url = _board(args, run)
+    # DECISION:SCOPE — org init records the board itself, with or without a
+    # release bot (finding 3 of the fourth sonnet review of #86); with one,
+    # the credentials sync declares the same value and finds it set.
+    print(forge.record_board(args.org, board_url, run, dry_run=args.dry_run))
     creds = _credentials(release_bot, board_url)
     secrets = _secrets(args, meta, args.org)
 

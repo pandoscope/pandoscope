@@ -182,6 +182,92 @@ def test_a_board_url_the_principal_passes_is_used_as_given(tmp_path: Path) -> No
     assert f'"var|PROJECT_BOARD_URL|all|{BOARD}"' in credentials_conf(fake_exec)
 
 
+BOARD_VAR = ("gh", "api", "orgs/o/actions/variables/PROJECT_BOARD_URL")
+SET_BOARD = ("gh", "variable", "set", "PROJECT_BOARD_URL", "--org", "o")
+
+
+def board_writes(fake: FakeRun) -> list[tuple[str, ...]]:
+    return [cmd for cmd in fake.commands() if cmd[:6] == SET_BOARD]
+
+
+def test_org_init_without_a_release_bot_records_the_board_it_creates(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 3 of the fourth sonnet review of #86: only the credentials wrote it."""
+    fake = FakeRun(
+        {("gh", "project", "create"): f"{BOARD}\n"},
+        errors={BOARD_VAR: "stderr: Not Found (HTTP 404)"},
+    )
+    run_org_init(
+        args(fake_meta(tmp_path), "--secrets", str(tmp_path / "s")),
+        run=fake,
+        exec_=FakeExec(),
+        stamp_with=no_stamp,
+    )
+    creates = [cmd for cmd in fake.commands() if cmd[:3] == ("gh", "project", "create")]
+    assert len(creates) == 1
+    assert board_writes(fake) == [(*SET_BOARD, "--body", BOARD, "--visibility", "all")]
+    assert f"PROJECT_BOARD_URL: set to {BOARD}" in capsys.readouterr().out
+
+
+def test_a_recorded_board_is_left_alone_and_said_so(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    fake = FakeRun(
+        {
+            ("gh", "api", "orgs/o/actions/variables", "--paginate"): f"{BOARD}\n",
+            BOARD_VAR: f"{BOARD}\n",
+        }
+    )
+    run_org_init(
+        args(fake_meta(tmp_path), "--secrets", str(tmp_path / "s")),
+        run=fake,
+        exec_=FakeExec(),
+        stamp_with=no_stamp,
+    )
+    assert board_writes(fake) == []
+    out = capsys.readouterr().out
+    assert f"PROJECT_BOARD_URL: holds {BOARD} already; left as it is" in out
+
+
+@pytest.mark.parametrize(
+    ("extra", "said"),
+    [
+        ((), "PROJECT_BOARD_URL: would set to the board it would create"),
+        (("--board-url", BOARD), f"PROJECT_BOARD_URL: would set to {BOARD}"),
+    ],
+)
+def test_a_dry_run_says_it_would_record_the_board(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    extra: tuple[str, ...],
+    said: str,
+) -> None:
+    fake = FakeRun()
+    run_org_init(
+        args(fake_meta(tmp_path), "--dry-run", *extra), run=fake, exec_=FakeExec()
+    )
+    assert board_writes(fake) == []
+    assert said in capsys.readouterr().out.splitlines()
+
+
+def test_a_board_url_the_principal_passes_is_recorded_the_same_way(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    other = "https://github.com/orgs/o/projects/1"
+    fake = FakeRun({BOARD_VAR: f"{other}\n"})
+    run_org_init(
+        args(
+            fake_meta(tmp_path), "--board-url", BOARD, "--secrets", str(tmp_path / "s")
+        ),
+        run=fake,
+        exec_=FakeExec(),
+        stamp_with=no_stamp,
+    )
+    assert board_writes(fake) == [(*SET_BOARD, "--body", BOARD, "--visibility", "all")]
+    assert f"PROJECT_BOARD_URL: set to {BOARD}" in capsys.readouterr().out
+
+
 def test_a_dry_run_given_a_board_url_says_it_uses_that_board(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
