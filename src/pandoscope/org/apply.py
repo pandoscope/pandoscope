@@ -23,7 +23,12 @@ from typing import Any
 from pandoscope.org import forge, snapshot
 from pandoscope.org.checks import check_repo, plan_settings
 from pandoscope.org.configpull import ConfigPull, config_pull, unchecked
-from pandoscope.org.drift import drift_records
+from pandoscope.org.drift import (
+    drift_records,
+    unread_records,
+    unread_sections,
+    unread_written,
+)
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ConfigCommit, Member, config_commit, uncommitted
 from pandoscope.org.ownreconcile import own_conf, reconcile_step
@@ -76,6 +81,9 @@ def apply_repo(
     A plan without a change needs no approval.
     The snapshot is written at the end, also when a step failed,
     with the steps that ran, and its commit message is prepared.
+    A section of live the caller may not read is UNREAD and leaves the exit
+    code 3 at best; one this run writes (``drift.unread_written``) refuses
+    before any write, with exit 3.
     A plan whose stamp gh's token may not push is refused before any write.
     A plan with a stamp the org's agent cannot author and sign
     (``signer.agent_signer``) is refused the same way, naming what to set up.
@@ -99,8 +107,17 @@ def apply_repo(
     login = forge.caller(run)
     at = now().strftime("%Y-%m-%dT%H:%M:%SZ")
     live = snapshot.take(member.org, name, run)
-    found = snapshot.differences(snapshot.committed(meta, name, git), live)
-    drift = drift_records(conf, member, found)
+    # Ruling 1 of #75: a section that could not be read is UNREAD,
+    # not a difference (finding 1 of the mythos review of #86).
+    unread = unread_sections(live)
+    found = [
+        difference
+        for difference in snapshot.differences(
+            snapshot.committed(meta, name, git), live
+        )
+        if difference.section not in unread
+    ]
+    drift = [*unread_records(member, live), *drift_records(conf, member, found)]
     if any(record.state == "DRIFT" for record in drift):
         # Ruling 7: refuse before any write, and deliver the snapshot with it.
         taken = {"by": "refusal", "config": commit.sha, "at": at, "login": login}
@@ -116,6 +133,17 @@ def apply_repo(
         ready = _ready(meta, path, message, git, pull, commit, name, at, rerun=True)
         show("refused", [*drift, refused, ready])
         return 1
+    written = unread_written(conf, member, live)
+    if written:
+        # A write must not rest on state the run could not read.
+        refused = Record(
+            full,
+            "INFO",
+            "refused before any write: this run writes what it could not read"
+            f" ({', '.join(written)}); run apply as a login that may read it",
+        )
+        show("refused", [*drift, refused])
+        return 3
     planned = plan(
         member, run=run, exec_=exec_, template_ref=template_ref, workdir=workdir
     )
@@ -184,7 +212,7 @@ def apply_repo(
     # Second-round findings 1 and 8: the snapshot of what it acted on,
     # also when a step failed, with the steps that ran.
     after = snapshot.take(member.org, name, run)
-    result = _untaken(result, after, name)
+    result = [*unread_records(member, live), *_untaken(result, after, name)]
     steps = [f"{report.step} {report.state}" for report in reports]
     taken = {"by": "apply", "config": commit.sha, "at": at, "login": login}
     path = snapshot.write(meta, name, after, {**taken, "steps": steps})

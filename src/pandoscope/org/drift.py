@@ -142,6 +142,21 @@ def unread_records(member: Member, live: dict[str, Any]) -> list[Record]:
     ]
 
 
+def unread_written(conf: OrgConf, member: Member, live: dict[str, Any]) -> list[str]:
+    """
+    Return each section of ``live`` the caller may not read that a run writes.
+
+    A section is written when ``managed`` counts a change of the whole section:
+    a rule of its kind that the run writes exists, or, for collaborators,
+    the collaborators sync holds roles there.
+    """
+    return [
+        section
+        for section in unread_sections(live)
+        if managed(conf, member, Difference(section, section, None, None))
+    ]
+
+
 def secret_notes(conf: OrgConf, member: Member, live: dict[str, Any]) -> list[Record]:
     """
     Return a NOTE per secret the confs scope over ``member``: what could be checked.

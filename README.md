@@ -390,6 +390,9 @@ It refuses, before any write, when the forge differs from the committed snapshot
 `snapshot/<name>.yml` in what it would write;
 the refusal updates the snapshot and prints the drift, ready to review and commit.
 A repository created outside the tool is such drift.
+A section of the forge the caller may not read is an `UNREAD` line, as in `status`,
+and the run exits 3 when nothing else is wrong;
+it refuses before any write, with exit 3, when that section is one it writes.
 Then it shows the plan, one line per change, each deletion a `DELETE` line of its own.
 A plan whose **stamp** the token `gh` uses may not push (no `workflow` scope) is refused before any write.
 It writes nothing until the pull request's head is the config checked out

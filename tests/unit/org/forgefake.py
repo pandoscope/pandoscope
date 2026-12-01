@@ -89,8 +89,10 @@ class FakeForge:
         self.default_head: str | None = None
         # The org's plan, as the org object names it to an owner; None hides it.
         self.plan: str | None = "free"
-        # The reads under a repository this login may not do, as "hooks".
+        # The reads under a repository this login may not do, as "hooks",
+        # and the forge's answer to them.
         self.refused: set[str] = set()
+        self.refusal = NOT_ADMIN_403
         # Each account's SSH signing keys on the forge, and its id.
         self.signing_keys: dict[str, list[str]] = {"helper-bot": [AGENT_KEY]}
         self.ids = {"helper-bot": AGENT_ID}
@@ -195,7 +197,7 @@ class FakeForge:
         tail = parts[3:]
         if "/".join(tail) in self.refused:
             raise RuntimeError(
-                f"command failed (exit 1): gh api {path}\n{NOT_ADMIN_403}"
+                f"command failed (exit 1): gh api {path}\n{self.refusal}"
             )
         if not tail:
             if rest == ["--jq", ".name"]:
