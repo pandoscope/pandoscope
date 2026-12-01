@@ -20,7 +20,7 @@ from pandoscope.org.configpull import SNAPSHOT_GATE
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.member import resolve, uncommitted
 from pandoscope.org.records import Record
-from pandoscope.org.seed import ANSWERS_FILE
+from pandoscope.org.seed import ANSWERS_FILE, Stamp
 
 from .forgefake import FakeForge, ForgeExec
 from .metafixture import AGENT_IDENTITY, commit_all, git, make_meta, open_config_pull
@@ -47,6 +47,7 @@ class Run:
         *,
         pull: bool = True,
         force: bool = False,
+        stamp: Stamp = stamp_answers,
     ) -> None:
         if pull:
             open_config_pull(meta, forge)
@@ -58,7 +59,7 @@ class Run:
             run=forge,
             git=local_git,
             exec_=self.exec,
-            stamp=stamp_answers,
+            stamp=stamp,
             template_ref="v5.1.0",
             workdir=workdir,
             confirm=confirm,
@@ -167,6 +168,34 @@ def test_a_rerun_after_a_failed_stamp_resumes(tmp_path: Path) -> None:
     assert len(creates) == 1
     assert "of pull request https://github.com/o/meta/pull/1" in second.heads()[0]
     assert "default branch" not in second.heads()[0]
+
+
+def stamp_nothing(directory: str, data: object = None, **_: object) -> None:
+    """A stamp that leaves no answers file, as a copier run cut short does."""
+
+
+def test_a_stamp_that_raises_after_the_create_is_failed_and_snapshotted(
+    tmp_path: Path,
+) -> None:
+    """
+    Finding 2 of the mythos review of #86: a FileNotFoundError left apply.
+
+    The repository was created, and no snapshot of the run was written.
+    """
+    meta, forge = make_meta(tmp_path), FakeForge()
+
+    run = Run(meta, forge, tmp_path / "w", stamp=stamp_nothing)
+
+    assert run.code == 1
+    result = dict(run.shown)["result"]
+    stamp = next(r for r in result if r.what == "o/lean first commit")
+    assert stamp.state == "FAILED"
+    assert "FileNotFoundError" in stamp.text
+    assert ANSWERS_FILE in stamp.text
+    taken = snapshot_of(meta)["taken"]
+    assert isinstance(taken, dict)
+    assert taken["steps"] == ["exists created", "first commit FAILED"]
+    assert snapshot_of(meta)["present"] is True
 
 
 def applied(tmp_path: Path) -> tuple[Path, FakeForge]:

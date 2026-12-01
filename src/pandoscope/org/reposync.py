@@ -26,6 +26,8 @@ NAME_TAKEN = "name already exists"
 NOT_PERMITTED = ("http 403", "not accessible", "permission")
 # What gives gh's token the scope the stamp's push of workflow files needs.
 WORKFLOW_SCOPE = "gh auth refresh -h github.com -s workflow"
+# What a step raises when the forge refuses or the input is wrong.
+EXPECTED: tuple[type[Exception], ...] = (RuntimeError, ValueError)
 
 
 @dataclass(frozen=True)
@@ -70,7 +72,8 @@ def repo_steps(
     Each step checks state first and acts only when the state differs.
     ``dry_run`` reports every change and makes none.
     A step that fails is reported as FAILED, after the steps already done,
-    and stops the run.
+    and stops the run; once a run that is not dry got past the "exists" step,
+    any Exception of a later step is that step's failure.
     Raises ValueError, before any change, when the template has no ``template_ref``,
     and what ``signer`` raises.
     """
@@ -103,6 +106,10 @@ def repo_steps(
     if exists.state not in ("exists", "created", "would create"):
         return [exists]
     reports = [exists]
+    # Finding 2 of the mythos review of #86: a run that writes reports any
+    # error of a step from here on as FAILED, so its caller still snapshots
+    # the steps that ran; KeyboardInterrupt and SystemExit are no Exception.
+    caught = EXPECTED if dry_run else (Exception,)
     try:
         reports.append(
             _first_commit(
@@ -119,7 +126,7 @@ def repo_steps(
                 dry_run=dry_run,
             )
         )
-    except (RuntimeError, ValueError) as error:
+    except caught as error:
         return [*reports, failed("first commit", error)]
     if isinstance(reconcile, StepReport):
         reports.append(reconcile)
@@ -127,7 +134,7 @@ def repo_steps(
         if present or not dry_run:
             try:
                 reports.append(reconcile(repo))
-            except (RuntimeError, ValueError) as error:
+            except caught as error:
                 return [*reports, failed("reconcile", error)]
         else:
             # Its reconcilers would find no repo and read that as converged.
@@ -135,7 +142,7 @@ def repo_steps(
             lines = ["the repo does not exist yet", *needs]
             reports.append(StepReport("reconcile", "would reconcile", lines))
     if check is not None:
-        reports.append(check_step(repo, check, exists, check_needs))
+        reports.append(check_step(repo, check, exists, check_needs, caught))
     return reports
 
 
@@ -212,8 +219,16 @@ def _create(owner: str, repo: Repo, run: Run, *, dry_run: bool) -> StepReport:
 
 
 def failed(step: str, error: Exception) -> StepReport:
-    """Report ``step`` as FAILED with what ``error`` says, one line per line of it."""
+    """
+    Report ``step`` as FAILED with what ``error`` says, one line per line of it.
+
+    An error outside ``EXPECTED`` is a fault, not a refusal the forge or the
+    input gave, so its first line names its type.
+    """
     lines = [line for line in str(error).splitlines() if line.strip()]
+    if not isinstance(error, EXPECTED):
+        first = lines[0] if lines else ""
+        lines = [f"{type(error).__name__}: {first}".rstrip(": "), *lines[1:]]
     return StepReport(step, "FAILED", lines)
 
 
@@ -222,19 +237,21 @@ def check_step(
     check: Callable[[Repo], StepReport],
     exists: StepReport,
     needs: Callable[[Repo], list[str]] | None = None,
+    caught: tuple[type[Exception], ...] = EXPECTED,
 ) -> StepReport:
     """
     Run ``check`` for ``repo``, unless its ``exists`` step found no repo and made none.
 
-    Returns the check's report, a FAILED one when the check raised,
-    or a skipped one, which carries the lines ``needs`` gives.
+    Returns the check's report, a FAILED one when the check raised one of
+    ``caught``, or a skipped one, which carries the lines ``needs`` gives.
+    Raises what ``check`` raises outside ``caught``.
     """
     if exists.state in ("would create", "MANUAL"):
         lines = ["the repo does not exist yet", *(needs(repo) if needs else [])]
         return StepReport("check", "skipped", lines)
     try:
         return check(repo)
-    except (RuntimeError, ValueError) as error:
+    except caught as error:
         return failed("check", error)
 
 
