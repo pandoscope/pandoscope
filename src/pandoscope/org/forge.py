@@ -171,8 +171,13 @@ def record_board(org: str, url: str | None, run: Run, *, dry_run: bool) -> str:
         raise ValueError(msg)
     try:
         held = run(
-            ["gh", "api", f"orgs/{org}/actions/variables/PROJECT_BOARD_URL"]
-            + ["--jq", ".value"],
+            [
+                "gh",
+                "api",
+                f"orgs/{org}/actions/variables/PROJECT_BOARD_URL",
+                "--jq",
+                ".value",
+            ],
             None,
         ).strip()
     except RuntimeError as error:
@@ -184,8 +189,18 @@ def record_board(org: str, url: str | None, run: Run, *, dry_run: bool) -> str:
     if dry_run:
         return f"PROJECT_BOARD_URL: would set to {url}"
     run(
-        ["gh", "variable", "set", "PROJECT_BOARD_URL", "--org", org]
-        + ["--body", url, "--visibility", "all"],
+        [
+            "gh",
+            "variable",
+            "set",
+            "PROJECT_BOARD_URL",
+            "--org",
+            org,
+            "--body",
+            url,
+            "--visibility",
+            "all",
+        ],
         None,
     )
     return f"PROJECT_BOARD_URL: set to {url}"
