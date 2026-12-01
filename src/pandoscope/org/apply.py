@@ -212,7 +212,7 @@ def apply_repo(
     # Second-round findings 1 and 8: the snapshot of what it acted on,
     # also when a step failed, with the steps that ran.
     after = snapshot.take(member.org, name, run)
-    result = [*unread_records(member, live), *_untaken(result, after, name)]
+    result = [*unread_records(member, after), *_untaken(result, after, name)]
     steps = [f"{report.step} {report.state}" for report in reports]
     taken = {"by": "apply", "config": commit.sha, "at": at, "login": login}
     path = snapshot.write(meta, name, after, {**taken, "steps": steps})

@@ -28,12 +28,19 @@ CHANGE = {"sync-gh-repo-settings.sh": "DRIFT   lean has_wiki: true, declared fal
 def test_an_unread_section_apply_does_not_write_is_unread_and_exits_3(
     tmp_path: Path, recorded: bool
 ) -> None:
-    """Webhooks answer HTTP 404 to this login; the plan has no change."""
+    """
+    Webhooks answer HTTP 404 to this login; the plan has no change.
+
+    The run that creates the repository reads the webhooks only after
+    the create, and it exits 3 when they are unread there (finding 0
+    of the second mythos review of #86).
+    """
     meta, forge = make_meta(tmp_path), FakeForge()
     forge.refusal = NOT_ADMIN
     if recorded:
         forge.refused = {"hooks"}
-    assert Run(meta, forge, tmp_path / "w0").code in (0, 3)
+    created = Run(meta, forge, tmp_path / "w0")
+    assert created.code == (3 if recorded else 0), created.states()
     commit_all(meta, "chore(snapshot): o/lean after apply")
     forge.refused = {"hooks"}
     writes = len(forge.writes())
