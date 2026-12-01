@@ -397,6 +397,7 @@ Then it shows the plan, one line per change, each deletion a `DELETE` line of it
 A plan whose **stamp** the token `gh` uses may not push (no `workflow` scope) is refused before any write.
 It writes nothing until the pull request's head is the config checked out
 and every check on it is green, the merge-approval check among them
+(each check run and each status, several of one name too)
 (the snapshot gate, which turns green only after `apply`, is left out);
 the principal may override the checks with `--force`, which names each check it overrode
 and never reaches a reconciler.

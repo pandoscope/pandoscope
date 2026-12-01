@@ -175,6 +175,8 @@ def unchecked(pull: ConfigPull, sha: str, *, run: Run) -> tuple[str | None, list
 
     ``sha`` is the config commit checked out. The reason is None when the pull
     request's head is ``sha`` and every check on it is green.
+    Every check run and every status counts, several of one name too:
+    a name is green only when each of them is.
     A pending check counts as one that failed; the snapshot gate is left out.
     The checks are named, as ``<name> (<state>)``, only when they are the reason:
     they alone can be overridden (``--force``).
@@ -210,16 +212,19 @@ def unchecked(pull: ConfigPull, sha: str, *, run: Run) -> tuple[str | None, list
     status = json.loads(
         run(["gh", "api", f"repos/{pull.repo}/commits/{sha}/status"], None)
     )
-    states = {
-        str(item["name"]): (
-            str(item["conclusion"]) if item["status"] == "completed" else "pending"
+    # Finding 3 of the mythos review of #86: every run and every status counts,
+    # so one of a name never hides another of that name.
+    states = [
+        (
+            str(item["name"]),
+            str(item["conclusion"]) if item["status"] == "completed" else "pending",
         )
         for item in runs
-    }
-    states.update(
-        {str(item["context"]): str(item["state"]) for item in status["statuses"]}
-    )
-    states.pop(SNAPSHOT_GATE, None)
+    ]
+    states += [
+        (str(item["context"]), str(item["state"])) for item in status["statuses"]
+    ]
+    states = [(name, state) for name, state in states if name != SNAPSHOT_GATE]
     if not states:
         # DECISION:SCOPE — no check at all is no approval: the merge-approval
         # check is one of the checks, so a head without any has none.
@@ -229,11 +234,7 @@ def unchecked(pull: ConfigPull, sha: str, *, run: Run) -> tuple[str | None, list
             " the merge-approval check among them"
         )
         return why, []
-    red = [
-        f"{name} ({state})"
-        for name, state in sorted(states.items())
-        if state not in GREEN
-    ]
+    red = [f"{name} ({state})" for name, state in sorted(states) if state not in GREEN]
     if not red:
         return None, []
     why = (
