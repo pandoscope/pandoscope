@@ -364,6 +364,8 @@ drift of the forge from the committed snapshot
 (`DRIFT` where `apply` writes, `NOTE` elsewhere;
 it writes collaborators only where the collaborators sync holds roles,
 on a private repository that carries the switch variable,
+every variable and ruleset the confs declare, also on a repository their scope leaves out,
+where the reconcilers delete them,
 and of a secret only one live lacks: a changed update time is a `NOTE`),
 and a `NOTE` per secret with its update time, since a secret's value cannot be read.
 It compares the forge with the committed snapshot,

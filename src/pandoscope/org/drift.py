@@ -12,7 +12,7 @@ from typing import Any
 
 from pandoscope.org.checks import PLAN_REFUSAL
 from pandoscope.org.member import Member
-from pandoscope.org.orgconf import OrgConf, rules_for
+from pandoscope.org.orgconf import OrgConf, Rule, admits, rules_for
 from pandoscope.org.ownreconcile import holds_roles
 from pandoscope.org.records import UNKNOWN, VERIFIED, Record
 from pandoscope.org.snapshot import Difference
@@ -26,6 +26,8 @@ SECTION_KINDS = {
     "secrets": "secret",
     "rulesets": "ruleset",
 }
+# The rule kinds a run writes whatever their scope: it deletes them out of scope.
+EVERYWHERE = ("var", "ruleset")
 
 
 def managed(conf: OrgConf, member: Member, difference: Difference) -> bool:
@@ -33,12 +35,13 @@ def managed(conf: OrgConf, member: Member, difference: Difference) -> bool:
     Return whether a run of ``apply`` for ``member`` writes what ``difference`` names.
 
     It writes the repository's existence, the entry's settings,
-    every setting, variable, secret and ruleset the confs scope over it,
+    every setting and secret the confs scope over it,
+    every variable and ruleset the confs declare, whatever their scope,
     and its collaborators where the collaborators sync holds roles
     (``ownreconcile.holds_roles``). Of a secret scoped over it, it writes
     only one live lacks: a changed update time, or one the snapshot lacked,
     is not managed. A whole section that changed, as from readable
-    to unreadable, is managed when any rule of its kind is scoped over it.
+    to unreadable, is managed when any of those rules of its kind exists.
     """
     section, key = difference.section, difference.key
     if section == "present":
@@ -50,9 +53,7 @@ def managed(conf: OrgConf, member: Member, difference: Difference) -> bool:
     kind = SECTION_KINDS.get(section)
     if kind is None:
         return False
-    names = {
-        rule.name for rule in rules_for(conf, member.repo.name) if rule.kind == kind
-    }
+    names = {rule.name for rule in written_rules(conf, member) if rule.kind == kind}
     if key == section:
         return bool(names)
     if section == "secrets":
@@ -63,6 +64,24 @@ def managed(conf: OrgConf, member: Member, difference: Difference) -> bool:
         missing = difference.before is not None and difference.after is None
         return key in names and missing
     return key in names
+
+
+def written_rules(conf: OrgConf, member: Member) -> list[Rule]:
+    """
+    Return the rules a run of ``apply`` for ``member`` writes on it, in conf order.
+
+    The settings and secrets the confs scope over it, and every variable and
+    ruleset the confs declare: meta's credentials sync deletes a declared
+    variable on a repository its scope excludes, and the rulesets sync
+    a declared ruleset (finding 0 of the mythos review of #86).
+    A secret outside its scope is deleted only with ``--force``,
+    which apply never passes.
+    """
+    return [
+        rule
+        for rule in conf.rules
+        if rule.kind in EVERYWHERE or admits(rule.scope, member.repo.name)
+    ]
 
 
 def drift_records(

@@ -13,8 +13,11 @@ from pathlib import Path
 import pytest
 import yaml
 
+from pandoscope.org.drift import managed
 from pandoscope.org.forge import run as local_git
-from pandoscope.org.member import uncommitted
+from pandoscope.org.member import resolve, uncommitted
+from pandoscope.org.orgconf import read_org_conf
+from pandoscope.org.snapshot import Difference
 
 from .forgefake import FakeForge, LiveRepo
 from .metafixture import commit_all, make_meta
@@ -145,3 +148,43 @@ def test_a_scoped_secret_is_drift_only_when_live_lacks_what_the_snapshot_holds(
     ]
     assert [record.state for record in drift] == [state]
     assert run.code == code, run.states()
+
+
+def test_a_declared_variable_outside_its_scope_is_drift_and_refuses(
+    tmp_path: Path,
+) -> None:
+    """
+    Finding 0 of the mythos review of #86: the scope alone made it a NOTE.
+
+    The credentials sync deletes a declared variable on a repository its scope
+    excludes, so a run of apply writes it there too. DOCS_SITE is ``only:meta``.
+    """
+    meta, forge = applied(tmp_path)
+    forge.repos["lean"].variables["DOCS_SITE"] = "https://elsewhere.example"
+    writes = len(forge.writes())
+
+    run = Run(meta, forge, tmp_path / "w")
+
+    assert ("o/lean variables DOCS_SITE", "DRIFT") in run.states()
+    assert run.code == 1, run.states()
+    assert len(forge.writes()) == writes
+    assert all("--dry-run" in cmd for cmd, _ in run.exec.calls)
+
+
+def test_a_declared_ruleset_outside_its_scope_is_managed(tmp_path: Path) -> None:
+    """
+    Finding 0 of the mythos review of #86, for rulesets.
+
+    The rulesets sync deletes a declared ruleset on a repository its scope
+    excludes: protect-main is ``except:waybill``. A name no conf declares
+    stays a NOTE.
+    """
+    meta = make_meta(tmp_path)
+    waybill = resolve("waybill", str(meta))
+    conf = read_org_conf(meta)
+
+    def placed(name: str) -> Difference:
+        return Difference("rulesets", name, None, {"enforcement": "active"})
+
+    assert managed(conf, waybill, placed("protect-main"))
+    assert not managed(conf, waybill, placed("someone-elses"))
