@@ -7,9 +7,11 @@ drift elsewhere is a NOTE, and apply goes on (``drift.managed``).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import yaml
 
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.member import uncommitted
@@ -91,3 +93,55 @@ def test_a_repo_created_outside_the_tool_is_drift(tmp_path: Path) -> None:
     assert "created outside the tool" in drift.text
     assert forge.writes() == []
     assert snapshot_of(meta)["present"] is True
+
+
+def drop_secret(meta: Path) -> None:
+    """Commit a snapshot that lacks the secret LABELS_TOKEN live holds."""
+    path = meta / "snapshot" / "lean.yml"
+    data = yaml.safe_load(path.read_text())
+    del data["secrets"]["LABELS_TOKEN"]
+    path.write_text(yaml.safe_dump(data))
+    commit_all(meta, "chore(snapshot): o/lean without its secret")
+
+
+@pytest.mark.parametrize(
+    ("change", "state", "code"),
+    [
+        (
+            lambda meta, forge: forge.repos["lean"].secrets.update(
+                {"LABELS_TOKEN": "2026-12-01T09:00:00Z"}
+            ),
+            "NOTE",
+            0,
+        ),
+        (lambda meta, forge: drop_secret(meta), "NOTE", 0),
+        (lambda meta, forge: forge.repos["lean"].secrets.clear(), "DRIFT", 1),
+    ],
+    ids=["update time changed", "snapshot lacked it", "deleted on live"],
+)
+def test_a_scoped_secret_is_drift_only_when_live_lacks_what_the_snapshot_holds(
+    tmp_path: Path,
+    change: Callable[[Path, FakeForge], object],
+    state: str,
+    code: int,
+) -> None:
+    """
+    Finding 1 of the fourth sonnet review of #86: a new update time refused apply.
+
+    The credentials sync sets a secret live lacks and leaves one that exists
+    alone (DECISION:SEC in ownreconcile.py), so only a missing one is what
+    apply would write.
+    """
+    meta, forge = applied(tmp_path)
+    change(meta, forge)
+
+    run = Run(meta, forge, tmp_path / "w", confirm=None)
+
+    drift = [
+        record
+        for record in run.records()
+        if record.what == "o/lean secrets LABELS_TOKEN"
+        and record.text.startswith("the snapshot has ")
+    ]
+    assert [record.state for record in drift] == [state]
+    assert run.code == code, run.states()
