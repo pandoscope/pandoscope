@@ -13,6 +13,7 @@ from typing import Any
 from pandoscope.org.checks import PLAN_REFUSAL
 from pandoscope.org.member import Member
 from pandoscope.org.orgconf import OrgConf, rules_for
+from pandoscope.org.ownreconcile import holds_roles
 from pandoscope.org.records import UNKNOWN, VERIFIED, Record
 from pandoscope.org.snapshot import Difference
 
@@ -33,12 +34,15 @@ def managed(conf: OrgConf, member: Member, difference: Difference) -> bool:
 
     It writes the repository's existence, the entry's settings,
     every setting, variable, secret and ruleset the confs scope over it,
-    and its collaborators. A whole section that changed, as from readable
-    to unreadable, is managed when any rule of its kind is scoped over it.
+    and its collaborators where the collaborators sync holds roles
+    (``ownreconcile.holds_roles``). A whole section that changed, as from
+    readable to unreadable, is managed when any rule of its kind is scoped over it.
     """
     section, key = difference.section, difference.key
-    if section in ("present", "collaborators"):
+    if section == "present":
         return True
+    if section == "collaborators":
+        return holds_roles(conf, member.repo)
     if section == "settings" and key in ENTRY_SETTINGS:
         return True
     kind = SECTION_KINDS.get(section)

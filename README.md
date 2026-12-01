@@ -361,7 +361,9 @@ and `status` and `apply` refuse a config whose `scripts/lib/scope.sh` does not d
 `unknown` without a snapshot, or when config or snapshot changed since the last `apply`.
 Then one line per record: what `apply` would do, step by step,
 drift of the forge from the committed snapshot
-(`DRIFT` where `apply` writes, `NOTE` elsewhere),
+(`DRIFT` where `apply` writes, `NOTE` elsewhere;
+it writes collaborators only where the collaborators sync holds roles,
+on a private repository that carries the switch variable),
 and a `NOTE` per secret with its update time, since a secret's value cannot be read.
 It compares the forge with the committed snapshot,
 and says when the working tree holds a newer one that waits to be committed.

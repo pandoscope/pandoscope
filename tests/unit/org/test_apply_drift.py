@@ -1,0 +1,93 @@
+"""
+``apply repo`` on live drift from the committed snapshot, against the fakes (#77).
+
+Drift in what the run would write is DRIFT and refuses before any write;
+drift elsewhere is a NOTE, and apply goes on (``drift.managed``).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from pandoscope.org.forge import run as local_git
+from pandoscope.org.member import uncommitted
+
+from .forgefake import FakeForge, LiveRepo
+from .metafixture import commit_all, make_meta
+from .test_apply import Run, applied, snapshot_of
+
+
+def test_drift_in_what_the_run_writes_refuses_and_updates_the_snapshot(
+    tmp_path: Path,
+) -> None:
+    meta, forge = applied(tmp_path)
+    forge.repos["lean"].variables["LABELS_SYNC_ENABLED"] = "false"
+    writes = len(forge.writes())
+
+    run = Run(meta, forge, tmp_path / "w")
+
+    assert run.code == 1
+    drift = next(r for r in run.records() if r.state == "DRIFT")
+    assert drift.what == "o/lean variables LABELS_SYNC_ENABLED"
+    assert (drift.desired, drift.observed) == ("true", "false")
+    assert len(forge.writes()) == writes
+    assert all("--dry-run" in cmd for cmd, _ in run.exec.calls)
+    assert snapshot_of(meta)["variables"] == {"LABELS_SYNC_ENABLED": "false"}
+    taken = snapshot_of(meta)["taken"]
+    assert isinstance(taken, dict)
+    assert taken["by"] == "refusal"
+    assert uncommitted(meta, local_git) == [" M snapshot/lean.yml"]
+
+
+def test_drift_in_what_config_does_not_manage_is_a_note(tmp_path: Path) -> None:
+    meta, forge = applied(tmp_path)
+    forge.repos["lean"].variables["EXTRA"] = "1"
+
+    run = Run(meta, forge, tmp_path / "w", confirm=None)
+
+    assert ("o/lean variables EXTRA", "NOTE") in run.states()
+    assert "DRIFT" not in [state for _, state in run.states()]
+    assert run.code == 0, run.states()
+
+
+@pytest.mark.parametrize(
+    ("scope", "state", "code"),
+    [("except:waybill", "DRIFT", 1), ("except:waybill,lean", "NOTE", 0)],
+)
+def test_a_collaborator_is_drift_only_where_the_collaborators_sync_holds_roles(
+    tmp_path: Path, scope: str, state: str, code: int
+) -> None:
+    """
+    Finding 5 of the fourth sonnet review of #86: every collaborator was drift.
+
+    The sync holds roles only on a private repository that carries the switch
+    variable (``ownreconcile.holds_roles``).
+    """
+    meta, forge = make_meta(tmp_path), FakeForge()
+    conf = meta / "scripts" / "actions-credentials.conf"
+    if scope != "except:waybill":
+        conf.write_text(conf.read_text().replace("except:waybill|", f"{scope}|"))
+        commit_all(meta, "chore: scope the switch")
+    assert Run(meta, forge, tmp_path / "w0").code == 0
+    commit_all(meta, "chore(snapshot): o/lean after apply")
+    forge.repos["lean"].collaborators["outsider"] = "write"
+
+    run = Run(meta, forge, tmp_path / "w", confirm=None)
+
+    assert ("o/lean collaborators outsider", state) in run.states()
+    assert run.code == code, run.states()
+
+
+def test_a_repo_created_outside_the_tool_is_drift(tmp_path: Path) -> None:
+    meta, forge = make_meta(tmp_path), FakeForge()
+    forge.repos["lean"] = LiveRepo("lean", True, "A trial project.", ["main"])
+
+    run = Run(meta, forge, tmp_path / "w")
+
+    assert run.code == 1
+    drift = next(r for r in run.records() if r.state == "DRIFT")
+    assert "created outside the tool" in drift.text
+    assert forge.writes() == []
+    assert snapshot_of(meta)["present"] is True

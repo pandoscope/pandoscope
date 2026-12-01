@@ -22,7 +22,7 @@ from pandoscope.org.member import resolve, uncommitted
 from pandoscope.org.records import Record
 from pandoscope.org.seed import ANSWERS_FILE
 
-from .forgefake import FakeForge, ForgeExec, LiveRepo
+from .forgefake import FakeForge, ForgeExec
 from .metafixture import AGENT_IDENTITY, commit_all, git, make_meta, open_config_pull
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
@@ -175,52 +175,6 @@ def applied(tmp_path: Path) -> tuple[Path, FakeForge]:
     assert Run(meta, forge, tmp_path / "w0").code == 0
     commit_all(meta, "chore(snapshot): o/lean after apply")
     return meta, forge
-
-
-def test_drift_in_what_the_run_writes_refuses_and_updates_the_snapshot(
-    tmp_path: Path,
-) -> None:
-    meta, forge = applied(tmp_path)
-    forge.repos["lean"].variables["LABELS_SYNC_ENABLED"] = "false"
-    writes = len(forge.writes())
-
-    run = Run(meta, forge, tmp_path / "w")
-
-    assert run.code == 1
-    drift = next(r for r in run.records() if r.state == "DRIFT")
-    assert drift.what == "o/lean variables LABELS_SYNC_ENABLED"
-    assert (drift.desired, drift.observed) == ("true", "false")
-    assert len(forge.writes()) == writes
-    assert all("--dry-run" in cmd for cmd, _ in run.exec.calls)
-    assert snapshot_of(meta)["variables"] == {"LABELS_SYNC_ENABLED": "false"}
-    taken = snapshot_of(meta)["taken"]
-    assert isinstance(taken, dict)
-    assert taken["by"] == "refusal"
-    assert uncommitted(meta, local_git) == [" M snapshot/lean.yml"]
-
-
-def test_drift_in_what_config_does_not_manage_is_a_note(tmp_path: Path) -> None:
-    meta, forge = applied(tmp_path)
-    forge.repos["lean"].variables["EXTRA"] = "1"
-
-    run = Run(meta, forge, tmp_path / "w", confirm=None)
-
-    assert ("o/lean variables EXTRA", "NOTE") in run.states()
-    assert "DRIFT" not in [state for _, state in run.states()]
-    assert run.code == 0, run.states()
-
-
-def test_a_repo_created_outside_the_tool_is_drift(tmp_path: Path) -> None:
-    meta, forge = make_meta(tmp_path), FakeForge()
-    forge.repos["lean"] = LiveRepo("lean", True, "A trial project.", ["main"])
-
-    run = Run(meta, forge, tmp_path / "w")
-
-    assert run.code == 1
-    drift = next(r for r in run.records() if r.state == "DRIFT")
-    assert "created outside the tool" in drift.text
-    assert forge.writes() == []
-    assert snapshot_of(meta)["present"] is True
 
 
 def test_uncommitted_config_is_refused_before_any_forge_call(tmp_path: Path) -> None:

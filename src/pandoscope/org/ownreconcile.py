@@ -14,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from pandoscope.org.checks import PLAN_SETTINGS, setting_limit
-from pandoscope.org.orgconf import OrgConf, read_org_conf, rules_for
+from pandoscope.org.orgconf import OrgConf, Rule, read_org_conf, rules_for
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import (
     REPORTED,
@@ -172,19 +172,35 @@ def reconcile_step(
     return step
 
 
-def collaborator_rule(conf: OrgConf, repo: Repo) -> str:
+def holds_roles(conf: OrgConf, repo: Repo) -> bool:
     """
-    Say which collaborators the collaborators sync holds on ``repo``, and at what.
+    Return whether the collaborators sync holds roles on ``repo``.
 
-    It holds roles only on a private repository whose rules set the switch
-    variable (repo-collaborators.conf: SWITCH).
+    It does only on a private repository whose rules set the switch variable
+    (repo-collaborators.conf: SWITCH). ``collaborator_rule`` and
+    ``drift.managed`` both ask this, so what the plan says and what counts
+    as drift cannot part (finding 5 of the fourth sonnet review of #86).
     """
-    switched = [
+    return repo.private and bool(_switched(conf, repo))
+
+
+def _switched(conf: OrgConf, repo: Repo) -> list[Rule]:
+    """Return the rules that set the switch variable on ``repo``."""
+    return [
         rule
         for rule in rules_for(conf, repo.name)
         if rule.kind == "var" and rule.name == conf.switch
     ]
-    if not (repo.private and switched):
+
+
+def collaborator_rule(conf: OrgConf, repo: Repo) -> str:
+    """
+    Say which collaborators the collaborators sync holds on ``repo``, and at what.
+
+    It holds roles only where ``holds_roles`` says so.
+    """
+    switched = _switched(conf, repo)
+    if not holds_roles(conf, repo):
         return (
             "none; the collaborators sync holds roles only on"
             f" a private repository that carries {conf.switch}"
