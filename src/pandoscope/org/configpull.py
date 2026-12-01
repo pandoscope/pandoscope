@@ -209,11 +209,22 @@ def unchecked(pull: ConfigPull, sha: str, *, run: Run) -> tuple[str | None, list
         )
     )
     runs = [item for page in pages for item in page["check_runs"]]
-    status = json.loads(
-        run(["gh", "api", f"repos/{pull.repo}/commits/{sha}/status"], None)
+    combined = json.loads(
+        run(
+            [
+                "gh",
+                "api",
+                "--paginate",
+                "--slurp",
+                f"repos/{pull.repo}/commits/{sha}/status?per_page=100",
+            ],
+            None,
+        )
     )
+    statuses = [item for page in combined for item in page["statuses"]]
     # Finding 3 of the mythos review of #86: every run and every status counts,
-    # so one of a name never hides another of that name.
+    # so one of a name never hides another of that name; finding 1 of the
+    # second: a status past the first page counts too.
     states = [
         (
             str(item["name"]),
@@ -221,9 +232,7 @@ def unchecked(pull: ConfigPull, sha: str, *, run: Run) -> tuple[str | None, list
         )
         for item in runs
     ]
-    states += [
-        (str(item["context"]), str(item["state"])) for item in status["statuses"]
-    ]
+    states += [(str(item["context"]), str(item["state"])) for item in statuses]
     states = [(name, state) for name, state in states if name != SNAPSHOT_GATE]
     if not states:
         # DECISION:SCOPE — no check at all is no approval: the merge-approval

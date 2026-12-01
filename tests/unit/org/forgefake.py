@@ -248,7 +248,7 @@ class FakeForge:
             ]
             return json.dumps([{"total_count": len(runs), "check_runs": runs}])
         if len(tail) == 3 and tail[0] == "commits" and tail[2] == "status":
-            return json.dumps({"state": "pending", "statuses": []})
+            return json.dumps([{"state": "pending", "statuses": []}])
         raise RuntimeError(f"command failed (exit 1): gh api {path}\n{NOT_FOUND}")
 
     def _org(self, parts: list[str], rest: list[str]) -> str:
