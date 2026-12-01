@@ -423,6 +423,7 @@ when that file is missing, signs with anything but SSH,
 names a key that is not one of the agent's signing keys on the forge,
 or when `GIT_AUTHOR_*` or `GIT_COMMITTER_*` in the environment would name someone else;
 each refusal names what to set up.
+It shows the plan, then the refusal, and exits 1, with or without a terminal.
 The commit is pushed only when it carries the agent's name and a signature.
 Its message lists every input of the **stamp**, and says what a second **stamp**
 of the same inputs is expected to match: the tree and the message;

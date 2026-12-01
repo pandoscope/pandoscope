@@ -578,6 +578,7 @@ def test_the_stamp_commit_is_authored_and_signed_by_the_org_s_agent(
     )
 
 
+@pytest.mark.parametrize("terminal", [True, False])
 @pytest.mark.parametrize(
     ("setup", "said"),
     [
@@ -591,10 +592,19 @@ def test_the_stamp_commit_is_authored_and_signed_by_the_org_s_agent(
         ),
     ],
 )
-def test_a_stamp_the_agent_cannot_sign_is_refused_before_any_write(
-    tmp_path: Path, setup: Callable[[Path, FakeForge], object], said: str
+def test_a_stamp_the_agent_cannot_sign_is_refused_after_the_plan_before_any_write(
+    tmp_path: Path,
+    setup: Callable[[Path, FakeForge], object],
+    said: str,
+    *,
+    terminal: bool,
 ) -> None:
-    """The ruling on finding 3 of the trial of #86: never another identity."""
+    """
+    The ruling on finding 3 of the trial of #86: never another identity.
+
+    Finding 4 of the fourth sonnet review of #86: refused as a missing workflow
+    scope is, after the plan with exit 1, not with exit 2 and no plan.
+    """
     meta, forge = make_meta(tmp_path), FakeForge()
     setup(meta, forge)
     asked: list[bool] = []
@@ -603,8 +613,16 @@ def test_a_stamp_the_agent_cannot_sign_is_refused_before_any_write(
         asked.append(True)
         return True
 
-    with pytest.raises(ValueError, match=said):
-        Run(meta, forge, tmp_path / "w", confirm=confirm)
+    run = Run(meta, forge, tmp_path / "w", confirm=confirm if terminal else None)
+
+    assert run.code == 1
+    assert run.heads()[-1] == "refused"
+    assert ("o/lean first commit", "CHANGE") in run.states()
+    refused = run.records()[-1]
+    assert refused.state == "INFO"
+    assert refused.text.startswith("refused before any write: ")
+    assert said in refused.text
     assert asked == []
     assert forge.writes() == []
     assert forge.commits == []
+    assert not (meta / "snapshot").exists()

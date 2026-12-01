@@ -36,7 +36,7 @@ from pandoscope.org.reposync import (
     scope_missing,
 )
 from pandoscope.org.seed import Stamp
-from pandoscope.org.signer import agent_signer
+from pandoscope.org.signer import SignerSetup, agent_signer
 from pandoscope.org.snapshotbranch import TICKET, snapshot_branch
 from pandoscope.org.status import plan
 
@@ -77,8 +77,8 @@ def apply_repo(
     The snapshot is written at the end, also when a step failed,
     with the steps that ran, and its commit message is prepared.
     A plan whose stamp gh's token may not push is refused before any write.
-    A plan with a stamp is refused before the approval, raising ValueError,
-    when the org's agent cannot author and sign it (``signer.agent_signer``).
+    A plan with a stamp the org's agent cannot author and sign
+    (``signer.agent_signer``) is refused the same way, naming what to set up.
     Raises ValueError, before any forge call, for a config checkout
     with uncommitted changes, or whose reconcilers do not declare the contract
     (``reconcile.require_narrowing``); before any write, for a branch that lacks the
@@ -134,10 +134,10 @@ def apply_repo(
         )
         show("refused", [*shown, refused])
         return 1
-    if any(report.state == "would stamp" for report in planned):
-        # The ruling on finding 3 of the trial of #86: the agent authors and
-        # signs the stamp; refused before the approval when it cannot.
-        agent_signer(meta, member.agent, run=run, git=git)
+    unsigned = _unsigned(member, planned, run=run, git=git)
+    if unsigned is not None:
+        show("refused", [*shown, unsigned])
+        return 1
     why, red = unchecked(pull, commit.sha, run=run) if changes else (None, [])
     if why and not (force and red):
         show("plan", [*shown, Record(full, "APPROVAL", why)])
@@ -191,6 +191,27 @@ def apply_repo(
     message = _message(f"{full} after apply of config {commit.sha[:12]}", result)
     show("result", [*result, _ready_onto(meta, path, message, git, pull)])
     return exit_code(VERIFIED, result)
+
+
+def _unsigned(
+    member: Member, planned: list[StepReport], *, run: Run, git: Run
+) -> Record | None:
+    """
+    Return the refusal of a plan whose stamp the org's agent cannot sign, else None.
+
+    The ruling on finding 3 of the trial of #86: the agent authors and signs
+    the stamp. Finding 4 of the fourth sonnet review of #86: the owner has a step
+    to take, so the plan is shown and the refusal names it, as a missing
+    workflow scope is refused. A plan without a stamp needs no signer.
+    Raises what ``signer.agent_signer`` raises but ``SignerSetup``.
+    """
+    if not any(report.state == "would stamp" for report in planned):
+        return None
+    try:
+        agent_signer(member.meta, member.agent, run=run, git=git)
+    except SignerSetup as setup:
+        return Record(member.full, "INFO", f"refused before any write: {setup}")
+    return None
 
 
 def _apply(

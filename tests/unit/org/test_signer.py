@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from pandoscope.org.forge import run as local_git
-from pandoscope.org.signer import Signer, agent_signer, require_signed
+from pandoscope.org.signer import Signer, SignerSetup, agent_signer, require_signed
 
 from .forgefake import FakeForge
 from .metafixture import AGENT_IDENTITY, AGENT_KEY, make_meta
@@ -57,12 +57,12 @@ def test_a_config_that_cannot_sign_as_the_agent_is_refused_naming_it(
 ) -> None:
     meta = make_meta(tmp_path)
     config(meta, text)
-    with pytest.raises(ValueError, match=said):
+    with pytest.raises(SignerSetup, match=said):
         signer(meta)
 
 
 def test_an_identity_from_the_environment_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match="GIT_COMMITTER_EMAIL"):
+    with pytest.raises(SignerSetup, match="GIT_COMMITTER_EMAIL"):
         signer(make_meta(tmp_path), {"GIT_COMMITTER_EMAIL": "me@example.com"})
 
 

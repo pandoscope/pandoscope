@@ -36,6 +36,15 @@ IDENTITY_ENV = (
 )
 
 
+class SignerSetup(ValueError):
+    """
+    The org's agent cannot author and sign a stamp on this device; the message says why.
+
+    The owner has a step to take, named in the message: nothing about the input
+    is wrong, so ``apply`` refuses with it after the plan.
+    """
+
+
 @dataclass(frozen=True)
 class Signer:
     """The agent a stamp commit is authored and signed by, and its git config file."""
@@ -61,7 +70,7 @@ def agent_signer(
     """
     Return the signer of ``meta``'s stamp commits: ``agent``, with its signing key.
 
-    Raises ValueError, naming what to set up, when ``AGENT_GITCONFIG`` is missing,
+    Raises SignerSetup, naming what to set up, when ``AGENT_GITCONFIG`` is missing,
     does not set ``gpg.format = ssh`` and a signing key, names a key that cannot
     be read or that is not one of ``agent``'s SSH signing keys on the forge,
     or when ``env`` sets another author or committer;
@@ -78,7 +87,7 @@ def agent_signer(
             f"apply signs the stamp commit as the org's agent {agent},"
             f" and {config} is missing: {setup}"
         )
-        raise ValueError(msg)
+        raise SignerSetup(msg)
     found = _setting(git, config, "gpg.format")
     key = _setting(git, config, "user.signingkey")
     if found != "ssh" or not key:
@@ -86,7 +95,7 @@ def agent_signer(
             f"{config} sets gpg.format={found!r} and user.signingkey={key!r};"
             f" apply signs the stamp commit with an SSH key: {setup}"
         )
-        raise ValueError(msg)
+        raise SignerSetup(msg)
     public = _public_key(key, config)
     listed = json.loads(run(["gh", "api", f"users/{agent}/ssh_signing_keys"], None))
     if not any(_same(public, str(item["key"])) for item in listed):
@@ -95,14 +104,14 @@ def agent_signer(
             f" keys on the forge: add it to {agent}'s account as a signing key"
             " (Settings -> SSH and GPG keys), or name one that is"
         )
-        raise ValueError(msg)
+        raise SignerSetup(msg)
     others = [name for name in IDENTITY_ENV if env.get(name)]
     if others:
         msg = (
             f"{', '.join(others)} set in the environment would put another identity"
             f" on the stamp commit than {agent}'s: unset them, then run apply again"
         )
-        raise ValueError(msg)
+        raise SignerSetup(msg)
     uid = run(["gh", "api", f"users/{agent}", "--jq", ".id"], None).strip()
     return Signer(agent, f"{uid}+{agent}@users.noreply.github.com", config)
 
@@ -117,7 +126,7 @@ def _public_key(key: str, config: Path) -> str:
     """
     Return the public key ``user.signingkey`` names, as ``<type> <base64>``.
 
-    Raises ValueError for a relative path, which git would read from the stamp's
+    Raises SignerSetup for a relative path, which git would read from the stamp's
     directory, and for a key file that does not exist.
     """
     if key.startswith("key::"):
@@ -128,11 +137,11 @@ def _public_key(key: str, config: Path) -> str:
             f"{config} names the signing key {key!r} by a relative path;"
             " name it by an absolute path, or one under ~"
         )
-        raise ValueError(msg)
+        raise SignerSetup(msg)
     public = path if path.suffix == ".pub" else path.with_name(f"{path.name}.pub")
     if not public.exists():
         msg = f"{config} names the signing key {key}, and {public} does not exist"
-        raise ValueError(msg)
+        raise SignerSetup(msg)
     return public.read_text()
 
 
