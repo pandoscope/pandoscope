@@ -1,0 +1,115 @@
+"""
+``apply repo``: the stamp commit is the org's agent's, against the fakes (#77).
+
+The ruling on finding 3 of the trial of #86: the agent authors and signs it,
+or apply refuses before any write; it never falls back to another identity.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from .forgefake import FakeForge
+from .metafixture import AGENT_IDENTITY, make_meta
+from .test_apply import Run
+
+
+def test_the_stamp_commit_is_authored_and_signed_by_the_org_s_agent(
+    tmp_path: Path,
+) -> None:
+    """Finding 3 of the trial of #86: it took the runner's global git identity."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+
+    run = Run(meta, forge, tmp_path / "w")
+
+    assert run.code == 0, run.states()
+    (commit,) = forge.commits
+    assert f"--author={AGENT_IDENTITY}" in commit
+    assert "-S" in commit
+    assert "user.name=helper-bot" in commit
+    assert f"user.email={AGENT_IDENTITY.split('<')[1].rstrip('>')}" in commit
+    assert f"include.path={meta / '.secrets' / 'agent.gitconfig'}" in commit
+    message = commit[commit.index("-m") + 1]
+    assert "Reproducible: a second stamp of these inputs is expected to match" in (
+        message
+    )
+
+
+@pytest.mark.parametrize("terminal", [True, False])
+@pytest.mark.parametrize(
+    ("setup", "said"),
+    [
+        (
+            lambda meta, forge: (meta / ".secrets" / "agent.gitconfig").unlink(),
+            "agent.gitconfig is missing",
+        ),
+        (
+            lambda meta, forge: forge.signing_keys.update({"helper-bot": []}),
+            "is not one of helper-bot's SSH signing keys on the forge",
+        ),
+        (
+            # Finding 4 of the mythos review of #86: the forge holds the key,
+            # and its private half is not loaded in ssh-agent.
+            lambda meta, forge: setattr(forge, "loadable", False),
+            "its private half must be loadable (ssh-agent)",
+        ),
+    ],
+    ids=["no config", "key not on the forge", "private half not loadable"],
+)
+def test_a_stamp_the_agent_cannot_sign_is_refused_after_the_plan_before_any_write(
+    tmp_path: Path,
+    setup: Callable[[Path, FakeForge], object],
+    said: str,
+    *,
+    terminal: bool,
+) -> None:
+    """
+    The ruling on finding 3 of the trial of #86: never another identity.
+
+    Finding 4 of the fourth sonnet review of #86: refused as a missing workflow
+    scope is, after the plan with exit 1, not with exit 2 and no plan.
+    """
+    meta, forge = make_meta(tmp_path), FakeForge()
+    setup(meta, forge)
+    asked: list[bool] = []
+
+    def confirm() -> bool:
+        asked.append(True)
+        return True
+
+    run = Run(meta, forge, tmp_path / "w", confirm=confirm if terminal else None)
+
+    assert run.code == 1
+    assert run.heads()[-1] == "refused"
+    assert ("o/lean first commit", "CHANGE") in run.states()
+    refused = run.records()[-1]
+    assert refused.state == "INFO"
+    assert refused.text.startswith("refused before any write: ")
+    assert said in refused.text
+    assert asked == []
+    assert forge.writes() == []
+    assert forge.commits == []
+    assert not (meta / "snapshot").exists()
+
+
+def test_a_relative_meta_signs_the_stamp_with_the_agent_s_config(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Finding 4 of the mythos review of #86: a relative include.path.
+
+    Git reads it from the stamp's directory, where the agent's config is not.
+    """
+    make_meta(tmp_path)
+    monkeypatch.chdir(tmp_path)
+    meta, forge = Path("meta"), FakeForge()
+
+    run = Run(meta, forge, tmp_path / "w")
+
+    assert run.code == 0, run.states()
+    (commit,) = forge.commits
+    config = tmp_path / "meta" / ".secrets" / "agent.gitconfig"
+    assert f"include.path={config}" in commit

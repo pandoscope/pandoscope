@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -23,7 +22,7 @@ from pandoscope.org.records import Record
 from pandoscope.org.seed import ANSWERS_FILE, Stamp
 
 from .forgefake import FakeForge, ForgeExec
-from .metafixture import AGENT_IDENTITY, commit_all, git, make_meta, open_config_pull
+from .metafixture import commit_all, git, make_meta, open_config_pull
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 V510 = "ab" * 20
@@ -538,74 +537,3 @@ def test_a_fix_live_does_not_hold_after_the_run_is_not_claimed(
     assert auto.state == "DRIFT"
     assert auto.text.endswith("live has false after the run: the forge did not take it")
     assert (auto.desired, auto.observed) == ("true", "false")
-
-
-def test_the_stamp_commit_is_authored_and_signed_by_the_org_s_agent(
-    tmp_path: Path,
-) -> None:
-    """Finding 3 of the trial of #86: it took the runner's global git identity."""
-    meta, forge = make_meta(tmp_path), FakeForge()
-
-    run = Run(meta, forge, tmp_path / "w")
-
-    assert run.code == 0, run.states()
-    (commit,) = forge.commits
-    assert f"--author={AGENT_IDENTITY}" in commit
-    assert "-S" in commit
-    assert "user.name=helper-bot" in commit
-    assert f"user.email={AGENT_IDENTITY.split('<')[1].rstrip('>')}" in commit
-    assert f"include.path={meta / '.secrets' / 'agent.gitconfig'}" in commit
-    message = commit[commit.index("-m") + 1]
-    assert "Reproducible: a second stamp of these inputs is expected to match" in (
-        message
-    )
-
-
-@pytest.mark.parametrize("terminal", [True, False])
-@pytest.mark.parametrize(
-    ("setup", "said"),
-    [
-        (
-            lambda meta, forge: (meta / ".secrets" / "agent.gitconfig").unlink(),
-            "agent.gitconfig is missing",
-        ),
-        (
-            lambda meta, forge: forge.signing_keys.update({"helper-bot": []}),
-            "is not one of helper-bot's SSH signing keys on the forge",
-        ),
-    ],
-)
-def test_a_stamp_the_agent_cannot_sign_is_refused_after_the_plan_before_any_write(
-    tmp_path: Path,
-    setup: Callable[[Path, FakeForge], object],
-    said: str,
-    *,
-    terminal: bool,
-) -> None:
-    """
-    The ruling on finding 3 of the trial of #86: never another identity.
-
-    Finding 4 of the fourth sonnet review of #86: refused as a missing workflow
-    scope is, after the plan with exit 1, not with exit 2 and no plan.
-    """
-    meta, forge = make_meta(tmp_path), FakeForge()
-    setup(meta, forge)
-    asked: list[bool] = []
-
-    def confirm() -> bool:
-        asked.append(True)
-        return True
-
-    run = Run(meta, forge, tmp_path / "w", confirm=confirm if terminal else None)
-
-    assert run.code == 1
-    assert run.heads()[-1] == "refused"
-    assert ("o/lean first commit", "CHANGE") in run.states()
-    refused = run.records()[-1]
-    assert refused.state == "INFO"
-    assert refused.text.startswith("refused before any write: ")
-    assert said in refused.text
-    assert asked == []
-    assert forge.writes() == []
-    assert forge.commits == []
-    assert not (meta / "snapshot").exists()

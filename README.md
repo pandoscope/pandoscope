@@ -430,6 +430,7 @@ or the key itself as `key::<type> <base64>`.
 Before the approval, `apply` refuses a plan with a **stamp**
 when that file is missing, signs with anything but SSH,
 names a key that is not one of the agent's signing keys on the forge,
+names a key that cannot make a trial signature (its private key not in ssh-agent),
 or when `GIT_AUTHOR_*` or `GIT_COMMITTER_*` in the environment would name someone else;
 each refusal names what to set up.
 It shows the plan, then the refusal, and exits 1, with or without a terminal.

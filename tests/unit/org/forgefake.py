@@ -98,6 +98,9 @@ class FakeForge:
         self.ids = {"helper-bot": AGENT_ID}
         # The stamp commits made, as the commands that made them.
         self.commits: list[tuple[str, ...]] = []
+        # Whether ssh-keygen can sign with the agent's key: its private half
+        # is loaded in ssh-agent.
+        self.loadable = True
         # The OAuth scopes of gh's token; None for a token that names none.
         self.scopes: list[str] | None = ["repo", "read:org", "workflow"]
 
@@ -133,6 +136,12 @@ class FakeForge:
             signed = "-S" in self.commits[-1]
             return "tree t\n" + ("gpgsig -----BEGIN SSH SIGNATURE-----\n" * signed)
         if cmd[0] == "git":
+            return ""
+        if cmd[:3] == ("ssh-keygen", "-Y", "sign"):
+            if not self.loadable:
+                msg = f"command failed (exit 255): {' '.join(cmd)}"
+                msg += "\nstderr: Couldn't find key in agent: agent refused operation"
+                raise RuntimeError(msg)
             return ""
         if cmd[:3] == ("gh", "repo", "create"):
             name = cmd[3].split("/", 1)[1]

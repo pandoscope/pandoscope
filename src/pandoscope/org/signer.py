@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -70,13 +71,19 @@ def agent_signer(
     """
     Return the signer of ``meta``'s stamp commits: ``agent``, with its signing key.
 
+    The signer's config is an absolute path, so git finds it from any directory.
+    Before it returns, ``run`` makes a trial signature with the key,
+    as git would sign the stamp commit: a write needs a signature that is made.
     Raises SignerSetup, naming what to set up, when ``AGENT_GITCONFIG`` is missing,
     does not set ``gpg.format = ssh`` and a signing key, names a key that cannot
-    be read or that is not one of ``agent``'s SSH signing keys on the forge,
+    be read, that is not one of ``agent``'s SSH signing keys on the forge,
+    or whose private half cannot sign,
     or when ``env`` sets another author or committer;
     and what ``run`` and ``git`` raise.
     """
-    config = meta / AGENT_GITCONFIG
+    # Finding 4 of the mythos review of #86: git reads a relative include.path
+    # from the stamp's directory, where the config is not.
+    config = (meta / AGENT_GITCONFIG).absolute()
     setup = (
         f"write {config} with `[gpg] format = ssh` and `[user] signingkey = <the path"
         f" of {agent}'s public SSH signing key>`, a key the forge holds for {agent}"
@@ -112,6 +119,7 @@ def agent_signer(
             f" on the stamp commit than {agent}'s: unset them, then run apply again"
         )
         raise SignerSetup(msg)
+    _trial_sign(key, public, config, run)
     uid = run(["gh", "api", f"users/{agent}", "--jq", ".id"], None).strip()
     return Signer(agent, f"{uid}+{agent}@users.noreply.github.com", config)
 
@@ -143,6 +151,39 @@ def _public_key(key: str, config: Path) -> str:
         msg = f"{config} names the signing key {key}, and {public} does not exist"
         raise SignerSetup(msg)
     return public.read_text()
+
+
+def _trial_sign(key: str, public: str, config: Path, run: Run) -> None:
+    """
+    Sign a scratch file with ``key`` as git signs a commit: ``ssh-keygen -Y sign``.
+
+    ``key`` is ``user.signingkey`` of ``config``; ``public`` its public key.
+    A public key file signs through ssh-agent, a private key file by itself,
+    and a key given as itself is written to a scratch file first, as git does.
+    Finding 4 of the mythos review of #86: the forge's key list does not show
+    that a signature can be made, and the create must not come before one.
+    Raises SignerSetup naming the key when the signature fails,
+    with what ``run`` said; what ``run`` raises otherwise.
+    """
+    with tempfile.TemporaryDirectory(prefix="pandoscope-sign-") as scratch:
+        where = Path(scratch)
+        signed = where / "trial"
+        signed.write_text("pandoscope: a trial signature before any write\n")
+        if key.startswith("key::"):
+            keyfile = where / "key.pub"
+            keyfile.write_text(f"{public}\n")
+        else:
+            keyfile = Path(key).expanduser()
+        cmd = ["ssh-keygen", "-Y", "sign", "-n", "git", "-f", str(keyfile)]
+        try:
+            run([*cmd, str(signed)], None)
+        except RuntimeError as error:
+            msg = (
+                f"the signing key {key} of {config} cannot sign: its private half"
+                " must be loadable (ssh-agent): add it with `ssh-add <its private"
+                f" key>`, then run apply again; ssh-keygen said: {error}"
+            )
+            raise SignerSetup(msg) from error
 
 
 def _same(one: str, other: str) -> bool:
