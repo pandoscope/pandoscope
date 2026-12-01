@@ -49,6 +49,7 @@ def test_every_code_and_docs_entry_becomes_a_stamped_repo_of_the_org(
     assert repos["helper"].purpose == "The helper."
     assert repos["helper"].private
 
+
 STORES = """\
 org: o
 approvers: [human]
