@@ -112,3 +112,24 @@ def test_every_relative_link_of_the_org_pages_resolves() -> None:
             if "://" in target:
                 continue
             assert (page.parent / target).exists(), f"{page.name}: {target}"
+
+
+# A ticket or pull request reference, as #12 or owner/repo#12,
+# and the words that bring rulings and review findings along.
+REFERENCE_PATTERNS = [
+    r"(?<![\w/(])#\d+",
+    r"[\w.-]+/[\w.-]+#\d+",
+    r"\bruling",
+    r"\bfinding",
+    r"\bround\b",
+    r"\btrial of\b",
+]
+
+
+def test_the_org_docs_carry_no_ticket_ruling_or_finding() -> None:
+    texts = {page.name: page.read_text() for page in PAGES}
+    texts["README.md, org section"] = "\n".join(readme_org_section())
+    for name, text in texts.items():
+        for pattern in REFERENCE_PATTERNS:
+            hits = re.findall(pattern, text, flags=re.IGNORECASE)
+            assert hits == [], f"{name}: {hits}"

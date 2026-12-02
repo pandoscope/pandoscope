@@ -254,8 +254,8 @@ That line names `gh auth refresh -h github.com -s workflow`.
 - a config whose `scripts/lib/scope.sh` does not declare `SYNC_REPOS_CONTRACT=2`;
 - the flags `--secrets`, `--release-bot-app`, `--release-bot-client-id` and `--board-url`,
   because the **org**'s own settings files name all of that;
-- a repository with a config file of its own (`pandoscope.yml`), a standalone repository,
-  refused until `pandoscope/pandoscope#79`.
+- a standalone repository, one with a config file of its own (`pandoscope.yml`);
+  these commands manage only the member repositories of an **org**.
 
 ## `pandoscope apply repo NAME --meta META`
 
