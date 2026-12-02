@@ -171,8 +171,8 @@ It uses the reconcilers' confs under `scripts/` there unchanged.
 It changes nothing on the forge.
 
 ```sh
-pandoscope init repo --meta ~/src/meta --name lean --kind code \
-  --purpose "A trial project." --private
+pandoscope init repo --meta ~/src/meta --name my-repo --kind code \
+  --purpose "My repo." --private
 ```
 
 ### What `init repo` does
