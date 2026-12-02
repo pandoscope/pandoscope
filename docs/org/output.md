@@ -1,0 +1,73 @@
+# What `status` and `apply` print
+
+`pandoscope status repo` and `pandoscope apply repo` print the same report,
+with the same grades, record states and exit codes.
+[commands.md](commands.md) says what each of them prints when,
+and [the guide](README.md) explains the model behind it.
+
+## Records
+
+The report holds one record per line.
+A record names what it is about, its state, and who can act on it.
+
+| State | Means | Who can act |
+| --- | --- | --- |
+| `OK` | the forge equals the config | nobody |
+| `DONE` | this run made the change | the tool |
+| `NOTE` | a fact, or a difference where `apply` does not write | nobody |
+| `INFO` | a fact about the run | nobody |
+| `UNREAD` | a section of the forge the caller may not read | nobody |
+| `CHANGE` | a change that `apply` would make | the owner |
+| `DELETE` | a deletion that `apply` would make | the owner |
+| `DRIFT` | the forge differs from the snapshot where `apply` writes | the owner |
+| `MISSING` | the check found something missing | the owner |
+| `MANUAL` | a step that only a person can take | the owner |
+| `FAILED` | a step that failed | the owner |
+| `SKIPPED` | a step that did not run | the owner |
+| `APPROVAL` | the plan waits on the owner's approval | the owner |
+
+A change that waits on the owner's approval is the owner's.
+A limit of the forge's plan that nobody can change is a `NOTE`,
+such as rulesets or `allow_auto_merge` on a private repository under GitHub Free.
+[The guide](README.md#drift) says where `apply` writes,
+and so where a difference is `DRIFT` and where it is a `NOTE`.
+
+## Grades
+
+The grade says how the report knows the forge.
+The first line of `status` names it.
+
+- `verified`: it read the forge in this run.
+- `not verified`: it read only part of the forge.
+  It names what it could not read:
+  a section the caller may not read, or a reconciler whose read was refused.
+  Each is an `UNREAD` line that nobody has to act on.
+  The reconcilers print their own refused reads as `UNREAD`.
+- `as of the snapshot`: it could not read the forge.
+  It names the snapshot's commit and when the snapshot was taken.
+- `unknown`: there is no snapshot,
+  or the config or the snapshot changed since the last `apply`.
+
+## Exit codes
+
+| Code | Means |
+| --- | --- |
+| 0 | verified equal; notes are allowed |
+| 1 | a difference, or someone has to act: a `CHANGE`, `DELETE`, `MISSING`, `MANUAL` or `DRIFT` record, a skipped or failed step, or approval needed |
+| 2 | refused input |
+| 3 | nothing known to differ, but not verified against the forge, or only part of it read |
+
+An `UNREAD` line alone exits 3.
+
+## `--json`
+
+Both commands take `--json`.
+It prints one JSON record per line, with these fields:
+
+- `what`: the object the record is about;
+- `state`: the record's state;
+- `text`: the line's words;
+- `desired`: what the config desires, where it is known;
+- `observed`: what was observed, where it is known;
+- `grade`: how `observed` is known;
+- `who`: who can act, `tool`, `owner` or `nobody`.
