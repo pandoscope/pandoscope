@@ -4,8 +4,8 @@
 
 ### `pandoscope org init ORG`
 
-Create an [org](docs/glossary/org.md)'s repos,
-[stamp](docs/glossary/template-stamp.md) them,
+Create an [org](../glossary/org.md)'s repos,
+[stamp](../glossary/template-stamp.md) them,
 and seed them with the reconcilers of a meta checkout.
 
 ```sh
@@ -18,7 +18,7 @@ pandoscope org init my-org \
 ```
 
 Without `--plan`, the repo plan is the default one:
-`meta`, the project's code repo, the [memory repos](docs/glossary/memory-repo.md)
+`meta`, the project's code repo, the [memory repos](../glossary/memory-repo.md)
 and `waybill`, all private.
 `session-memory` and `waybill` take direct pushes,
 so branch protection and the merge bot leave them out.
@@ -53,8 +53,8 @@ Each entry's `kind` says how its repo is made:
 `code` and `docs` repos are **stamped** as projects,
 a `store` repo is **stamped** from the subtemplate its `store` field names,
 and a `plain` repo is created with a README and not **stamped**.
-The format's authority is `read_plan` in [`src/pandoscope/org/planfile.py`](src/pandoscope/org/planfile.py).
-The credentials step sets `SESSION_MEMORY_REPO` to the session-memory repo's name,
+The format's authority is `read_plan` in [`src/pandoscope/org/planfile.py`](../../src/pandoscope/org/planfile.py).
+The credentials step sets `SESSION_MEMORY_REPO` to the [session-memory](../glossary/session-memory.md) repo's name,
 and leaves it out when the plan has none.
 
 The command runs these phases in order:
@@ -74,7 +74,7 @@ Their `ORG=` line names the new **org**,
 and the rulesets' `except:` scopes name the plan's direct-push repos.
 The settings conf also makes `main` the default branch of every planned repo.
 The credentials conf is generated from the flags,
-because every value in meta's copy belongs to the pandoscope **org**.
+because every value in meta's copy belongs to the `pandoscope` **org**.
 Without `--release-bot-app` the credentials step is skipped.
 
 The **org** variable `PROJECT_BOARD_URL` records the **org**'s project board,
@@ -217,7 +217,7 @@ It writes nothing until the pull request's head is the config checked out
 and every check on it is green, the merge-approval check among them
 (each check run and each status, several of one name too)
 (the snapshot gate, which turns green only after `apply`, is left out);
-the principal may override the checks with `--force`, which names each check it overrode
+the [principal](../glossary/principal.md) may override the checks with `--force`, which names each check it overrode
 and never reaches a reconciler.
 Then it asks for approval at a terminal,
 and without one it stops after the plan and says approval is needed.
@@ -280,4 +280,4 @@ a change that waits on the owner's approval is the owner's.
 They refuse `--secrets`, `--release-bot-app`, `--release-bot-client-id` and `--board-url`:
 the **org**'s own settings files name all of that.
 A repository with a config file of its own (`pandoscope.yml`) is a standalone repository,
-refused until pandoscope/pandoscope#79.
+refused until `pandoscope/pandoscope#79`.
