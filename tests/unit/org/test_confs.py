@@ -74,8 +74,7 @@ def test_credentials_conf_targets_the_org_and_its_session_store() -> None:
     assert '"var|RELEASE_BOT_CLIENT_ID|all|Iv23abc"' in conf
     assert '"var|SESSION_MEMORY_REPO|all|my-org/session-memory"' in conf
     assert (
-        '"var|PROJECT_BOARD_URL|all|https://github.com/orgs/my-org/projects/1"'
-        in conf
+        '"var|PROJECT_BOARD_URL|all|https://github.com/orgs/my-org/projects/1"' in conf
     )
     assert '"secret|PROJECT_BOARD_TOKEN|all|PROJECT_BOARD_TOKEN"' in conf
 

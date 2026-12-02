@@ -44,9 +44,7 @@ def test_project_is_a_code_stamp_with_its_description() -> None:
     project = plan()[1]
     assert project.answers["agentic_project_kind"] == "code"
     assert project.answers["agentic_project_slug"] == "my-app"
-    assert project.answers["agentic_project_description"] == (
-        "My app."
-    )
+    assert project.answers["agentic_project_description"] == ("My app.")
 
 
 def test_stores_use_their_subtemplate_and_no_project_questions() -> None:

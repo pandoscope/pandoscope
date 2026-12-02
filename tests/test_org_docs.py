@@ -18,13 +18,15 @@ ORG_COMMANDS = [
 
 
 def readme_org_section() -> list[str]:
-    """Return the lines of the README's org section, its heading excluded.
+    """
+    Return the lines of the README's org section, its heading excluded.
 
     Returns:
         The lines from the heading up to the next `## ` heading or the end.
 
     Raises:
         AssertionError: README.md has no org section.
+
     """
     lines = README.read_text().splitlines()
     assert ORG_SECTION in lines, f"README.md has no section {ORG_SECTION!r}"

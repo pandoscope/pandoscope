@@ -10,7 +10,10 @@ REAL_PROJECT = "".join(["place", "holder"])
 
 def test_no_tracked_file_names_the_real_project() -> None:
     listed = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=ROOT, capture_output=True, check=True
+        ["git", "ls-files", "-z"],  # noqa: S607
+        cwd=ROOT,
+        capture_output=True,
+        check=True,
     )
     paths = [path for path in listed.stdout.decode().split("\0") if path]
     naming = [
