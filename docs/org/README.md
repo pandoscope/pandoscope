@@ -155,7 +155,7 @@ A new member repository goes from an entry to the forge in these steps:
 4. From the config pull request's branch, the owner runs `pandoscope apply repo NAME --meta META`.
    It creates the repository, **stamps** it, reconciles it and checks it.
 5. `apply` writes the snapshot and prints the commands that commit it onto the same branch, with a prepared message.
-   Run them.
+   Run them: the commit is signed with your key.
 6. Merge the pull request that `apply` names on its last line.
    The default branch then holds the config and the snapshot that matches it.
 

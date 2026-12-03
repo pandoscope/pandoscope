@@ -413,7 +413,7 @@ def _ready_onto(
         str(relative),
         "INFO",
         f"the snapshot is ready to commit onto {pull.branch}:"
-        f" git -C {meta} add {relative} && git -C {meta} commit -F {file}"
+        f" git -C {meta} add {relative} && git -C {meta} commit -S -F {file}"
         f" && git -C {meta} push origin {pull.branch}; {then}",
     )
 
@@ -442,7 +442,7 @@ def _ready_alone(
         "INFO",
         "the snapshot changes no config, so it goes in a pull request of its own:"
         f" git -C {meta} switch -c {branch}"
-        f" && git -C {meta} add {relative} && git -C {meta} commit -F {file}"
+        f" && git -C {meta} add {relative} && git -C {meta} commit -S -F {file}"
         f" && git -C {meta} push -u origin {branch};"
         f" then open a pull request of its own for it{ticket}, and merge it",
     )

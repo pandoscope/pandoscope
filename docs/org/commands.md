@@ -309,6 +309,7 @@ The owner runs it at a terminal, from the branch of the config pull request, bef
 14. It checks the repository.
 15. It writes the snapshot of what it acted on, also when a step failed, with the steps that ran.
     It prints the commands that commit the snapshot onto the same branch, with a prepared message.
+    The commit command signs (`git commit -S`), with the key of whoever runs it.
     Its last line names the pull request to merge.
 
 A rerun from the same config pull request's branch resumes where the last run stopped.
