@@ -152,8 +152,13 @@ def apply_repo(
     if any(record.state == "FAILED" for record in shown):
         show("plan", shown)
         return 1
-    if any(scope_missing(report.lines) for report in planned):
+    if any(
+        report.step == "first commit" and scope_missing(report.lines)
+        for report in planned
+    ):
         # Finding 1 of the trial of #86: the forge would refuse the stamp's push.
+        # Only the first commit step carries the push credential's lines: a
+        # MANUAL line of another step (an undeclared trait) is no missing scope.
         refused = Record(
             full,
             "INFO",

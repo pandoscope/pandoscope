@@ -22,7 +22,7 @@ from pandoscope.org.records import Record
 from pandoscope.org.seed import ANSWERS_FILE, Stamp
 
 from .forgefake import FakeForge, ForgeExec
-from .metafixture import commit_all, git, make_meta, open_config_pull
+from .metafixture import ORG_YML, commit_all, git, make_meta, open_config_pull
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 V510 = "ab" * 20
@@ -454,6 +454,26 @@ def test_a_push_credential_without_the_workflow_scope_is_refused_before_any_writ
     assert "gh auth refresh -h github.com -s workflow" in run.records()[-1].text
     assert forge.writes() == []
     assert not (meta / "snapshot").exists()
+
+
+def test_an_undeclared_trait_is_manual_not_a_missing_workflow_scope(
+    tmp_path: Path,
+) -> None:
+    """The trait's MANUAL line is the reconcile step's, not the push credential's."""
+    direct = ORG_YML.replace(
+        "purpose: A trial project.\n",
+        "purpose: A trial project.\n    direct_pushes: true\n",
+    )
+    meta, forge = make_meta(tmp_path, direct), FakeForge()
+
+    run = Run(meta, forge, tmp_path / "w")
+
+    assert "refused" not in run.heads()
+    assert not any("workflow scope" in record.text for record in run.records())
+    manual = [r for r in run.records() if r.state == "MANUAL"]
+    assert any("lean takes direct pushes" in record.text for record in manual)
+    assert ("o/lean first commit", "DONE") in run.states()
+    assert run.code == 1
 
 
 def test_a_token_that_names_no_scopes_is_a_note_and_the_stamp_goes_on(
