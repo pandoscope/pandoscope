@@ -170,3 +170,9 @@ on a branch that follows the config repository's branch pattern.
 `pandoscope org init` and `pandoscope org sync` work on the whole **org** at once.
 `org init` sets up a new **org**,
 and `org sync` brings an existing one back to its org file.
+
+Add a new member repository with `init repo` and `apply repo`, not with `org sync`.
+`org sync` also creates and **stamps** a repository that the org file lists and the forge lacks,
+but without what `apply repo` does first:
+it asks for no approval, checks neither the config pull request nor drift, and writes no snapshot.
+Its **stamp** is committed as whoever runs it, not as the agent.
