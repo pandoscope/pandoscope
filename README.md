@@ -23,47 +23,38 @@ Agent-native: install the repository as a Claude Code plugin to get the
 /plugin install pandoscope@pandoscope
 ```
 
-## Commands
+## Quick start
 
-### `pandoscope stamp [DIRECTORY]`
-
-Render the
+Render the scaffold of the
 [agentic-engineering-template](https://github.com/pandoscope/agentic-engineering-template)
-scaffold into a project directory (wraps `copier copy`).
+into a new project directory:
 
 ```sh
-pandoscope stamp my-project \
-  -d agentic_project_name="My Project" \
-  -d agentic_repo_owner=me \
+pandoscope stamp my-app \
+  -d agentic_project_name="My App" \
+  -d agentic_repo_owner=my-org \
   --defaults
 ```
 
-### `pandoscope compose`
+## Commands
 
-Compose the session-time reinset from a SessionStart hook: see [docs/compose.md](docs/compose.md).
+For a project and its agent sessions:
 
-### `pandoscope order check FILE...`
+- [`pandoscope stamp [DIRECTORY]`](https://github.com/pandoscope/agentic-engineering-template) renders the template's scaffold into a project directory (it wraps `copier copy`).
+- [`pandoscope compose`](docs/compose.md) gives an agent session its role when the session starts.
+- [`pandoscope order check FILE...`](docs/orders.md#pandoscope-order-check-file) validates waybill order files.
+- [`pandoscope shortcodes check FILE`](docs/orders.md#pandoscope-shortcodes-check-file) checks a shortcode map alone, without an order.
 
-Validate waybill order files: see [docs/orders.md](docs/orders.md#pandoscope-order-check-file).
+For an [org](docs/glossary/org.md) on GitHub,
+to set it up and keep each of its repositories as the **org**'s config declares it:
 
-### `pandoscope shortcodes check FILE`
+- [`pandoscope org init ORG`](docs/org/commands.md#pandoscope-org-init-org) creates the **org**'s repositories, [stamps](docs/glossary/template-stamp.md) them and reconciles their settings.
+- [`pandoscope org sync ORG`](docs/org/commands.md#pandoscope-org-sync-org) brings an **org** that `org init` set up back to its `org.yml`.
+- [`pandoscope init repo --meta META`](docs/org/commands.md#pandoscope-init-repo---meta-meta) writes the entry of a new member repository into the config.
+- [`pandoscope status repo NAME --meta META`](docs/org/commands.md#pandoscope-status-repo-name---meta-meta) shows how a member repository stands against the config, and changes nothing.
+- [`pandoscope apply repo NAME --meta META`](docs/org/commands.md#pandoscope-apply-repo-name---meta-meta) writes a member repository's config to the forge.
 
-Check a shortcode map alone, without an order: see [docs/orders.md](docs/orders.md#pandoscope-shortcodes-check-file).
-
-More commands land as the tool grows.
-
-## Managing an org on GitHub
-
-These commands set up an [org](docs/glossary/org.md) on GitHub
-and keep each of its repositories as the **org**'s config declares it.
-
-- `pandoscope org init ORG` creates the **org**'s repositories, [stamps](docs/glossary/template-stamp.md) them and reconciles their settings.
-- `pandoscope org sync ORG` brings an **org** that `org init` set up back to its `org.yml`.
-- `pandoscope init repo --meta META` writes the entry of a new member repository into the config.
-- `pandoscope status repo NAME --meta META` shows how a member repository stands against the config, and changes nothing.
-- `pandoscope apply repo NAME --meta META` writes a member repository's config to the forge.
-
-[The guide](docs/org/README.md) explains the model and walks the flow end to end.
+[The org guide](docs/org/README.md) explains the model and walks the flow end to end.
 
 ## Glossary
 
