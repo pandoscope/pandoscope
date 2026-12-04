@@ -7,6 +7,8 @@ import yaml
 
 from pandoscope.cli import DECLARATION_REFUSED, main
 
+from .conftest import fire
+
 
 def test_main_compose_prints_the_render_and_writes_the_file(
     session_root: Path,
@@ -78,3 +80,21 @@ def test_a_refused_declaration_exits_3_with_one_line_naming_the_reason(
     assert reason in out
     assert out.count("\n") == 1
     assert not cli_env.exists()
+
+
+@pytest.fixture
+def order_caller(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The calling session is one a waybill order started, naming a reviewer."""
+    for name, value in fire("caller").items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("REINSET_ROLE", "reviewer")
+    monkeypatch.setenv("REINSET_ATTACHED_REPOS", "1")
+
+
+# pandoscope#90: the tests run inside sessions that orders started.
+@pytest.mark.xfail(strict=True)
+def test_the_hand_started_session_keeps_none_of_the_callers_session_variables(
+    order_caller: None, cli_env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["compose", "--declare", "implementer"]) == 0
+    assert capsys.readouterr().out.startswith("# Role: implementer")
