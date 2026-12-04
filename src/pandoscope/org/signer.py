@@ -6,6 +6,9 @@ authored and signed by the agent the org file names, never by whoever runs
 ``apply``. Author and committer are the agent's login and its noreply address
 on the forge; the signature is an SSH signature with a key the forge holds
 as one of the agent's signing keys.
+The snapshot commit that ``apply`` prints for the owner to run is the agent's
+the same way (the principal, 2026-12-04): ``signing_config`` and ``agent_email``
+give what its command names.
 
 Where the owner's device keeps the agent's signing key is the git config file
 ``AGENT_GITCONFIG`` in the config checkout's secrets directory, which git
@@ -81,6 +84,35 @@ def agent_signer(
     or when ``env`` sets another author or committer;
     and what ``run`` and ``git`` raise.
     """
+    config, key = signing_config(meta, agent, git=git)
+    public = _public_key(key, config)
+    listed = json.loads(run(["gh", "api", f"users/{agent}/ssh_signing_keys"], None))
+    if not any(_same(public, str(item["key"])) for item in listed):
+        msg = (
+            f"the signing key {key} of {config} is not one of {agent}'s SSH signing"
+            f" keys on the forge: add it to {agent}'s account as a signing key"
+            " (Settings -> SSH and GPG keys), or name one that is"
+        )
+        raise SignerSetup(msg)
+    others = [name for name in IDENTITY_ENV if env.get(name)]
+    if others:
+        msg = (
+            f"{', '.join(others)} set in the environment would put another identity"
+            f" on the stamp commit than {agent}'s: unset them, then run apply again"
+        )
+        raise SignerSetup(msg)
+    _trial_sign(key, public, config, run=run, git=git)
+    return Signer(agent, agent_email(agent, run), config)
+
+
+def signing_config(meta: Path, agent: str, *, git: Run) -> tuple[Path, str]:
+    """
+    Return ``agent``'s git config file under ``meta`` and the signing key it names.
+
+    The path is absolute, so git finds the file from any directory.
+    Raises SignerSetup, naming what to set up, when ``AGENT_GITCONFIG`` is missing
+    or does not set ``gpg.format = ssh`` and a signing key; and what ``git`` raises.
+    """
     # Finding 4 of the mythos review of #86: git reads a relative include.path
     # from the stamp's directory, where the config is not.
     config = (meta / AGENT_GITCONFIG).absolute()
@@ -103,25 +135,13 @@ def agent_signer(
             f" apply signs the stamp commit with an SSH key: {setup}"
         )
         raise SignerSetup(msg)
-    public = _public_key(key, config)
-    listed = json.loads(run(["gh", "api", f"users/{agent}/ssh_signing_keys"], None))
-    if not any(_same(public, str(item["key"])) for item in listed):
-        msg = (
-            f"the signing key {key} of {config} is not one of {agent}'s SSH signing"
-            f" keys on the forge: add it to {agent}'s account as a signing key"
-            " (Settings -> SSH and GPG keys), or name one that is"
-        )
-        raise SignerSetup(msg)
-    others = [name for name in IDENTITY_ENV if env.get(name)]
-    if others:
-        msg = (
-            f"{', '.join(others)} set in the environment would put another identity"
-            f" on the stamp commit than {agent}'s: unset them, then run apply again"
-        )
-        raise SignerSetup(msg)
-    _trial_sign(key, public, config, run=run, git=git)
+    return config, key
+
+
+def agent_email(agent: str, run: Run) -> str:
+    """Return ``agent``'s noreply address on the forge; raises what ``run`` raises."""
     uid = run(["gh", "api", f"users/{agent}", "--jq", ".id"], None).strip()
-    return Signer(agent, f"{uid}+{agent}@users.noreply.github.com", config)
+    return f"{uid}+{agent}@users.noreply.github.com"
 
 
 def _setting(git: Run, config: Path, key: str) -> str:

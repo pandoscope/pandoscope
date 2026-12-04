@@ -136,6 +136,10 @@ The owner's device names that key in the git config file `.secrets/agent.gitconf
 
 A path is absolute, or starts with `~`.
 
+The snapshot commit is the agent's too.
+`apply` prints its command for the owner to run,
+and the command names the same file, the agent's login and its noreply address.
+
 The commit's message lists every input of the **stamp**.
 It says what a second **stamp** of the same inputs is expected to match: the tree and the message.
 A second **stamp** need not match the author, the committer, the dates or the signature.
@@ -155,7 +159,7 @@ A new member repository goes from an entry to the forge in these steps:
 4. From the config pull request's branch, the owner runs `pandoscope apply repo NAME --meta META`.
    It creates the repository, **stamps** it, reconciles it and checks it.
 5. `apply` writes the snapshot and prints the commands that commit it onto the same branch, with a prepared message.
-   Run them: the commit is signed with your key.
+   Run them: the commit is the agent's, signed, as the **stamp** is.
 6. Merge the pull request that `apply` names on its last line.
    The default branch then holds the config and the snapshot that matches it.
 

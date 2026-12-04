@@ -309,7 +309,9 @@ The owner runs it at a terminal, from the branch of the config pull request, bef
 14. It checks the repository.
 15. It writes the snapshot of what it acted on, also when a step failed, with the steps that ran.
     It prints the commands that commit the snapshot onto the same branch, with a prepared message.
-    The commit command signs (`git commit -S`), with the key of whoever runs it.
+    The commit command makes the commit the agent's, signed, as the **stamp** is:
+    it names the agent's git config file, its login and its noreply address.
+    Where that file is not set up, the line is `MANUAL` and names the setup first.
     Its last line names the pull request to merge.
 
 A rerun from the same config pull request's branch resumes where the last run stopped.

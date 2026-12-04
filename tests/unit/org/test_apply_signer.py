@@ -1,8 +1,10 @@
 """
-``apply repo``: the stamp commit is the org's agent's, against the fakes (#77).
+``apply repo``: its commits are the org's agent's, against the fakes (#77).
 
-The ruling on finding 3 of the trial of #86: the agent authors and signs it,
-or apply refuses before any write; it never falls back to another identity.
+The ruling on finding 3 of the trial of #86: the agent authors and signs the
+stamp commit, or apply refuses before any write; it never falls back to
+another identity. The snapshot commit, which apply prints for the owner to
+run, is the agent's the same way (the principal, 2026-12-04).
 """
 
 from __future__ import annotations
@@ -12,9 +14,11 @@ from pathlib import Path
 
 import pytest
 
-from .forgefake import FakeForge
+from .forgefake import FakeForge, LiveRepo
 from .metafixture import AGENT_IDENTITY, make_meta
 from .test_apply import Run
+
+AGENT_EMAIL = AGENT_IDENTITY.split("<")[1].rstrip(">")
 
 
 def test_the_stamp_commit_is_authored_and_signed_by_the_org_s_agent(
@@ -132,3 +136,58 @@ def test_a_relative_meta_signs_the_stamp_with_the_agent_s_config(
     (commit,) = forge.commits
     config = tmp_path / "meta" / ".secrets" / "agent.gitconfig"
     assert f"include.path={config}" in commit
+
+
+def as_agent(meta: Path) -> str:
+    """The git options that make a commit in ``meta`` the agent's, as apply prints."""
+    config = meta / ".secrets" / "agent.gitconfig"
+    return (
+        f"git -C {meta} -c include.path={config}"
+        f" -c user.name=helper-bot -c user.email={AGENT_EMAIL} commit -S -F "
+    )
+
+
+def test_the_snapshot_commit_apply_prints_is_the_agent_s(tmp_path: Path) -> None:
+    """Every commit of the flow is the agent's, signed; none takes the runner's."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+
+    run = Run(meta, forge, tmp_path / "w")
+
+    assert run.code == 0, run.states()
+    ready = run.records()[-1]
+    assert ready.state == "INFO"
+    assert as_agent(meta) in ready.text
+
+
+def test_a_refusal_s_snapshot_commit_is_the_agent_s_too(tmp_path: Path) -> None:
+    meta, forge = make_meta(tmp_path), FakeForge()
+    forge.repos["lean"] = LiveRepo("lean", True, "A trial project.", ["main"])
+
+    run = Run(meta, forge, tmp_path / "w")
+
+    assert run.code == 1
+    ready = run.records()[-1]
+    assert ready.state == "INFO"
+    assert as_agent(meta) in ready.text
+
+
+def test_a_snapshot_the_agent_cannot_sign_names_the_setup_and_someone_has_to_act(
+    tmp_path: Path,
+) -> None:
+    """
+    Git skips an include.path that is missing and would sign as the runner.
+
+    The record names the setup first, is MANUAL, and still gives the commands.
+    """
+    meta, forge = make_meta(tmp_path), FakeForge()
+    forge.repos["lean"] = LiveRepo("lean", True, "A trial project.", ["main"])
+    (meta / ".secrets" / "agent.gitconfig").unlink()
+
+    run = Run(meta, forge, tmp_path / "w")
+
+    assert run.code == 1
+    ready = run.records()[-1]
+    assert ready.state == "MANUAL"
+    assert "agent.gitconfig is missing" in ready.text
+    assert as_agent(meta) in ready.text
+    assert forge.writes() == []

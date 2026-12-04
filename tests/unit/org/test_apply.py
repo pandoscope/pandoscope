@@ -420,7 +420,8 @@ def test_after_the_merge_the_snapshot_goes_in_a_pull_request_of_its_own(
     last = run.records()[-1].text
     branch = "claude/<ticket>-snapshot-lean-20261130T1200Z"
     assert f"git -C {meta} switch -c {branch} &&" in last
-    assert f"git -C {meta} commit -S -F " in last
+    assert " -c user.name=helper-bot " in last
+    assert " commit -S -F " in last
     assert "origin/main &&" not in last
     assert f"push -u origin {branch}" in last
     assert re.match(PATTERN, branch.replace("<ticket>", "7"))

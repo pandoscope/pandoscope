@@ -41,7 +41,13 @@ from pandoscope.org.reposync import (
     scope_missing,
 )
 from pandoscope.org.seed import Stamp
-from pandoscope.org.signer import SignerSetup, agent_signer
+from pandoscope.org.signer import (
+    AGENT_GITCONFIG,
+    SignerSetup,
+    agent_email,
+    agent_signer,
+    signing_config,
+)
 from pandoscope.org.snapshotbranch import TICKET, snapshot_branch
 from pandoscope.org.status import plan
 
@@ -51,6 +57,9 @@ FIXED_SETTING = re.compile(
     r"^settings: FIXED\s+(?P<repo>\S+) (?P<key>\w+): .*, declared (?P<want>\S+)$"
 )
 Confirm = Callable[[], bool]
+# The git options that make a commit the org's agent's, and what the owner
+# has to set up before the agent can sign, None when nothing (``_as_agent``).
+AsAgent = tuple[str, str | None]
 
 
 def apply_repo(
@@ -81,6 +90,9 @@ def apply_repo(
     A plan without a change needs no approval.
     The snapshot is written at the end, also when a step failed,
     with the steps that ran, and its commit message is prepared.
+    The commands that commit it make the commit the org's agent's, signed,
+    as the stamp is; where the agent's signing is not set up, their record
+    is MANUAL and names the setup first.
     A section of live the caller may not read is UNREAD and leaves the exit
     code 3 at best; one this run writes (``drift.unread_written``) refuses
     before any write, with exit 3.
@@ -130,7 +142,10 @@ def apply_repo(
             " review its diff and commit it as the next line says",
         )
         message = _message(f"{full} as found on live, which drifted", drift)
-        ready = _ready(meta, path, message, git, pull, commit, name, at, rerun=True)
+        agent = _as_agent(member, run=run, git=git)
+        ready = _ready(
+            meta, path, message, git, pull, commit, name, at, agent, rerun=True
+        )
         show("refused", [*drift, refused, ready])
         return 1
     written = unread_written(conf, member, live)
@@ -201,8 +216,10 @@ def apply_repo(
             steps = [f"{report.step} {report.state}" for report in planned]
             path = snapshot.write(meta, name, live, {**taken, "steps": steps})
             message = _message(f"{full} after apply of config {commit.sha[:12]}", drift)
-            ready = _ready(meta, path, message, git, pull, commit, name, at)
+            agent = _as_agent(member, run=run, git=git)
+            ready = _ready(meta, path, message, git, pull, commit, name, at, agent)
             show("snapshot", [ready])
+            shown = [*shown, ready]
         return exit_code(VERIFIED, shown)
     reports = _apply(
         member,
@@ -222,7 +239,9 @@ def apply_repo(
     taken = {"by": "apply", "config": commit.sha, "at": at, "login": login}
     path = snapshot.write(meta, name, after, {**taken, "steps": steps})
     message = _message(f"{full} after apply of config {commit.sha[:12]}", result)
-    show("result", [*result, _ready_onto(meta, path, message, git, pull)])
+    agent = _as_agent(member, run=run, git=git)
+    result = [*result, _ready_onto(meta, path, message, git, pull, agent)]
+    show("result", result)
     return exit_code(VERIFIED, result)
 
 
@@ -245,6 +264,43 @@ def _unsigned(
     except SignerSetup as setup:
         return Record(member.full, "INFO", f"refused before any write: {setup}")
     return None
+
+
+def _as_agent(member: Member, *, run: Run, git: Run) -> AsAgent:
+    """
+    Return the git options that make a commit the org's agent's, and its setup.
+
+    The snapshot commit is the agent's, signed, as the stamp is (the principal,
+    2026-12-04): the options name the agent's git config file, its login and
+    its noreply address. The setup is what the owner has to do before the agent
+    can sign, None when its config file is in place (``signer.signing_config``):
+    git skips an include.path that is missing, and would sign as someone else.
+    The key is not tried here: the owner runs the commit, and git says so there.
+    Raises what ``run`` and ``git`` raise.
+    """
+    config = (member.meta / AGENT_GITCONFIG).absolute()
+    email = agent_email(member.agent, run)
+    options = (
+        f"-c include.path={config} -c user.name={member.agent} -c user.email={email}"
+    )
+    try:
+        signing_config(member.meta, member.agent, git=git)
+    except SignerSetup as setup:
+        return options, str(setup)
+    return options, None
+
+
+def _commit_record(what: str, lead: str, commands: str, agent: AsAgent) -> Record:
+    """
+    Return the record that gives the snapshot's ``commands``, after ``lead``.
+
+    MANUAL, naming the setup first, where the agent cannot sign yet.
+    """
+    _, setup = agent
+    if setup is None:
+        return Record(what, "INFO", f"{lead}: {commands}")
+    text = f"{lead}, once the org's agent can sign its commit ({setup}): {commands}"
+    return Record(what, "MANUAL", text)
 
 
 def _apply(
@@ -372,6 +428,7 @@ def _ready(
     commit: ConfigCommit,
     name: str,
     at: str,
+    agent: AsAgent,
     *,
     rerun: bool = False,
 ) -> Record:
@@ -385,8 +442,8 @@ def _ready(
     """
     if pull.url or not commit.on_default:
         then = "then run apply again" if rerun else None
-        return _ready_onto(meta, path, message, git, pull, then)
-    return _ready_alone(meta, path, message, git, name, at)
+        return _ready_onto(meta, path, message, git, pull, agent, then)
+    return _ready_alone(meta, path, message, git, name, at, agent)
 
 
 def _ready_onto(
@@ -395,6 +452,7 @@ def _ready_onto(
     message: str,
     git: Run,
     pull: ConfigPull,
+    agent: AsAgent,
     then: str | None = None,
 ) -> Record:
     """
@@ -409,17 +467,23 @@ def _ready_onto(
         then = f"then merge pull request {pull.url}"
     if then is None:
         then = f"then open a pull request for {pull.branch}, and merge it"
-    return Record(
-        str(relative),
-        "INFO",
-        f"the snapshot is ready to commit onto {pull.branch}:"
-        f" git -C {meta} add {relative} && git -C {meta} commit -S -F {file}"
-        f" && git -C {meta} push origin {pull.branch}; {then}",
+    commands = (
+        f"git -C {meta} add {relative}"
+        f" && git -C {meta} {agent[0]} commit -S -F {file}"
+        f" && git -C {meta} push origin {pull.branch}; {then}"
     )
+    lead = f"the snapshot is ready to commit onto {pull.branch}"
+    return _commit_record(str(relative), lead, commands, agent)
 
 
 def _ready_alone(
-    meta: Path, path: Path, message: str, git: Run, name: str, at: str
+    meta: Path,
+    path: Path,
+    message: str,
+    git: Run,
+    name: str,
+    at: str,
+    agent: AsAgent,
 ) -> Record:
     """
     Return the record that puts a snapshot without a config change in its own PR.
@@ -437,12 +501,12 @@ def _ready_alone(
         ticket = (
             f", {TICKET} being the number of the ticket the pull request references"
         )
-    return Record(
-        str(relative),
-        "INFO",
-        "the snapshot changes no config, so it goes in a pull request of its own:"
-        f" git -C {meta} switch -c {branch}"
-        f" && git -C {meta} add {relative} && git -C {meta} commit -S -F {file}"
+    commands = (
+        f"git -C {meta} switch -c {branch}"
+        f" && git -C {meta} add {relative}"
+        f" && git -C {meta} {agent[0]} commit -S -F {file}"
         f" && git -C {meta} push -u origin {branch};"
-        f" then open a pull request of its own for it{ticket}, and merge it",
+        f" then open a pull request of its own for it{ticket}, and merge it"
     )
+    lead = "the snapshot changes no config, so it goes in a pull request of its own"
+    return _commit_record(str(relative), lead, commands, agent)
