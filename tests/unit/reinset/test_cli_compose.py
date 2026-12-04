@@ -1,14 +1,32 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
 import yaml
 
 from pandoscope.cli import DECLARATION_REFUSED, main
+from pandoscope.reinset.stores import STORES, url_variable
+
+from .conftest import fire
+
+# The families of variables reinset reads: the Routine's trigger, reinset's
+# own, the harness's, the CI marker and the stores' URLs.
+SESSION_PREFIXES = ("CCR_", "REINSET_", "CLAUDE")
+SESSION_NAMES = {"GITHUB_ACTIONS", *(url_variable(store) for store in STORES)}
+
+
+@pytest.fixture
+def bare_environ(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Drop every variable reinset reads that the calling session carries."""
+    for name in list(os.environ):
+        if name.startswith(SESSION_PREFIXES) or name in SESSION_NAMES:
+            monkeypatch.delenv(name)
 
 
 def test_main_compose_prints_the_render_and_writes_the_file(
+    bare_environ: None,
     session_root: Path,
     home: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -31,7 +49,11 @@ def test_main_compose_prints_the_render_and_writes_the_file(
 
 @pytest.fixture
 def cli_env(
-    session_root: Path, home: Path, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    bare_environ: None,
+    session_root: Path,
+    home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> Path:
     """The process environment of a hand-started session; returns the answers path."""
     answers = tmp_path / "answers.yml"
@@ -78,3 +100,20 @@ def test_a_refused_declaration_exits_3_with_one_line_naming_the_reason(
     assert reason in out
     assert out.count("\n") == 1
     assert not cli_env.exists()
+
+
+@pytest.fixture
+def order_caller(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The calling session is one a waybill order started, naming a reviewer."""
+    for name, value in fire("caller").items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("REINSET_ROLE", "reviewer")
+    monkeypatch.setenv("REINSET_ATTACHED_REPOS", "1")
+
+
+# pandoscope#90: the tests run inside sessions that orders started.
+def test_the_hand_started_session_keeps_none_of_the_callers_session_variables(
+    order_caller: None, cli_env: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["compose", "--declare", "implementer"]) == 0
+    assert capsys.readouterr().out.startswith("# Role: implementer")

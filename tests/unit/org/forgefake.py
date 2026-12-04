@@ -185,8 +185,8 @@ class FakeForge:
                 ["HTTP/2.0 200 OK", *headers, "", f'{{"login": "{LOGIN}"}}']
             )
         if path.startswith("users/"):
-            login, _, tail = path.removeprefix("users/").partition("/")
-            if tail == "ssh_signing_keys":
+            login, _, section = path.removeprefix("users/").partition("/")
+            if section == "ssh_signing_keys":
                 keys = self.signing_keys.get(login, [])
                 return json.dumps([{"id": n, "key": k} for n, k in enumerate(keys)])
             return f"{self.ids[login]}\n"
