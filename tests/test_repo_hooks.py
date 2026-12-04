@@ -11,7 +11,6 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
-import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,27 +67,22 @@ def locked_packages() -> set[str]:
     return {package["name"] for package in lock["package"]}
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_repo_hooks_run_ruff_check_over_src_and_tests() -> None:
     assert command("ruff-check") == ["ruff", "check", "src", "tests"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_repo_hooks_check_the_format_of_src_and_tests() -> None:
     assert command("ruff-format") == ["ruff", "format", "--check", "src", "tests"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_repo_hooks_run_mypy_on_the_files_pyproject_names() -> None:
     assert command("mypy") == ["mypy"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_repo_hooks_run_the_test_suite() -> None:
     assert command("pytest") == ["pytest", "-q"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_every_repo_hook_takes_its_tool_from_uv_lock() -> None:
     hooks = repo_hooks()
     assert hooks
@@ -97,7 +91,6 @@ def test_every_repo_hook_takes_its_tool_from_uv_lock() -> None:
         assert tool in locked_packages(), f"hook_id={hook_id} tool={tool}"
 
 
-@pytest.mark.xfail(strict=True)
 def test_every_repo_hook_runs_once_over_the_whole_tree_on_commit() -> None:
     hooks = repo_hooks()
     assert hooks

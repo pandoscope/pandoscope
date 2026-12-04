@@ -9,4 +9,32 @@
 #
 # The stamped config runs this file through a `repo-hooks` hook, so
 # everything below fires on the same commit as the shared hooks.
-repos: []
+#
+# Each hook takes its tool from uv.lock and runs once over the whole
+# tree, whatever files the commit touches (#87): mypy and pytest judge
+# the tree as a whole, so they run serially and never in batches.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --locked ruff check src tests
+        language: system
+        pass_filenames: false
+      - id: ruff-format
+        name: ruff format --check
+        entry: uv run --locked ruff format --check src tests
+        language: system
+        pass_filenames: false
+      - id: mypy
+        name: mypy
+        entry: uv run --locked mypy
+        language: system
+        pass_filenames: false
+        require_serial: true
+      - id: pytest
+        name: pytest
+        entry: uv run --locked pytest -q
+        language: system
+        pass_filenames: false
+        require_serial: true
