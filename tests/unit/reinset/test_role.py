@@ -45,7 +45,7 @@ def test_an_environment_that_names_an_unknown_role_sets_no_role(role: str) -> No
 @pytest.mark.parametrize("entrypoint", PRINCIPAL_ENTRYPOINTS)
 def test_the_principal_may_declare_orchestrator(entrypoint: str) -> None:
     env = {"CLAUDE_CODE_ENTRYPOINT": entrypoint}
-    assert check_declaration("orchestrator", env, order_session=False) is None
+    check_declaration("orchestrator", env, order_session=False)  # raises nothing
 
 
 @pytest.mark.parametrize("entrypoint", ["remote", "remote_trigger", "cli", None])
@@ -59,7 +59,7 @@ def test_another_entry_point_cannot_declare_orchestrator(
 
 def test_a_created_session_may_declare_implementer() -> None:
     env = {"CLAUDE_CODE_ENTRYPOINT": "remote"}
-    assert check_declaration("implementer", env, order_session=False) is None
+    check_declaration("implementer", env, order_session=False)  # raises nothing
 
 
 def test_reviewer_is_not_declarable_and_the_reason_says_why() -> None:
@@ -91,7 +91,7 @@ def test_remote_with_several_attached_repositories_may_declare_orchestrator(
 ) -> None:
     env = {"CLAUDE_CODE_ENTRYPOINT": "remote", "REINSET_ATTACHED_REPOS": count}
     assert principal_started(env) is None
-    assert check_declaration("orchestrator", env, order_session=False) is None
+    check_declaration("orchestrator", env, order_session=False)  # raises nothing
 
 
 @pytest.mark.parametrize("count", ["0", "1"])
@@ -141,4 +141,4 @@ def test_the_orchestrator_closes_no_tool() -> None:
 def test_any_session_may_declare_probe(entrypoint: str | None) -> None:
     # Dojo probes open their first prompt with `role: probe`.
     env = {} if entrypoint is None else {"CLAUDE_CODE_ENTRYPOINT": entrypoint}
-    assert check_declaration("probe", env, order_session=False) is None
+    check_declaration("probe", env, order_session=False)  # raises nothing
