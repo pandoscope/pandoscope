@@ -1,0 +1,281 @@
+"""
+The verb-first repo commands: ``init repo``, ``status repo``, ``apply repo`` (#77).
+
+Parsed arguments in, printed records out, the exit code back
+(``records`` names the codes).
+"""
+
+from __future__ import annotations
+
+import argparse
+import sys
+import tempfile
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+from pandoscope.org import forge, reconcile
+from pandoscope.org.apply import Confirm, Show, apply_repo
+from pandoscope.org.configpull import adding, config_repo
+from pandoscope.org.effective import screen
+from pandoscope.org.member import ORG_FILE, Member, resolve
+from pandoscope.org.orgconf import read_org_conf
+from pandoscope.org.records import Record, render_json, render_text
+from pandoscope.org.seed import Stamp
+from pandoscope.org.status import status_repo
+from pandoscope.org.wizard import Ask, Given, draft_entry, draft_file, write_draft
+from pandoscope.stamp import stamp
+
+# The flags of the org commands' generated confs, which a member's reconcile refuses.
+GENERATED_FLAGS = ("secrets", "release_bot_app", "release_bot_client_id", "board_url")
+
+
+def utc_now() -> datetime:
+    """Return the time now, in UTC."""
+    return datetime.now(UTC)
+
+
+def terminal_confirm(
+    prompt: str = "Apply this plan to live? Type yes to approve: ",
+) -> Confirm | None:
+    """
+    Return how the owner confirms at this terminal, asking ``prompt``; None without one.
+
+    A terminal is a standard input and output that are both a TTY.
+    """
+    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+        return None
+
+    def confirm() -> bool:
+        return input(prompt).strip() == "yes"
+
+    return confirm
+
+
+def run_status_repo(
+    args: argparse.Namespace,
+    *,
+    run: forge.Run = forge.run,
+    git: forge.Run = forge.run,
+    exec_: reconcile.Exec = reconcile.run_script,
+    now: Callable[[], datetime] = utc_now,
+) -> int:
+    """
+    Run ``status repo`` for parsed ``args``; print its first line and records.
+
+    ``--json`` prints one JSON object per line instead, the first line's first.
+    Returns the report's exit code.
+    Raises ValueError for refused input: a refused flag, a standalone repository,
+    or a member that cannot be resolved.
+    """
+    member = _member(args, run, git)
+    with tempfile.TemporaryDirectory(prefix="pandoscope-status-") as scratch:
+        report = status_repo(
+            member,
+            run=run,
+            git=git,
+            exec_=exec_,
+            template_ref=args.template_ref,
+            workdir=Path(args.workdir or scratch),
+            now=now,
+        )
+    printer(member, as_json=args.json)(report.head, [])
+    print_records(report.records, as_json=args.json)
+    return report.code
+
+
+def run_apply_repo(
+    args: argparse.Namespace,
+    *,
+    run: forge.Run = forge.run,
+    git: forge.Run = forge.run,
+    exec_: reconcile.Exec = reconcile.run_script,
+    stamp_with: Stamp = stamp,
+    now: Callable[[], datetime] = utc_now,
+    confirm: Confirm | None = None,
+) -> int:
+    """
+    Run ``apply repo`` for parsed ``args``; print each phase as it is ready.
+
+    ``confirm`` None asks at this terminal when there is one (``terminal_confirm``).
+    Returns the exit code ``apply_repo`` returns.
+    Raises ValueError for refused input, as ``run_status_repo``,
+    and for uncommitted config.
+    """
+    member = _member(args, run, git)
+    with tempfile.TemporaryDirectory(prefix="pandoscope-apply-") as scratch:
+        return apply_repo(
+            member,
+            run=run,
+            git=git,
+            exec_=exec_,
+            stamp=stamp_with,
+            template_ref=args.template_ref,
+            workdir=Path(args.workdir or scratch),
+            confirm=confirm or terminal_confirm(),
+            now=now,
+            show=printer(member, as_json=args.json),
+            force=args.force,
+        )
+
+
+def run_init_repo(
+    args: argparse.Namespace,
+    *,
+    run: forge.Run = forge.run,
+    git: forge.Run = forge.run,
+    ask: Ask = input,
+    confirm: Confirm | None = None,
+) -> int:
+    """
+    Run the ``init repo`` wizard for parsed ``args``; print its last screen.
+
+    The screen is built from the entry before anything is written,
+    then ``confirm`` asks for the one confirmation of its content
+    (second-round ruling 4 of #75); only then is the entry written.
+    ``confirm`` None asks at this terminal when there is one;
+    without one, the screen is shown and nothing is written.
+    Returns 0 when the entry was written, 1 when it was not.
+    Raises ValueError for refused input, and what the screen raises,
+    each with the org file unchanged.
+    """
+    meta = Path(args.meta)
+    org = read_org_conf(meta).org
+    given = Given(
+        name=args.name,
+        kind=args.kind,
+        store=args.store,
+        purpose=args.purpose,
+        private=args.private,
+        agent=args.agent,
+        approvers=list(args.approver),
+    )
+    draft = draft_entry(meta, org, given, run=run, ask=ask)
+    with tempfile.TemporaryDirectory(prefix="pandoscope-init-") as scratch:
+        member = resolve(draft.name, str(meta), draft_file(draft, Path(scratch)))
+        lines = screen(
+            member,
+            run=run,
+            git=git,
+            template_ref=args.template_ref,
+            sources=_sources(given),
+        )
+    for line in lines:
+        print(line)
+    confirm = confirm or terminal_confirm(
+        f"Write this entry into {draft.org_file}? Type yes to write: "
+    )
+    if confirm is None:
+        print(
+            "not written: init writes the entry only after one confirmation of"
+            " this screen at a terminal; run it there"
+        )
+        return 1
+    if not confirm():
+        print(f"not written: {draft.org_file} is unchanged")
+        return 1
+    write_draft(draft)
+    print(f"wrote the entry of {draft.name} into {draft.org_file}; next:")
+    print(lines[-1])
+    return 0
+
+
+def _sources(given: Given) -> dict[str, str]:
+    """Where each field of the new entry came from: a flag, or asked."""
+    found = {
+        "name": given.name,
+        "kind": given.kind,
+        "store": given.store,
+        "purpose": given.purpose,
+        "visibility": given.private,
+    }
+    return {key: "asked" if value is None else "a flag" for key, value in found.items()}
+
+
+def printer(member: Member, *, as_json: bool) -> Show:
+    """
+    Return how a phase of a report is printed: its first line, then its records.
+
+    A first line alone (no records) is the report's head;
+    as JSON it is a record of its own, so every line of the output is one object.
+    A phase with records is named by its first line: in text,
+    a heading line of its own (``plan:``, ``refused:``, ``result:``),
+    so one phase never runs into the next.
+    """
+
+    def show(head: str, records: list[Record]) -> None:
+        if not records:
+            head_record = Record(member.full, "INFO", head, grade=_grade(head))
+            print(render_json(head_record) if as_json else head)
+            return
+        if not as_json:
+            print(f"{head}:")
+        print_records(records, as_json=as_json)
+
+    return show
+
+
+def print_records(records: list[Record], *, as_json: bool) -> None:
+    """Print each record on a line of its own: as JSON, or as text."""
+    for record in records:
+        print(render_json(record) if as_json else render_text(record))
+
+
+def _grade(head: str) -> str:
+    """The grade a first line names after ``grade:``; ``verified`` for apply's."""
+    _, found, grade = head.rpartition("grade: ")
+    return grade if found else "verified"
+
+
+def _member(args: argparse.Namespace, run: forge.Run, git: forge.Run) -> Member:
+    """
+    Return the member repository ``args`` names, refusing the generated confs' flags.
+
+    Raises ValueError for such a flag; for a config checkout without an org file,
+    naming the open pull request that adds one (``_no_org_file``);
+    and what ``resolve`` raises.
+    """
+    given = [
+        f"--{flag.replace('_', '-')}"
+        for flag in GENERATED_FLAGS
+        if getattr(args, flag) is not None
+    ]
+    if given:
+        msg = (
+            f"{', '.join(given)} refused: a member repository is reconciled"
+            " with its org's own settings files and secrets directory, unchanged"
+        )
+        raise ValueError(msg)
+    checkout = Path(args.meta) if args.meta else None
+    if checkout and not Path(args.target).is_file():
+        if not (checkout / ORG_FILE).exists():
+            raise ValueError(_no_org_file(checkout, run, git))
+    return resolve(args.target, args.meta)
+
+
+def _no_org_file(checkout: Path, run: forge.Run, git: forge.Run) -> str:
+    """
+    Say why ``checkout`` has no org file, and where to run from instead.
+
+    Before the first config pull request merges, the default branch holds no
+    org file; the branch of an open pull request that adds it does
+    (finding 9 of the trial of #86).
+    Raises what ``run`` and ``git`` raise.
+    """
+    branch = git(["git", "-C", str(checkout), "branch", "--show-current"], None)
+    repo = config_repo(checkout, git)
+    said = (
+        f"{checkout} has no {ORG_FILE} on {branch.strip() or 'the commit checked out'}:"
+        " this is the state before the first config pull request merges;"
+    )
+    pulls = adding(repo, ORG_FILE, run=run)
+    if not pulls:
+        return (
+            f"{said} no open pull request of {repo} adds it:"
+            f" `pandoscope init repo --meta {checkout}` writes the org's first one"
+        )
+    where = "; or ".join(
+        f"run from branch {pull.branch} of pull request {pull.url}, which adds it"
+        for pull in pulls
+    )
+    return f"{said} {where}"

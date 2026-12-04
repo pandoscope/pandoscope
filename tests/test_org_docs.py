@@ -1,0 +1,137 @@
+"""The org commands' docs: a short README section and the pages under docs/org/."""
+
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+README = ROOT / "README.md"
+ORG_DOCS = ROOT / "docs" / "org"
+
+ORG_SECTION = "## Managing an org on GitHub"
+ORG_COMMANDS = [
+    "pandoscope org init",
+    "pandoscope org sync",
+    "pandoscope init repo",
+    "pandoscope status repo",
+    "pandoscope apply repo",
+]
+
+
+def readme_org_section() -> list[str]:
+    """
+    Return the lines of the README's org section, its heading excluded.
+
+    Returns:
+        The lines from the heading up to the next `## ` heading or the end.
+
+    Raises:
+        AssertionError: README.md has no org section.
+
+    """
+    lines = README.read_text().splitlines()
+    assert ORG_SECTION in lines, f"README.md has no section {ORG_SECTION!r}"
+    start = lines.index(ORG_SECTION) + 1
+    section = []
+    for line in lines[start:]:
+        if line.startswith("## "):
+            break
+        section.append(line)
+    return section
+
+
+def test_readme_keeps_one_short_org_section_that_links_the_guide() -> None:
+    section = readme_org_section()
+    text = "\n".join(section)
+    non_blank = [line for line in section if line.strip()]
+    assert len(non_blank) <= 12, f"the org section has {len(non_blank)} lines"
+    for command in ORG_COMMANDS:
+        lines_naming = [line for line in section if f"`{command}" in line]
+        assert len(lines_naming) == 1, f"{command!r} on {len(lines_naming)} lines"
+    assert "(docs/org/README.md)" in text
+
+
+def test_readme_holds_no_org_command_section() -> None:
+    headings = re.findall(r"^#+ .*$", README.read_text(), flags=re.MULTILINE)
+    for command in ORG_COMMANDS:
+        assert not [heading for heading in headings if command in heading]
+
+
+GUIDE = ORG_DOCS / "README.md"
+REFERENCE = ORG_DOCS / "commands.md"
+OUTPUT = ORG_DOCS / "output.md"
+PAGES = [GUIDE, REFERENCE, OUTPUT]
+RECORD_STATES = [
+    "OK",
+    "DONE",
+    "NOTE",
+    "INFO",
+    "UNREAD",
+    "CHANGE",
+    "DELETE",
+    "DRIFT",
+    "MISSING",
+    "MANUAL",
+    "FAILED",
+    "SKIPPED",
+    "APPROVAL",
+]
+GRADES = ["verified", "not verified", "as of the snapshot", "unknown"]
+JSON_FIELDS = ["what", "state", "text", "desired", "observed", "grade", "who"]
+
+
+def test_the_guide_links_the_reference_and_the_output_page() -> None:
+    guide = GUIDE.read_text()
+    assert "(commands.md)" in guide
+    assert "(output.md)" in guide
+
+
+def test_the_reference_has_a_section_per_command() -> None:
+    headings = re.findall(r"^## .*$", REFERENCE.read_text(), flags=re.MULTILINE)
+    for command in ORG_COMMANDS:
+        assert [heading for heading in headings if command in heading], command
+
+
+def test_the_output_page_states_what_status_and_apply_share() -> None:
+    output = OUTPUT.read_text()
+    for state in RECORD_STATES:
+        assert f"`{state}`" in output, state
+    for grade in GRADES:
+        assert f"`{grade}`" in output, grade
+    for code in range(4):
+        assert re.search(rf"^\| {code} \|", output, flags=re.MULTILINE), code
+    for field in JSON_FIELDS:
+        assert f"`{field}`" in output, field
+
+
+def test_only_the_output_page_lists_the_exit_codes() -> None:
+    for page in [GUIDE, REFERENCE]:
+        assert not re.search(r"^\| [0-3] \|", page.read_text(), flags=re.MULTILINE)
+
+
+def test_every_relative_link_of_the_org_pages_resolves() -> None:
+    for page in PAGES:
+        for target in re.findall(r"\]\(([^)#]+)(?:#[^)]*)?\)", page.read_text()):
+            if "://" in target:
+                continue
+            assert (page.parent / target).exists(), f"{page.name}: {target}"
+
+
+# A ticket or pull request reference, as #12 or owner/repo#12,
+# and the words that bring rulings and review findings along.
+REFERENCE_PATTERNS = [
+    r"(?<![\w/(])#\d+",
+    r"[\w.-]+/[\w.-]+#\d+",
+    r"\bruling",
+    r"\bfinding",
+    r"\bround\b",
+    r"\btrial of\b",
+]
+
+
+def test_the_org_docs_carry_no_ticket_ruling_or_finding() -> None:
+    texts = {page.name: page.read_text() for page in PAGES}
+    texts["README.md, org section"] = "\n".join(readme_org_section())
+    for name, text in texts.items():
+        for pattern in REFERENCE_PATTERNS:
+            hits = re.findall(pattern, text, flags=re.IGNORECASE)
+            assert hits == [], f"{name}: {hits}"

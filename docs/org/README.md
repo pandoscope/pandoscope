@@ -1,0 +1,182 @@
+# Managing an org on GitHub
+
+[Pandoscope](../glossary/pandoscope.md) sets up an [org](../glossary/org.md) on GitHub.
+It then keeps each repository of the **org** as the **org**'s config declares it.
+A person changes the config in a pull request.
+An approver approves that pull request.
+The owner then applies the config, and only then does the forge change.
+
+This guide explains the model and walks the flow end to end.
+[commands.md](commands.md) describes each command,
+and [output.md](output.md) describes what `status` and `apply` print.
+
+## The model
+
+### The config repository
+
+The **org**'s config lives in its meta repository.
+Every command takes a checkout of it as `--meta`.
+The checkout holds:
+
+- `org.yml`, the org file, at its root;
+- meta's reconcilers, `scripts/sync-gh-*.sh`, and their confs under `scripts/`;
+- the snapshot of each member repository, as `snapshot/<name>.yml`;
+- `.secrets/`, which git ignores there.
+
+Under `.secrets/` lie the **org**'s secret material and reconciler state,
+by default in `.secrets/orgs/<org>`,
+and the file that names the agent's signing key.
+
+### The org file
+
+`org.yml` lists one entry per repository,
+so an **org** can hold several code repos,
+only the [memory repos](../glossary/memory-repo.md) it uses,
+and repo names of its own.
+It lists every repository of the **org**'s live listing.
+A command refuses a file that leaves one out,
+so no command reads a partial file as the whole **org**.
+The file also names the approvers,
+and under `agent` the login that the **org**'s agent sessions act as.
+`pandoscope org plan` prints a first file to edit and commit:
+
+```yaml
+org: example-org
+approvers: [principal-login]
+repos:
+  - {name: meta, title: Meta, kind: docs, purpose: Org-level docs.}
+  - {name: app, kind: code, purpose: The app.}
+  - {name: helper, kind: code, purpose: The helper.}
+  - name: pando-session-memory
+    kind: store
+    store: session-memory
+    purpose: Session store.
+    direct_pushes: true
+```
+
+Each entry's `kind` says how its repository is made:
+
+- a `code` or `docs` repository is [stamped](../glossary/template-stamp.md) as a project;
+- a `store` repository is **stamped** from the subtemplate that its `store` field names;
+- a `plain` repository is created with a README and is not **stamped**.
+
+A repository with `direct_pushes: true` takes direct pushes,
+so branch protection and the merge bot leave it out.
+The format's authority is `read_plan` in [`src/pandoscope/org/planfile.py`](../../src/pandoscope/org/planfile.py).
+
+### The snapshot
+
+The snapshot records what `apply` acted on for one repository.
+`apply` writes it to `snapshot/<name>.yml`, also when a step failed,
+with the steps that ran.
+The snapshot is committed beside the config,
+so the default branch holds the config and the snapshot that matches it.
+
+### Drift
+
+Drift is a difference between the forge and the committed snapshot.
+`status` and `apply` both look for it.
+A repository created outside these commands is drift.
+
+Drift is a `DRIFT` record where `apply` writes, and a `NOTE` elsewhere.
+`apply` writes:
+
+- collaborators, only where the collaborators sync holds roles,
+  on a private repository that carries the switch variable;
+- every variable and ruleset that the confs declare,
+  also on a repository that their scope leaves out,
+  where the reconcilers delete them;
+- a secret, only when the forge lacks it.
+
+Nobody can read a secret's value.
+A secret therefore gets a `NOTE` with its update time,
+and a changed update time is a `NOTE` too.
+
+### The gates before `apply` writes
+
+`apply` writes nothing until each of these holds:
+
+- The config checkout has no uncommitted changes.
+- Its branch holds the newest commit of the default branch.
+- The forge equals the committed snapshot in what `apply` would write.
+- The caller can read every section of the forge that `apply` writes.
+- The token that `gh` uses has the `workflow` scope, when a **stamp** is due.
+- The agent's signing key can sign the **stamp**, when a **stamp** is due.
+- The pull request's head is the config checked out.
+- Every check on that head is green, the merge-approval check among them.
+- The owner approves the plan at a terminal.
+
+The [principal](../glossary/principal.md) may override the checks on the head with `--force`.
+No other gate has an override.
+[commands.md](commands.md#pandoscope-apply-repo-name---meta-meta) lists each refusal and what it prints.
+
+### The agent that signs the stamp
+
+The **stamp** commit belongs to the **org**'s agent,
+the login that the org file names under `agent`,
+never to whoever runs `apply`.
+The agent authors it, commits it and signs it:
+the commit carries the agent's login and its noreply address on the forge,
+and an SSH signature with a key that the forge holds as one of the agent's signing keys.
+
+The owner's device names that key in the git config file `.secrets/agent.gitconfig` of the config checkout:
+
+```ini
+[gpg]
+    format = ssh
+[user]
+    signingkey = /home/owner/.ssh/helper-bot-signing.pub
+```
+
+`user.signingkey` takes one of three forms:
+
+- the path of the public key, when its private key is in ssh-agent;
+- the path of the private key, with its `.pub` beside it;
+- the key itself, as `key::<type> <base64>`.
+
+A path is absolute, or starts with `~`.
+
+The snapshot commit is the agent's too.
+`apply` prints its command for the owner to run,
+and the command names the same file, the agent's login and its noreply address.
+
+The commit's message lists every input of the **stamp**.
+It says what a second **stamp** of the same inputs is expected to match: the tree and the message.
+A second **stamp** need not match the author, the committer, the dates or the signature.
+
+## The flow
+
+A new member repository goes from an entry to the forge in these steps:
+
+1. Run `pandoscope init repo --meta META`.
+   It asks what the flags leave open, shows what the repository would get,
+   and writes the entry into `org.yml`.
+   Its last line is the `apply` command to run.
+2. Commit the entry on a branch, and open the config pull request.
+   An approver approves it.
+3. Run `pandoscope status repo NAME --meta META`.
+   It shows what `apply` would do, and any drift, and changes nothing.
+4. From the config pull request's branch, the owner runs `pandoscope apply repo NAME --meta META`.
+   It creates the repository, **stamps** it, reconciles it and checks it.
+5. `apply` writes the snapshot and prints the commands that commit it onto the same branch, with a prepared message.
+   Run them: the commit is the agent's, signed, as the **stamp** is.
+6. Merge the pull request that `apply` names on its last line.
+   The default branch then holds the config and the snapshot that matches it.
+
+A rerun from the same config pull request's branch resumes where the last run stopped.
+
+A snapshot can come without a config change:
+from a refusal on drift, or from a run with only notes.
+While the config pull request is open, that snapshot goes onto its branch.
+Once the config has merged, the snapshot goes into a pull request of its own,
+on a branch that follows the config repository's branch pattern.
+
+`pandoscope org init` and `pandoscope org sync` work on the whole **org** at once.
+`org init` sets up a new **org**,
+and `org sync` brings an existing one back to its org file.
+
+Add a new member repository with `init repo` and `apply repo`, not with `org sync`.
+`org sync` also creates and **stamps** a repository that the org file lists and the forge lacks,
+but without what `apply repo` does first:
+it asks for no approval, checks neither the config pull request nor drift, and writes no snapshot.
+Its **stamp** is committed as whoever runs it, not as the agent.

@@ -1,0 +1,341 @@
+"""
+``status repo``: how a member repository stands against its config (#77).
+
+It never changes anything, neither live nor local files,
+goes as far as it can and states its grade in its first line.
+In this part it compares config with live by the narrowed dry run;
+a run that cannot read live is graded from the snapshot.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+from pandoscope.org import forge, snapshot
+from pandoscope.org.checks import (
+    check_repo,
+    holds_rulesets,
+    plan_limits,
+    plan_settings,
+    requirements,
+)
+from pandoscope.org.drift import (
+    drift_records,
+    secret_notes,
+    unread_records,
+    unread_sections,
+)
+from pandoscope.org.forge import Run
+from pandoscope.org.member import (
+    ORG_FILE,
+    ConfigCommit,
+    Member,
+    config_commit,
+    entry_committed,
+)
+from pandoscope.org.ownreconcile import needs, own_conf, reconcile_step
+from pandoscope.org.plan import Repo
+from pandoscope.org.reconcile import Exec, require_narrowing
+from pandoscope.org.records import (
+    AS_OF_SNAPSHOT,
+    NOT_VERIFIED,
+    STEP_STATES,
+    UNKNOWN,
+    VERIFIED,
+    Record,
+    exit_code,
+    from_steps,
+)
+from pandoscope.org.reposync import StepReport, repo_steps
+
+# The per-repo steps, longest first, as a snapshot's ``taken.steps`` names them.
+STEP_NAMES = ("first commit", "reconcile", "exists", "check")
+
+
+@dataclass(frozen=True)
+class Report:
+    """A report: its grade, its first line and its records."""
+
+    grade: str
+    head: str
+    records: list[Record]
+
+    @property
+    def code(self) -> int:
+        """Return the exit code ``records.exit_code`` gives the report."""
+        return exit_code(self.grade, self.records)
+
+
+def status_repo(
+    member: Member,
+    *,
+    run: Run,
+    git: Run,
+    exec_: Exec,
+    template_ref: str,
+    workdir: Path,
+    now: Callable[[], datetime],
+) -> Report:
+    """
+    Report how ``member`` stands against its config.
+
+    Grades: verified when live was read in this run;
+    as of the snapshot when live cannot be read and the snapshot,
+    committed, was taken at the end of an apply of the config as it stands;
+    unknown otherwise.
+    A repository absent from live and from the snapshot is one CHANGE record
+    followed by what ``apply`` would do, in order.
+    Live drift from the committed snapshot is DRIFT in what the run would write,
+    NOTE in anything else; each secret is a NOTE of its existence and update time.
+    A section the caller may not read, or a reconciler whose read was refused,
+    is UNREAD and grades the report not verified, naming what was not read.
+    Raises ValueError, before any forge call, for a config checkout whose
+    reconcilers do not declare the contract (``reconcile.require_narrowing``);
+    what the steps raise, except a failed read of the caller,
+    which grades the report from the snapshot.
+    """
+    commit = config_commit(member.meta, git)
+    conf = own_conf(member.meta, member.org)
+    require_narrowing(member.meta)
+    head = (
+        f"{member.full}: member of {member.org}; config {commit.sha} of {member.meta}"
+    )
+    if not entry_committed(member, git):
+        head += f", with the entry in {ORG_FILE} not committed yet"
+    try:
+        login = forge.caller(run)
+    except RuntimeError as error:
+        # DECISION:FALLBACK — live cannot be read (no forge credential, offline).
+        # What runs instead: the grade comes from the committed snapshot,
+        # "as of the snapshot" or "unknown"; the session is told in the first
+        # line's grade, in an INFO record naming the failed read, and by exit 3.
+        # Tests: test_status.py, test_without_live_*.
+        return _offline(member, commit, head, error, git, now)
+    committed = snapshot.committed(member.meta, member.repo.name, git)
+    live = snapshot.take(member.org, member.repo.name, run)
+    records: list[Record] = []
+    if not live["present"] and not (committed and committed.get("present")):
+        why = forge.unseen(member.org, login, run)
+        text = (
+            f"absent in the snapshot; not visible to {login} ({why});"
+            " config declares it"
+        )
+        records.append(Record(member.full, "CHANGE", text, "present", "not visible"))
+    else:
+        # A section that could not be read is UNREAD, not a difference.
+        unread = unread_sections(live)
+        found = [
+            difference
+            for difference in snapshot.differences(committed, live)
+            if difference.section not in unread
+        ]
+        records += unread_records(member, live)
+        records += drift_records(conf, member, found)
+        records += secret_notes(conf, member, live)
+    records += _newer_snapshot(member, committed)
+    reports = plan(
+        member, run=run, exec_=exec_, template_ref=template_ref, workdir=workdir
+    )
+    planned = from_steps(member.full, reports, planned=True)
+    if records and records[0].text.startswith("absent in the snapshot"):
+        # Section 5 of the #86 review: the first record said it; say it once.
+        planned = [
+            replace(record, text="would create")
+            if record.what == f"{member.full} exists" and record.state == "CHANGE"
+            else record
+            for record in planned
+        ]
+    records += planned
+    not_read = _not_read(member, records)
+    if not_read:
+        # Ruling 1 of #75 (2026-11-30): a partly read run is not verified.
+        grade = f"not read: {', '.join(not_read)}; grade: {NOT_VERIFIED}"
+        return Report(NOT_VERIFIED, f"{head}; {grade}", records)
+    return Report(VERIFIED, f"{head}; grade: {VERIFIED}", records)
+
+
+def _newer_snapshot(member: Member, committed: dict[str, Any] | None) -> list[Record]:
+    """
+    Say when the working tree holds a snapshot newer than the committed one.
+
+    Status compares live with the committed snapshot (ruling 7), so until
+    the snapshot an apply wrote is committed, what that apply set reads as drift.
+    """
+    current = snapshot.read(member.meta, member.repo.name)
+    if current is None or current == committed:
+        return []
+    taken: dict[str, Any] = current.get("taken") or {}
+    before: dict[str, Any] = (committed or {}).get("taken") or {}
+    if before and str(taken.get("at")) <= str(before.get("at")):
+        return []
+    text = (
+        "the working tree holds a snapshot newer than the committed one,"
+        f" taken {taken.get('at')} by {taken.get('by')}:"
+        " status compares live with the committed one;"
+        " commit the newer one as that run printed"
+    )
+    return [Record(f"{member.full} snapshot", "INFO", text)]
+
+
+def _not_read(member: Member, records: list[Record]) -> list[str]:
+    """
+    Name what the run could not read: each section, and each reconciler.
+
+    A reconciler's UNREAD line is ``<reconciler>: UNREAD <the read>``.
+    """
+    names = []
+    for record in records:
+        if record.state != "UNREAD":
+            continue
+        if record.what != f"{member.full} reconcile":
+            names.append(record.what.removeprefix(f"{member.full} "))
+            continue
+        reconciler, _, read = record.text.partition(": UNREAD ")
+        if read and " " not in reconciler:
+            names.append(f"the {reconciler} reconciler ({read.split(' (')[0]})")
+    return names
+
+
+def plan(
+    member: Member, *, run: Run, exec_: Exec, template_ref: str, workdir: Path
+) -> list[StepReport]:
+    """
+    Return what ``apply`` would do for ``member``: the per-repo steps as a dry run.
+
+    The reconcile is meta's own, narrowed to the repository;
+    the check runs on a repository that exists.
+    Raises what ``repo_steps`` raises.
+    """
+    conf = own_conf(member.meta, member.org)
+    return repo_steps(
+        member.org,
+        member.repo,
+        workdir,
+        run=run,
+        stamp=_no_stamp,
+        template_ref=template_ref,
+        reconcile=reconcile_step(
+            member.org,
+            member.meta,
+            conf,
+            dry_run=True,
+            exec_=exec_,
+            limited=lambda entry: plan_settings(member.org, entry, run),
+        ),
+        check=lambda entry: check_repo(member.org, entry, member.agent, run),
+        dry_run=True,
+        reconcile_needs=needs(
+            member.meta,
+            conf,
+            lambda entry: holds_rulesets(member.org, entry, run),
+        ),
+        check_needs=lambda entry: _check_needs(member, entry, run),
+    )
+
+
+def _check_needs(member: Member, entry: Repo, run: Run) -> list[str]:
+    """
+    Return what the check will require of a repository that does not exist yet.
+
+    Rulesets the org's plan cannot hold on it are a NOTE, not a point to check.
+    """
+    held = holds_rulesets(member.org, entry, run)
+    points = requirements(member.org, entry, member.agent, rulesets=held)
+    limits = [] if held else plan_limits(member.org, entry)
+    return [*(f"will check: {point}" for point in points), *limits]
+
+
+def _no_stamp(directory: str, data: Any = None, **_: Any) -> None:
+    """A dry run never stamps; reaching this is a defect of the dry run."""
+    msg = f"a dry run reached the stamp of {directory}"
+    raise AssertionError(msg)
+
+
+def _offline(
+    member: Member,
+    commit: ConfigCommit,
+    head: str,
+    error: Exception,
+    git: Run,
+    now: Callable[[], datetime],
+) -> Report:
+    """Grade ``member`` from its committed snapshot: live could not be read."""
+    reason = str(error).splitlines()[-1].removeprefix("stderr:").strip()
+    unread = f"live not read: {reason}"
+    taken, why = _snapshot_grade(member, commit, git)
+    if taken is None:
+        records = [
+            Record(member.full, "INFO", unread, grade=UNKNOWN),
+            Record(member.full, "INFO", why, grade=UNKNOWN),
+        ]
+        return Report(UNKNOWN, f"{head}; grade: {UNKNOWN}", records)
+    path = f"{snapshot.SNAPSHOT_DIR}/{member.repo.name}.yml"
+    last = git(
+        ["git", "-C", str(member.meta), "log", "-1", "--format=%H", "--", path], None
+    ).strip()
+    age = _age(str(taken.get("at")), now())
+    records = [Record(member.full, "INFO", unread, grade=AS_OF_SNAPSHOT)]
+    for step in taken.get("steps") or []:
+        name = next(n for n in STEP_NAMES if str(step).startswith(f"{n} "))
+        state = STEP_STATES[str(step).removeprefix(f"{name} ")]
+        what = f"{member.full} {name}"
+        records.append(Record(what, state, str(step), grade=AS_OF_SNAPSHOT))
+    grade = (
+        f"snapshot {last}, taken {taken.get('at')} ({age} ago); grade: {AS_OF_SNAPSHOT}"
+    )
+    return Report(AS_OF_SNAPSHOT, f"{head}; {grade}", records)
+
+
+def _snapshot_grade(
+    member: Member, commit: ConfigCommit, git: Run
+) -> tuple[dict[str, Any] | None, str]:
+    """
+    Return the ``taken`` of a snapshot that grades a report, or None and why not.
+
+    It grades one when it is committed, was taken at the end of an apply,
+    and the config, the snapshots aside, is unchanged since that apply.
+    """
+    meta, name = member.meta, member.repo.name
+    data = snapshot.committed(meta, name, git)
+    if data is None:
+        return None, "no snapshot of the repository is committed in the config"
+    path = f"{snapshot.SNAPSHOT_DIR}/{name}.yml"
+    dirty = git(["git", "-C", str(meta), "status", "--porcelain", "--", path], None)
+    if dirty.strip():
+        return None, f"the snapshot has uncommitted changes: {dirty.strip()}"
+    taken = data.get("taken")
+    if not isinstance(taken, dict) or taken.get("by") != "apply":
+        return None, "the snapshot was not taken at the end of an apply"
+    applied = str(taken.get("config"))
+    try:
+        changed = git(
+            [
+                "git",
+                "-C",
+                str(meta),
+                "diff",
+                "--name-only",
+                applied,
+                commit.sha,
+                "--",
+                ".",
+                f":(exclude){snapshot.SNAPSHOT_DIR}",
+            ],
+            None,
+        ).split()
+    except RuntimeError:
+        return None, f"the config commit {applied} of the last apply is not here"
+    if changed:
+        return None, f"config changed since the last apply ({applied}): {changed}"
+    return taken, ""
+
+
+def _age(at: str, now: datetime) -> str:
+    """How long ago ``at`` (ISO 8601) was, in days or hours."""
+    then = datetime.fromisoformat(at.replace("Z", "+00:00"))
+    hours = int((now - then).total_seconds() // 3600)
+    return f"{hours // 24} d" if hours >= 48 else f"{hours} h"
