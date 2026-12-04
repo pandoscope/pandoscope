@@ -1,123 +1,123 @@
 # `pandoscope compose`
-Compose the session-time reinset from a SessionStart hook
-([skills#179](https://github.com/pandoscope/skills/issues/179),
-[skills#195](https://github.com/pandoscope/skills/issues/195),
-[waybill#1](https://github.com/pandoscope/waybill/issues/1)). The
-composer detects the harness facts. It reads the waybill order. It
-writes the answers file at `$REINSET_ANSWERS` (default
-`~/.claude/reinset/<session_id>.yml`). It renders `~/.claude/CLAUDE.md`
-from the role's profile. The package ships profiles under
-`src/pandoscope/reinset/profiles/`. The composer prefers a same-named
-file under `meta/reinset/profiles/` in the session root; that file
-replaces the shipped one whole.
 
-The order is the only receiver. The Routine fires when a pull request
-opens on the waybill repository from a branch `order/<name>`. The
-harness sets `CCR_TRIGGER_REPO` and `CCR_TRIGGER_HEAD_REF` in the
-environment. It also checks out the pull request head. The checkout
-puts `waybill/orders/<name>.yml` on disk.
-That file names the role, the pass, the model tier, the subject and the tickets.
-The subject is the issue or the pull request under work, as `owner/repo#n`.
-The composer reads that file and sets the role.
-For a reviewer it appends the review task to `CLAUDE.md`.
-The task is the whole of `skills/original/thread-ledger/review/<pass>.md`.
-The composer renders it as a Jinja template from the order and the pull request's clone.
-An undefined variable is a composer error.
-Before rendering,
-the composer switches that clone to the review branch `claude/review-<pass>-<model_tier>-<code><n>` at the pull request head.
-It renders `findings.schema.json`, beside the pass file, as the variable `findings_contract`.
-A pass file that uses the variable `candidates` gets the hits of the prose check on the lines the pull request adds, or `none`.
-The prose check is `skills/original/writing-prose/check.sh`.
-The composer runs the check.
-The reviewer never runs it.
-For an implementer it appends the implementer task:
-the pass file `src/pandoscope/reinset/tasks/implementer/<pass>.md.j2`,
-rendered as a Jinja template from the order and the subject's clone.
-A pass reads only its own file.
-The pass `build` makes a first build on an issue,
-with the tickets and the branch `claude/<code><n>-implement-<step>` from the order's base.
-The pass `fix` makes a fix round on a pull request,
-with the pull request's branch
-and the open entries that it owns in the disposition files under `waybill/dispositions/`.
-The composer reads the subject from the clone of its repository:
-a ref `refs/pull/<n>/head` makes it a pull request.
-A build on a pull request is a composer error, and so is a fix round on an issue.
-Until pandoscope/pandoscope#66 replaces it, the table `WORKS_ON_A_PULL_REQUEST` in `src/pandoscope/reinset/implement.py` says which subject a pass takes,
-so a new pass needs its pass file and its line in that table.
-The implementer profile carries the rules that hold for every pass,
-and a rule of one pass stands in that pass's file alone.
-Without an order, an environment role or a role line the session has no role:
-the composer installs nothing, deletes the hooks file and renders the `# No role` reply.
-The Routine's saved prompt is one orientation sentence.
-Every Routine saves the same sentence. It tells
-the model that the hooks composed its role and task into `CLAUDE.md`.
-Never run the composer from a model turn: the hook is the caller.
+`pandoscope compose` gives an [agent session](glossary/agent-session.md) its role when the session starts.
+It works out which role the session has,
+writes that role's instructions and task to `~/.claude/CLAUDE.md`,
+and installs the role's skills and hooks.
+This is the session-time part of the [reinset](glossary/reinset.md).
 
-A profile lists the memory stores of its role as `stores: {required: [...], optional: [...]}`
-([meta#209](https://github.com/pandoscope/meta/issues/209)).
-A store is present when its variable, such as `SESSION_MEMORY_URL`, is set
-and the session root holds a clone under the name of the repository that the variable names.
-The composer refuses a role whose required store is not present, and names the store;
-the session then has no role.
-A missing optional store refuses nothing: each consumer of that store says once that it is off.
+## How a session calls it
 
-The composer installs the role's bundle.
-It copies each skill that the profile names into `~/.claude/skills`.
-It looks in `meta/reinset/skills/<name>` first,
-then in the skills clone's `original/` and `derived/`,
-then in a clone's vendored `.agents/skills/<name>`.
-Each copy carries a marker file.
-The next pass replaces a marked copy whole.
-The composer refuses a directory without the marker.
-It removes marked skills that the role no longer names.
-It then renders the profile's hooks to `$REINSET_HOOKS` (default `~/.claude/reinset/hooks.json`).
-The CLI captures hook registration at startup,
-so the environment registers one dispatcher per event.
-The dispatcher reads this file at every fire.
-
-The composer writes the following keys to the answers file:
-`detected` (harness facts),
-`resolved` (harness, environment, role, principal, model; the role null without an order),
-`order` (path, role, pass, model tier, subject, tickets; null without an order),
-`errors`,
-`installed` (the skills the role's bundle copied)
-and `hooks` (the hooks rendered to `$REINSET_HOOKS`).
-
-The composer validates the order against a strict schema
-(`src/pandoscope/reinset/schemas/order.json`). The schema rejects
-unknown keys. It requires `role`, `reviewer` or `implementer`.
-The principal starts an orchestrator,
-and a probe is started from within a session,
-so neither has an order.
-It requires `id` to equal the file
-name. It takes `subject` as `owner/repo#n`. It takes `tickets`
-as a list of the same form. It takes `checkouts` as a map from
-`owner/repo` to a ref.
-It requires `model_tier` on every order, in lowercase letters and digits only.
-It requires `pass` on every order, in lowercase.
-The pass names its role's pass file,
-and the composer fails a pass without one.
-An order that fits the schema must also fit its role's name pattern,
-which the table `PATTERNS` in `src/pandoscope/reinset/order_name.py` states,
-as `review_spec-fidelity_opus_pando58_1` for a reviewer
-and `implement_build_opus_pando57_1` for an implementer.
-An underscore separates the parts, and a hyphen stands only inside a part,
-so the pass `prose-opus` on the tier `sonnet` reads one way only.
-The subject's part, as `pando58`, is its repository's shortcode as written, then its number.
-The shortcodes have one source, the waybill's `shortcodes.json`.
-It maps each shortcode to its repository, in the format the thread ledger reads.
-The schema `src/pandoscope/reinset/schemas/shortcodes.json` states its shape:
-how a shortcode and a repository are written,
-where the map stands, and which keys are comments.
-The loader in `src/pandoscope/reinset/order.py` adds the two rules that a schema cannot state:
-two shortcodes for one repository are an error, and so is a key written twice.
-The last part is the step: it counts from 1, and a repeat run of a step takes a letter from `b`.
-A name that disagrees with a field fails, and the error names the part.
-A name that begins with `review` or `implement` needs the role of that pattern.
-When the order does not validate against the schema,
-the composer reports an error that names every violated field.
-The session therefore never runs on a half-read order.
+A SessionStart hook runs the command, which takes no arguments:
 
 ```sh
 SESSION_ROOT=/home/user pandoscope compose
 ```
+
+`SESSION_ROOT` is the directory that holds the session's clones.
+Never run the composer from a model turn: the hook is the caller.
+
+The saved prompt of a Routine is one orientation sentence,
+and every Routine saves the same sentence.
+It tells the model that the hooks composed its role and task into `CLAUDE.md`.
+
+## Where the role comes from
+
+A session that a Routine starts gets its role from a waybill order.
+The Routine fires when a pull request opens on the waybill repository from a branch `order/<name>`.
+The harness sets `CCR_TRIGGER_REPO` and `CCR_TRIGGER_HEAD_REF` in the environment
+and checks out the pull request head,
+which puts `waybill/orders/<name>.yml` on disk.
+That file names the role, the pass, the model tier, the subject and the tickets.
+[orders.md](orders.md) describes it.
+The composer reads the file and sets the role.
+When the order does not fit its schema,
+the composer reports an error that names every violated field.
+
+Without an order, an environment role or a role line, the session has no role:
+the composer installs nothing, deletes the hooks file and renders the `# No role` reply.
+
+## What it writes
+
+### The instructions and the task
+
+The composer renders `~/.claude/CLAUDE.md` from the role's profile.
+The package ships the profiles under `src/pandoscope/reinset/profiles/`.
+A file of the same name under `meta/reinset/profiles/` in the session root replaces the shipped one whole.
+
+For a reviewer and an implementer, the composer appends the task of the order's pass to `CLAUDE.md`.
+
+A reviewer's task is the whole of `skills/original/thread-ledger/review/<pass>.md`,
+rendered as a Jinja template from the order and the pull request's clone.
+An undefined variable is a composer error.
+Before rendering, the composer switches that clone to the review branch
+`claude/review-<pass>-<model_tier>-<code><n>` at the pull request head.
+The composer supplies two variables itself:
+
+- `findings_contract` is the file `findings.schema.json` beside the pass file.
+- `candidates`, for a pass file that uses it,
+  holds the hits of the prose check on the lines the pull request adds, or `none`.
+  The prose check is `skills/original/writing-prose/check.sh`.
+  The composer runs it, and the reviewer never does.
+
+An implementer's task is the pass file `src/pandoscope/reinset/tasks/implementer/<pass>.md.j2`,
+rendered as a Jinja template from the order and the subject's clone.
+A pass reads only its own file:
+
+| Pass | Works on | With |
+| --- | --- | --- |
+| `build` | an issue, for a first build | the tickets, and the branch `claude/<code><n>-implement-<step>` from the order's base |
+| `fix` | a pull request, for a fix round | the pull request's branch, and the open entries that it owns in the disposition files under `waybill/dispositions/` |
+
+The composer reads the subject from the clone of its repository:
+a ref `refs/pull/<n>/head` makes it a pull request.
+A build on a pull request is a composer error, and so is a fix round on an issue.
+The table `WORKS_ON_A_PULL_REQUEST` in `src/pandoscope/reinset/implement.py` says which subject a pass takes,
+so a new pass needs its pass file and its line in that table.
+The implementer profile carries the rules that hold for every pass,
+and a rule of one pass stands in that pass's file alone.
+
+### The role's skills
+
+The composer copies each skill that the profile names into `~/.claude/skills`.
+It looks for a skill in this order:
+
+1. `meta/reinset/skills/<name>`;
+2. the skills clone's `original/` and `derived/`;
+3. a clone's vendored `.agents/skills/<name>`.
+
+Each copy carries a marker file.
+Each run replaces a marked copy whole
+and removes the marked skills that the role does not name.
+The composer refuses a directory without the marker and leaves it untouched.
+
+### The role's hooks
+
+The composer renders the profile's hooks to `$REINSET_HOOKS`
+(default `~/.claude/reinset/hooks.json`).
+The environment registers one dispatcher per event,
+and the dispatcher reads this file at every fire.
+
+### The answers file
+
+The composer records what it found and what it did in the answers file at `$REINSET_ANSWERS`
+(default `~/.claude/reinset/<session_id>.yml`):
+
+| Key | Holds |
+| --- | --- |
+| `detected` | the harness facts |
+| `resolved` | harness, environment, role, [principal](glossary/principal.md) and model (the role is null without an order) |
+| `order` | path, role, pass, model tier, subject and tickets (null without an order) |
+| `errors` | the composer's errors |
+| `installed` | the skills that the role's bundle copied |
+| `hooks` | the hooks rendered to `$REINSET_HOOKS` |
+
+## Memory stores
+
+A profile lists the memory stores of its role as `stores: {required: [...], optional: [...]}`.
+A store is present when its variable, such as `SESSION_MEMORY_URL`, is set
+and the session root holds a clone under the name of the repository that the variable names.
+The composer refuses a role whose required store is not present, and names the store.
+The session then has no role.
+A missing optional store refuses nothing:
+each consumer of that store says once that it is off.
