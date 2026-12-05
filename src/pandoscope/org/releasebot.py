@@ -42,6 +42,52 @@ LOCK_WAIT = 5.0
 RECORD_FILE = "release-bot.json"
 
 
+def page_file(page: str) -> Path:
+    """
+    Write ``page`` to a new file only the current user can read; return its path.
+
+    The page carries the flow's state, so it never goes over the network:
+    the browser opens it from this file.
+    """
+    raise NotImplementedError
+
+
+def manifest(org: str, name: str, redirect_url: str) -> dict[str, Any]:
+    """
+    Return the app manifest for ``org``'s release bot named ``name``.
+
+    The app is owned by the org and installable only there, has no webhook
+    and no events, and has the factory release bot's permissions.
+    GitHub sends the browser to ``redirect_url`` with the one-time code.
+    """
+    raise NotImplementedError
+
+
+def form_page(org: str, app_manifest: dict[str, Any], state: str) -> str:
+    """
+    Return an HTML page that posts ``app_manifest`` to ``org``'s new-app form.
+
+    ``state`` travels with the request and comes back with the code,
+    so the pasted redirect can be told from a forged or an earlier one.
+    """
+    raise NotImplementedError
+
+
+def apps_url(org: str) -> str:
+    """Return ``org``'s GitHub Apps settings page, where GitHub sends the browser."""
+    raise NotImplementedError
+
+
+def pasted_code(url: str, org: str, state: str) -> str | None:
+    """
+    Return the code the address the principal pasted carries, or None.
+
+    Only ``org``'s apps settings page on github.com with this flow's
+    ``state`` and a plain-token code counts.
+    """
+    raise NotImplementedError
+
+
 @contextlib.contextmanager
 def secrets_directory(secrets: Path) -> Iterator[int]:
     """
@@ -325,3 +371,8 @@ def _valid_record(record: dict[str, Any]) -> dict[str, Any]:
         msg = f"release bot client_id={client_id!r} is not a client ID"
         raise ValueError(msg)
     return {"org": org, "slug": slug, "app_id": app_id, "client_id": client_id}
+
+
+def install_url(slug: str) -> str:
+    """Return the page that installs the app ``slug`` on an account."""
+    raise NotImplementedError
