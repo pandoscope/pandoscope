@@ -149,14 +149,12 @@ CONVERSION = {
 CONVERT = ("POST", "https://api.github.com/app-manifests/abc123/conversions")
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_code_is_exchanged_for_the_apps_credentials() -> None:
     fake = FakeFetch({CONVERT: json.dumps(CONVERSION).encode()})
     assert convert("abc123", fake) == CONVERSION
     assert fake.calls == [CONVERT]
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("code", ["../users", "abc 123", "abc?x=1", ""])
 def test_a_code_that_is_no_plain_token_is_refused_before_any_call(code: str) -> None:
     fake = FakeFetch()
@@ -560,13 +558,11 @@ def test_a_record_that_is_no_object_is_refused(tmp_path: Path, text: str) -> Non
         recorded(tmp_path, "o")
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_app_that_subscribes_to_events_is_refused() -> None:
     with pytest.raises(ValueError, match="events"):
         check({**CONVERSION, "events": ["push"]}, "o", "o-release-bot")
 
 
-@pytest.mark.xfail(strict=True)
 def test_fetch_talks_only_to_githubs_api() -> None:
     with pytest.raises(ValueError, match=r"api\.github\.com"):
         fetch("POST", "https://evil.example/app-manifests/abc123/conversions")

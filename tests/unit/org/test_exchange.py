@@ -27,7 +27,6 @@ def tls_context(opener: urllib.request.OpenerDirector) -> ssl.SSLContext:
     return context
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_exchange_writes_no_tls_key_log(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -64,7 +63,6 @@ def redirecting() -> Iterator[str]:
         server.server_close()
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("method", ["GET", "POST"])
 def test_the_exchange_follows_no_redirect(redirecting: str, method: str) -> None:
     request = urllib.request.Request(  # noqa: S310 - the local test server
@@ -75,7 +73,6 @@ def test_the_exchange_follows_no_redirect(redirecting: str, method: str) -> None
     assert error.value.code == 302
 
 
-@pytest.mark.xfail(strict=True)
 def test_fetch_sends_through_the_opener_without_a_token_and_with_a_timeout(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
