@@ -38,7 +38,6 @@ CONVERSION = {
 }
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_key_is_kept_readable_by_its_owner_only(tmp_path: Path) -> None:
     store(tmp_path, CONVERSION, "o")
     key = tmp_path / KEY_FILE
@@ -46,7 +45,6 @@ def test_the_key_is_kept_readable_by_its_owner_only(tmp_path: Path) -> None:
     assert stat.S_IMODE(key.stat().st_mode) == 0o600
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_record_names_the_app_and_keeps_no_secret(tmp_path: Path) -> None:
     record = store(tmp_path, CONVERSION, "o")
     assert record == {
@@ -62,7 +60,6 @@ def test_the_record_names_the_app_and_keeps_no_secret(tmp_path: Path) -> None:
     assert recorded(tmp_path, "o") == record
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_existing_key_is_never_overwritten(tmp_path: Path) -> None:
     (tmp_path / KEY_FILE).write_text("the key in use\n")
     with pytest.raises(FileExistsError):
@@ -71,7 +68,6 @@ def test_an_existing_key_is_never_overwritten(tmp_path: Path) -> None:
     assert not (tmp_path / RECORD_FILE).exists()
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_record_of_another_org_is_refused(tmp_path: Path) -> None:
     store(tmp_path, CONVERSION, "o")
     assert recorded(tmp_path, "O") is not None
@@ -79,7 +75,6 @@ def test_a_record_of_another_org_is_refused(tmp_path: Path) -> None:
         recorded(tmp_path, "other")
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_record_that_names_no_org_is_refused(tmp_path: Path) -> None:
     (tmp_path / RECORD_FILE).write_text(
         '{"slug": "o-release-bot", "app_id": 4711, "client_id": "Iv23abc"}\n'
@@ -88,7 +83,6 @@ def test_a_record_that_names_no_org_is_refused(tmp_path: Path) -> None:
         recorded(tmp_path, "o")
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_key_that_cannot_be_placed_leaves_the_record_and_a_rerun_succeeds(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -105,7 +99,6 @@ def test_a_key_that_cannot_be_placed_leaves_the_record_and_a_rerun_succeeds(
     assert (tmp_path / KEY_FILE).read_text() == CONVERSION["pem"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_store_waits_for_the_lock_and_then_sees_the_key_another_run_kept(
     tmp_path: Path,
 ) -> None:
@@ -135,7 +128,6 @@ def test_a_store_waits_for_the_lock_and_then_sees_the_key_another_run_kept(
     assert (secrets / KEY_FILE).read_text() == "the first run's key\n"
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     "code",
     [errno.ENOTSUP, errno.EOPNOTSUPP, errno.EPERM],
@@ -157,7 +149,6 @@ def test_a_filesystem_without_hard_links_still_gets_the_key(
     )
 
 
-@pytest.mark.xfail(strict=True)
 def test_missing_parents_are_created_private(tmp_path: Path) -> None:
     secrets = tmp_path / "meta" / ".secrets" / "orgs" / "o"
     store(secrets, CONVERSION, "o")
@@ -169,7 +160,6 @@ def test_missing_parents_are_created_private(tmp_path: Path) -> None:
         assert stat.S_IMODE(directory.stat().st_mode) == 0o700, directory
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_parent_others_can_write_is_refused(tmp_path: Path) -> None:
     shared = tmp_path / "shared"
     shared.mkdir()
@@ -179,7 +169,6 @@ def test_a_parent_others_can_write_is_refused(tmp_path: Path) -> None:
     assert list(shared.iterdir()) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_sticky_parent_others_can_write_is_fine(tmp_path: Path) -> None:
     shared = tmp_path / "tmp"
     shared.mkdir()
@@ -188,7 +177,6 @@ def test_a_sticky_parent_others_can_write_is_fine(tmp_path: Path) -> None:
     assert (shared / "o" / KEY_FILE).read_text() == CONVERSION["pem"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_key_reaches_the_disk_before_it_is_linked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -210,7 +198,6 @@ def test_the_key_reaches_the_disk_before_it_is_linked(
     assert "fsync" in calls[: calls.index("link")]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_secrets_directory_swapped_after_its_check_gets_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -232,12 +219,10 @@ def test_a_secrets_directory_swapped_after_its_check_gets_nothing(
     assert (tmp_path / "checked" / KEY_FILE).read_text() == CONVERSION["pem"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_no_record_means_no_release_bot(tmp_path: Path) -> None:
     assert recorded(tmp_path, "o") is None
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     "change",
     [
@@ -274,7 +259,6 @@ def test_a_conversion_with_a_missing_or_odd_field_is_refused_before_any_write(
     assert list(tmp_path.iterdir()) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_planted_record_with_shell_characters_is_refused_on_reading(
     tmp_path: Path,
 ) -> None:
@@ -285,7 +269,6 @@ def test_a_planted_record_with_shell_characters_is_refused_on_reading(
         recorded(tmp_path, "o")
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_secrets_directory_and_record_are_private_to_their_owner(
     tmp_path: Path,
 ) -> None:
@@ -295,7 +278,6 @@ def test_the_secrets_directory_and_record_are_private_to_their_owner(
     assert stat.S_IMODE((secrets / RECORD_FILE).stat().st_mode) == 0o600
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_symlink_at_the_key_path_is_refused_and_its_target_untouched(
     tmp_path: Path,
 ) -> None:
@@ -310,7 +292,6 @@ def test_a_symlink_at_the_key_path_is_refused_and_its_target_untouched(
     assert not (secrets / RECORD_FILE).exists()
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_empty_placeholder_key_is_replaced(tmp_path: Path) -> None:
     placeholder = tmp_path / KEY_FILE
     placeholder.write_text("")
@@ -320,7 +301,6 @@ def test_an_empty_placeholder_key_is_replaced(tmp_path: Path) -> None:
     assert stat.S_IMODE(placeholder.stat().st_mode) == 0o600
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_secrets_path_that_is_a_symlink_is_refused(tmp_path: Path) -> None:
     real = tmp_path / "real"
     real.mkdir(mode=0o700)
@@ -330,7 +310,6 @@ def test_a_secrets_path_that_is_a_symlink_is_refused(tmp_path: Path) -> None:
     assert list(real.iterdir()) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_secrets_directory_others_can_write_is_refused(tmp_path: Path) -> None:
     shared = tmp_path / "shared"
     shared.mkdir()
@@ -340,7 +319,6 @@ def test_a_secrets_directory_others_can_write_is_refused(tmp_path: Path) -> None
     assert list(shared.iterdir()) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_existing_secrets_directory_ends_up_private(tmp_path: Path) -> None:
     secrets = tmp_path / "s"
     secrets.mkdir()
@@ -349,7 +327,6 @@ def test_an_existing_secrets_directory_ends_up_private(tmp_path: Path) -> None:
     assert stat.S_IMODE(secrets.stat().st_mode) == 0o700
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_temp_file_swapped_for_a_symlink_is_never_linked(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -372,7 +349,6 @@ def test_a_temp_file_swapped_for_a_symlink_is_never_linked(
     assert victim.read_text() == "someone else's file\n"
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("text", ["[]\n", '"slug"\n', "null\n"])
 def test_a_record_that_is_no_object_is_refused(tmp_path: Path, text: str) -> None:
     (tmp_path / RECORD_FILE).write_text(text)
