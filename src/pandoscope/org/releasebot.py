@@ -17,16 +17,30 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import html
 import json
 import os
 import re
 import stat
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from pandoscope.org import secretsdir
 
+# What every stamped workflow that mints the bot's token needs; the board
+# workflow adds items to the org's project (agentic-engineering-template#305).
+PERMISSIONS = {
+    "actions": "read",
+    "contents": "write",
+    "issues": "read",
+    "metadata": "read",
+    "organization_projects": "write",
+    "pull_requests": "write",
+    "workflows": "write",
+}
 # The slug and client ID end up inside a bash file the credentials sync
 # sources, and in URLs: only what GitHub issues, never a quote or a $.
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -49,7 +63,21 @@ def page_file(page: str) -> Path:
     The page carries the flow's state, so it never goes over the network:
     the browser opens it from this file.
     """
-    raise NotImplementedError
+    # DECISION:SEC — the state ties the pasted address to this flow:
+    # kept where only the principal can read it, it cannot be borrowed
+    # to pass off a code for someone else's app.
+    directory = Path(tempfile.mkdtemp(prefix="pandoscope-release-bot-"))
+    path = directory / "create-release-bot.html"
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        # The page says charset=utf-8, whatever the terminal's locale.
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(page)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        directory.rmdir()
+        raise
+    return path
 
 
 def manifest(org: str, name: str, redirect_url: str) -> dict[str, Any]:
@@ -60,7 +88,18 @@ def manifest(org: str, name: str, redirect_url: str) -> dict[str, Any]:
     and no events, and has the factory release bot's permissions.
     GitHub sends the browser to ``redirect_url`` with the one-time code.
     """
-    raise NotImplementedError
+    return {
+        "name": name,
+        "url": f"https://github.com/{org}",
+        "description": (
+            f"Release bot of the {org} org: merges, releases, template updates."
+        ),
+        "public": False,
+        "hook_attributes": {"url": f"https://github.com/{org}", "active": False},
+        "redirect_url": redirect_url,
+        "default_permissions": dict(PERMISSIONS),
+        "default_events": [],
+    }
 
 
 def form_page(org: str, app_manifest: dict[str, Any], state: str) -> str:
@@ -70,12 +109,25 @@ def form_page(org: str, app_manifest: dict[str, Any], state: str) -> str:
     ``state`` travels with the request and comes back with the code,
     so the pasted redirect can be told from a forged or an earlier one.
     """
-    raise NotImplementedError
+    action = (
+        f"https://github.com/organizations/{quote(org, safe='')}/settings/apps/new"
+        f"?state={quote(state, safe='')}"
+    )
+    value = html.escape(json.dumps(app_manifest), quote=True)
+    return (
+        "<!doctype html><meta charset=utf-8><title>Create the release bot</title>"
+        f'<form id="create" action="{html.escape(action, quote=True)}" method="post">'
+        f'<input type="hidden" name="manifest" value="{value}">'
+        "<p>Sending the release bot's manifest to GitHub…</p>"
+        '<button type="submit">Continue to GitHub</button>'
+        "</form>"
+        '<script>document.getElementById("create").submit()</script>'
+    )
 
 
 def apps_url(org: str) -> str:
     """Return ``org``'s GitHub Apps settings page, where GitHub sends the browser."""
-    raise NotImplementedError
+    return f"https://github.com/organizations/{quote(org, safe='')}/settings/apps"
 
 
 def pasted_code(url: str, org: str, state: str) -> str | None:
@@ -375,4 +427,4 @@ def _valid_record(record: dict[str, Any]) -> dict[str, Any]:
 
 def install_url(slug: str) -> str:
     """Return the page that installs the app ``slug`` on an account."""
-    raise NotImplementedError
+    return f"https://github.com/apps/{quote(slug, safe='')}/installations/new"
