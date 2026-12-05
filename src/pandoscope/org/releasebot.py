@@ -24,7 +24,9 @@ import os
 import re
 import stat
 import tempfile
-from collections.abc import Iterator
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, quote, urlsplit
@@ -158,6 +160,50 @@ def pasted_code(url: str, org: str, state: str) -> str | None:
     if not hmac.compare_digest(states[0].encode(), state.encode()):
         return None
     return codes[0]
+
+
+# One HTTPS request to GitHub's API: method and URL in, response body out.
+Fetch = Callable[[str, str], bytes]
+API = "https://api.github.com"
+
+
+def fetch(method: str, url: str) -> bytes:
+    """
+    Send one ``method`` request to ``url`` on GitHub's API; return the body.
+
+    The request carries no token.
+
+    Raises urllib's errors: HTTPError for an answer other than 2xx, URLError
+    when GitHub cannot be reached or its certificate does not verify.
+    """
+    raise NotImplementedError
+
+
+def _opener() -> urllib.request.OpenerDirector:
+    """Return the opener `fetch` uses: verified TLS, no key log, no redirects."""
+    raise NotImplementedError
+
+
+def convert(code: str, fetch: Fetch) -> dict[str, Any]:
+    """
+    Exchange the one-time ``code`` for the new app's credentials.
+
+    Returns GitHub's conversion: ``id``, ``slug``, ``client_id``, ``pem`` and more.
+    Raises ValueError when ``code`` is not a plain token or the answer is
+    not an object, and RuntimeError, without the code, when the exchange fails.
+    """
+    raise NotImplementedError
+
+
+def check(conversion: dict[str, Any], org: str, name: str) -> None:
+    """
+    Make sure ``conversion`` is the app this flow asked for.
+
+    The app must belong to ``org``, carry ``name`` and hold exactly
+    ``PERMISSIONS``.
+    Raises ValueError naming what differs.
+    """
+    raise NotImplementedError
 
 
 @contextlib.contextmanager
