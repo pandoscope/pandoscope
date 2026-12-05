@@ -2,9 +2,14 @@ from __future__ import annotations
 
 import errno
 import fcntl
+import html
 import json
 import os
+import re
 import stat
+import subprocess
+import sys
+import tempfile
 import threading
 from pathlib import Path
 
@@ -13,9 +18,62 @@ import pytest
 from pandoscope.org.releasebot import (
     KEY_FILE,
     RECORD_FILE,
+    apps_url,
+    form_page,
+    install_url,
+    manifest,
+    page_file,
     recorded,
     store,
 )
+
+APPS = "https://github.com/organizations/o/settings/apps"
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_manifest_asks_for_exactly_the_factory_bots_permissions() -> None:
+    app = manifest("o", "o-release-bot", APPS)
+    assert app["default_permissions"] == {
+        "actions": "read",
+        "contents": "write",
+        "issues": "read",
+        "metadata": "read",
+        "organization_projects": "write",
+        "pull_requests": "write",
+        "workflows": "write",
+    }
+    assert app["default_events"] == []
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_manifest_app_stays_in_the_org_and_has_no_webhook() -> None:
+    app = manifest("o", "o-release-bot", APPS)
+    assert app["name"] == "o-release-bot"
+    assert app["public"] is False
+    assert app["hook_attributes"]["active"] is False
+    assert app["redirect_url"] == APPS
+    assert app["url"] == "https://github.com/o"
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_page_posts_the_manifest_to_the_orgs_new_app_form() -> None:
+    app = manifest("o", "o-release-bot", APPS)
+    page = form_page("o", app, "s-123")
+    action = re.search(r'<form[^>]*action="([^"]+)"', page)
+    assert action is not None
+    assert html.unescape(action.group(1)) == (
+        "https://github.com/organizations/o/settings/apps/new?state=s-123"
+    )
+    assert re.search(r'<form[^>]*method="post"', page)
+    value = re.search(r'name="manifest" value="([^"]*)"', page)
+    assert value is not None
+    assert json.loads(html.unescape(value.group(1))) == app
+
+
+@pytest.mark.xfail(strict=True)
+def test_github_sends_the_browser_back_to_the_orgs_apps_settings() -> None:
+    assert apps_url("o") == APPS
+
 
 CONVERSION = {
     "id": 4711,
@@ -223,6 +281,62 @@ def test_no_record_means_no_release_bot(tmp_path: Path) -> None:
     assert recorded(tmp_path, "o") is None
 
 
+@pytest.mark.xfail(strict=True)
+def test_the_install_page_is_the_apps_own() -> None:
+    assert install_url("o-release-bot") == (
+        "https://github.com/apps/o-release-bot/installations/new"
+    )
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_page_file_is_readable_by_its_owner_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The page holds a state: pytest's tmp_path cleans it up, the system's would not.
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    path = page_file("<p>state</p>")
+    assert path.parent.parent == tmp_path
+    assert path.read_text() == "<p>state</p>"
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_page_file_is_utf8_whatever_the_locale(tmp_path: Path) -> None:
+    # An ASCII locale, as a bare C locale gives when Python does not coerce it.
+    env = {
+        **os.environ,
+        "LC_ALL": "C",
+        "LANG": "C",
+        "PYTHONCOERCECLOCALE": "0",
+        "PYTHONUTF8": "0",
+        "TMPDIR": str(tmp_path),
+    }
+    script = (
+        "from pandoscope.org.releasebot import page_file; "
+        "print(page_file('<p>\u2026</p>'))"
+    )
+    done = subprocess.run(  # noqa: S603 - the test's own interpreter
+        [sys.executable, "-c", script],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert Path(done.stdout.strip()).read_bytes() == "<p>\u2026</p>".encode()
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_page_file_that_cannot_be_written_leaves_nothing_behind(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    with pytest.raises(UnicodeEncodeError):
+        page_file("<p>\ud800</p>")
+    assert list(tmp_path.iterdir()) == []
+
+
 @pytest.mark.parametrize(
     "change",
     [
@@ -299,6 +413,33 @@ def test_an_empty_placeholder_key_is_replaced(tmp_path: Path) -> None:
     store(tmp_path, CONVERSION, "o")
     assert placeholder.read_text() == CONVERSION["pem"]
     assert stat.S_IMODE(placeholder.stat().st_mode) == 0o600
+
+
+@pytest.mark.xfail(strict=True)
+@pytest.mark.parametrize(
+    ("org", "name"),
+    [
+        pytest.param('o"><script>alert(1)</script>', "x", id="html"),
+        pytest.param("o/../users", "n#frag", id="path"),
+        pytest.param("o?state=forged", "n&manifest=", id="query"),
+    ],
+)
+def test_a_hostile_org_or_name_stays_inside_one_escaped_form(
+    org: str, name: str
+) -> None:
+    page = form_page(org, manifest(org, name, APPS), "s-123")
+    actions = re.findall(r'<form[^>]*action="([^"]+)"', page)
+    assert len(actions) == 1
+    url = html.unescape(actions[0])
+    assert url.startswith("https://github.com/organizations/")
+    assert url.endswith("/settings/apps/new?state=s-123")
+    assert url.count("/") == 7
+    assert "<script>alert" not in page
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_slug_with_a_slash_cannot_leave_the_apps_install_path() -> None:
+    assert install_url("a/../../users").count("/") == 6
 
 
 def test_a_secrets_path_that_is_a_symlink_is_refused(tmp_path: Path) -> None:
