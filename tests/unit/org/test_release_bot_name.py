@@ -23,7 +23,6 @@ from .test_release_bot_command import CONVERSION, CONVERT, Flow, go
 LOOKUP = "https://api.github.com/apps/"
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("org", "name"),
     [
@@ -35,7 +34,6 @@ def test_the_default_name_is_the_orgs(org: str, name: str) -> None:
     assert default_name(org) == name
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     "org", ["a" * 39, "abcdefghijklmnopqrstu-wxyz", "abcdefghijklmnopqrstuv-xyz"]
 )
@@ -46,7 +44,6 @@ def test_a_long_orgs_default_name_is_shortened_to_fit(org: str) -> None:
     assert APP_NAME.fullmatch(name)
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_public_app_of_that_name_is_found_and_a_404_is_not() -> None:
     fetch = FakeFetch(
         {
@@ -60,7 +57,6 @@ def test_a_public_app_of_that_name_is_found_and_a_404_is_not() -> None:
     assert not public_app_named("free-name", fetch)
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_public_app_of_that_name_stops_the_run_before_the_browser(
     tmp_path: Path,
 ) -> None:
@@ -71,7 +67,6 @@ def test_a_public_app_of_that_name_stops_the_run_before_the_browser(
     assert flow.opened == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_long_org_gets_a_default_name_that_fits(tmp_path: Path) -> None:
     org = "a" * 39
     flow = Flow()
@@ -86,7 +81,6 @@ def test_a_long_org_gets_a_default_name_that_fits(tmp_path: Path) -> None:
     assert len(flow.manifest()["name"]) <= 34  # type: ignore[arg-type]
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_steps_say_not_to_rename_on_githubs_page(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -98,7 +92,6 @@ def test_the_steps_say_not_to_rename_on_githubs_page(
     assert "--name" in told[0]
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_app_renamed_on_githubs_page_names_the_rerun(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

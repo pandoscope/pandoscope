@@ -119,7 +119,6 @@ def go(flow: Flow, meta: Path, *extra: str) -> int:
     )
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_pasted_redirect_is_exchanged_and_the_key_kept(tmp_path: Path) -> None:
     flow = Flow()
     assert go(flow, tmp_path) == 0
@@ -131,7 +130,6 @@ def test_the_pasted_redirect_is_exchanged_and_the_key_kept(tmp_path: Path) -> No
     assert len(flow.prompts) == 1
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_paste_that_is_not_the_redirect_is_asked_for_again(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -145,7 +143,6 @@ def test_a_paste_that_is_not_the_redirect_is_asked_for_again(
     assert flow.fetch.calls == [PROBE, LOOKUP, CONVERT]
 
 
-@pytest.mark.xfail(strict=True)
 def test_three_wrong_pastes_end_the_flow_and_point_at_the_orgs_apps(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -159,7 +156,6 @@ def test_three_wrong_pastes_end_the_flow_and_point_at_the_orgs_apps(
     assert not flow.page_path.parent.exists()
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_flow_creates_the_app_and_keeps_its_key_in_the_orgs_secrets(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -175,7 +171,6 @@ def test_the_flow_creates_the_app_and_keeps_its_key_in_the_orgs_secrets(
     assert "not-kept" not in out
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_browser_gets_the_manifest_page_from_a_private_file_then_the_install_page(
     tmp_path: Path,
 ) -> None:
@@ -194,7 +189,6 @@ def test_the_browser_gets_the_manifest_page_from_a_private_file_then_the_install
     assert len(flow.state()) >= 22
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_name_flag_names_the_app(tmp_path: Path) -> None:
     flow = Flow()
     named = {**CONVERSION, "name": "ada-release-bot", "slug": "ada-release-bot"}
@@ -203,7 +197,6 @@ def test_the_name_flag_names_the_app(tmp_path: Path) -> None:
     assert flow.manifest()["name"] == "ada-release-bot"
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_existing_key_stops_the_flow_before_anything_happens(tmp_path: Path) -> None:
     secrets = tmp_path / "s"
     secrets.mkdir()
@@ -216,7 +209,6 @@ def test_an_existing_key_stops_the_flow_before_anything_happens(tmp_path: Path) 
     assert flow.fetch.calls == []
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("change", "named"),
     [
@@ -242,7 +234,6 @@ def test_an_app_that_is_not_the_one_asked_for_is_refused_and_nothing_kept(
     assert len(flow.opened) == 1
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_seeded_directory_with_an_empty_key_placeholder_is_filled(
     tmp_path: Path,
 ) -> None:
@@ -254,7 +245,6 @@ def test_a_seeded_directory_with_an_empty_key_placeholder_is_filled(
     assert (secrets / KEY_FILE).read_text() == CONVERSION["pem"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_refused_conversion_shows_no_key_material(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -269,7 +259,6 @@ def test_a_refused_conversion_shows_no_key_material(
     assert "not-kept" not in shown
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("org", "extra", "named"),
     [
@@ -292,7 +281,6 @@ def test_odd_org_or_name_is_refused_before_the_flow(
     assert flow.opened == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_before_the_browser_opens_the_owner_learns_what_github_must_show(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -314,7 +302,6 @@ def test_the_paste_is_read_without_echo() -> None:
     )
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_stray_file_in_the_page_directory_does_not_lose_the_code(
     tmp_path: Path,
 ) -> None:
@@ -332,7 +319,6 @@ def test_a_stray_file_in_the_page_directory_does_not_lose_the_code(
     assert not flow.page_path.parent.exists()
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_secrets_directory_others_can_write_stops_the_flow_before_github(
     tmp_path: Path,
 ) -> None:
@@ -346,7 +332,6 @@ def test_a_secrets_directory_others_can_write_stops_the_flow_before_github(
     assert flow.fetch.calls == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_app_whose_slug_is_not_its_names_is_refused_and_not_installed(
     tmp_path: Path,
 ) -> None:
@@ -360,7 +345,6 @@ def test_an_app_whose_slug_is_not_its_names_is_refused_and_not_installed(
     assert not (tmp_path / ".secrets" / "orgs" / "o" / KEY_FILE).exists()
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_code_reaches_no_command_line(tmp_path: Path) -> None:
     flow = Flow()
     assert go(flow, tmp_path) == 0
@@ -370,7 +354,6 @@ def test_the_code_reaches_no_command_line(tmp_path: Path) -> None:
     ]
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_unreachable_github_api_stops_the_flow_before_the_browser(
     tmp_path: Path,
 ) -> None:
@@ -381,7 +364,6 @@ def test_an_unreachable_github_api_stops_the_flow_before_the_browser(
     assert flow.opened == []
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("name", ["Ada Bot", "ada.bot", "ada_bot", "ada--bot", "ada-"])
 def test_a_name_whose_slug_github_might_spell_differently_is_refused(
     tmp_path: Path, name: str

@@ -57,6 +57,7 @@ LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
 APP_NAME = re.compile(r"(?=[A-Za-z0-9-]{1,34}\Z)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 # The one-time code goes into an API path: never a path or query of its own.
 PLAIN_TOKEN = re.compile(r"[A-Za-z0-9_-]+")
+BOARD_URL = re.compile(r"https://github\.com/orgs/[A-Za-z0-9-]+/projects/[0-9]+")
 KEY_FILE = "RELEASE_BOT_PRIVATE_KEY.pem"
 # How long a run waits for another run's lock on the secrets directory, in seconds.
 LOCK_WAIT = 5.0
@@ -89,7 +90,8 @@ def page_file(page: str) -> Path:
 
 def default_name(org: str) -> str:
     """Return ``<org>-release-bot`` for ``org``, shortened to fit 34 characters."""
-    raise NotImplementedError
+    suffix = "-release-bot"
+    return org[: 34 - len(suffix)].rstrip("-") + suffix
 
 
 def public_app_named(slug: str, fetch: Fetch) -> bool:
@@ -99,7 +101,13 @@ def public_app_named(slug: str, fetch: Fetch) -> bool:
     A private app with that name stays invisible: GitHub's form is where that shows.
     Raises what ``fetch`` raises for any answer but 404.
     """
-    raise NotImplementedError
+    try:
+        fetch("GET", f"{API}/apps/{quote(slug, safe='')}")
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return False
+        raise
+    return True
 
 
 def manifest(org: str, name: str, redirect_url: str) -> dict[str, Any]:
@@ -240,7 +248,12 @@ def reach(fetch: Fetch) -> None:
 
     Raises RuntimeError saying nothing was created when it does not.
     """
-    raise NotImplementedError
+    try:
+        fetch("GET", f"{API}/zen")
+    except Exception as error:
+        # Any failure means the exchange would fail too.
+        msg = f"cannot reach {API} ({error}); nothing was created"
+        raise RuntimeError(msg) from None
 
 
 def convert(code: str, fetch: Fetch) -> dict[str, Any]:
