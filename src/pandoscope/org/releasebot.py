@@ -16,10 +16,26 @@ Flow authority: GitHub's "Registering a GitHub App from a manifest" docs.
 from __future__ import annotations
 
 import contextlib
+import errno
+import json
+import os
+import re
+import stat
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+from pandoscope.org import secretsdir
+
+# The slug and client ID end up inside a bash file the credentials sync
+# sources, and in URLs: only what GitHub issues, never a quote or a $.
+SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
+CLIENT_ID = re.compile(r"[A-Za-z0-9.]+")
+# GitHub's own rules: a login is 1-39 letters, digits or single inner hyphens;
+# an app name is at most 34 characters. This command takes only names whose
+# lowercase is their slug under any rule GitHub might apply: letters,
+# digits and single inner hyphens.
+LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
 KEY_FILE = "RELEASE_BOT_PRIVATE_KEY.pem"
 # How long a run waits for another run's lock on the secrets directory, in seconds.
 LOCK_WAIT = 5.0
@@ -35,22 +51,34 @@ def secrets_directory(secrets: Path) -> Iterator[int]:
     Raises ValueError when the directory or one above it fails its check,
     or another run holds the lock beyond ``LOCK_WAIT``.
     """
-    raise NotImplementedError
+    fd = secretsdir.walk(secrets, create=True)
+    try:
+        # Checked before the lock too: a directory others can open must not
+        # keep this run waiting for a lock they hold.
+        secretsdir.check_private(fd, secrets)
+        secretsdir.lock(fd, secrets, LOCK_WAIT)
+        secretsdir.check_private(fd, secrets)
+        os.fchmod(fd, 0o700)
+        yield fd
+    finally:
+        os.close(fd)
 
 
 def key_in_use_at(directory: int) -> bool:
     """Return whether the open ``directory`` holds a key, not just the placeholder."""
-    raise NotImplementedError
+    held = _entry(directory, KEY_FILE)
+    return held is not None and not _is_empty_file(held)
 
 
 def record_at(directory: int) -> bool:
     """Return whether the open secrets ``directory`` holds a release-bot record."""
-    raise NotImplementedError
+    return _entry(directory, RECORD_FILE) is not None
 
 
 def store(secrets: Path, conversion: dict[str, Any], org: str) -> dict[str, Any]:
     """Keep ``org``'s app's key and record under ``secrets`` as `store_at` does."""
-    raise NotImplementedError
+    with secrets_directory(secrets) as directory:
+        return store_at(directory, secrets, conversion, org)
 
 
 def store_at(
@@ -67,9 +95,233 @@ def store_at(
     holds a slug, app id or client ID of another shape, before anything is
     written, and FileExistsError when the directory already holds a key.
     """
-    raise NotImplementedError
+    record = _valid_record(
+        {
+            "org": org,
+            "slug": conversion.get("slug"),
+            "app_id": conversion.get("id"),
+            "client_id": conversion.get("client_id"),
+        }
+    )
+    pem = conversion.get("pem")
+    if not isinstance(pem, str) or not pem.strip():
+        msg = "the conversion carries no private key"
+        raise ValueError(msg)
+    # DECISION:SEC — every step goes through the directory as opened and
+    # checked, never by path again; the caller holds its lock. The key is
+    # checked again here: a key kept meanwhile is never replaced.
+    held = _entry(directory, KEY_FILE)
+    placeholder = held is not None and _is_empty_file(held)
+    if held is not None and not placeholder:
+        msg = f"{secrets / KEY_FILE} already holds a release-bot key"
+        raise FileExistsError(msg)
+    _sweep(directory)
+    # DECISION:SEC — the client secret is not kept: no workflow uses it,
+    # and a secret that is never written cannot leak.
+    # The record goes first: if the key then fails, a rerun finds no key
+    # in the way and writes both again.
+    _place(directory, RECORD_FILE, json.dumps(record, indent=2) + "\n", replace=True)
+    # DECISION:IRREV — the key is written to a temp file and linked into
+    # place: link refuses any existing entry (a key in use, a symlink), and
+    # a crash leaves no half-written key. Replacing the app is a deliberate
+    # step (move the key away first). Only the empty placeholder the
+    # credentials seed lays out is replaced.
+    try:
+        _place(directory, KEY_FILE, pem, replace=placeholder)
+    except FileExistsError:
+        # A credentials seed run by hand, outside this lock, may lay out its
+        # empty placeholder between the check above and the link: fill that too.
+        now = _entry(directory, KEY_FILE)
+        if placeholder or now is None or not _is_empty_file(now):
+            raise
+        _place(directory, KEY_FILE, pem, replace=True)
+    return record
+
+
+def is_placeholder(key: Path) -> bool:
+    """Return whether ``key`` is the empty file the credentials seed lays out."""
+    try:
+        info = key.lstat()
+    except FileNotFoundError:
+        return False
+    return _is_empty_file(info)
+
+
+def key_in_use(secrets: Path) -> bool:
+    """Return whether ``secrets`` holds a release-bot key, not just a placeholder."""
+    key = secrets / KEY_FILE
+    return os.path.lexists(key) and not is_placeholder(key)
+
+
+def _is_empty_file(info: os.stat_result) -> bool:
+    return stat.S_ISREG(info.st_mode) and info.st_size == 0
+
+
+def _entry(directory: int, name: str) -> os.stat_result | None:
+    """Return what ``name`` in the open ``directory`` is, not via a symlink, or None."""
+    try:
+        return os.stat(name, dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+
+
+# Only names of this exact shape are this code's temp files: the sweep takes no other.
+_TEMP_PREFIX = ".pandoscope-release-bot-"
+_TEMP_NAME = re.compile(re.escape(_TEMP_PREFIX) + r"[0-9a-f]{16}")
+
+
+def _sweep(directory: int) -> None:
+    """Remove the user's temp files an interrupted run left: they may hold a key."""
+    for name in os.listdir(directory):
+        if not _TEMP_NAME.fullmatch(name):
+            continue
+        info = _entry(directory, name)
+        if (
+            info is not None
+            and stat.S_ISREG(info.st_mode)
+            and info.st_uid == os.getuid()
+        ):
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(name, dir_fd=directory)
+
+
+# What link(2) answers on a filesystem without hard links (exFAT, some network mounts).
+_NO_HARD_LINKS = frozenset({errno.ENOTSUP, errno.EOPNOTSUPP, errno.EPERM})
+
+
+def _place(directory: int, name: str, text: str, *, replace: bool) -> None:
+    """
+    Write ``text`` to ``name`` (mode 0600) in the open ``directory``.
+
+    It goes through a temp file.
+    Raises ValueError when the temp file is no longer the file written
+    (swapped, for a symlink or another file) before it is put in place.
+    """
+    data = text.encode()
+    temp, fd = _temp_file(directory)
+    try:
+        try:
+            _write_all(fd, data)
+            secretsdir.full_sync(fd)
+            written = os.fstat(fd)
+        finally:
+            os.close(fd)
+        current = _entry(directory, temp)
+        if (
+            current is None
+            or not stat.S_ISREG(current.st_mode)
+            or (current.st_dev, current.st_ino) != (written.st_dev, written.st_ino)
+        ):
+            msg = f"the temp file {temp} was replaced before it was put in place"
+            raise ValueError(msg)
+        if replace:
+            os.replace(temp, name, src_dir_fd=directory, dst_dir_fd=directory)
+        else:
+            try:
+                os.link(
+                    temp,
+                    name,
+                    src_dir_fd=directory,
+                    dst_dir_fd=directory,
+                    follow_symlinks=False,
+                )
+            except OSError as error:
+                if error.errno not in _NO_HARD_LINKS:
+                    raise
+                _write_new(directory, name, data)
+        secretsdir.full_sync(directory)
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(temp, dir_fd=directory)
+
+
+def _temp_file(directory: int) -> tuple[str, int]:
+    """Create a new, private temp file in the open ``directory``; return name and fd."""
+    for _ in range(8):
+        name = f"{_TEMP_PREFIX}{os.urandom(8).hex()}"
+        try:
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+            return name, os.open(name, flags, 0o600, dir_fd=directory)
+        except FileExistsError:
+            continue
+    msg = "no free temp file name in the secrets directory"
+    raise FileExistsError(msg)
+
+
+def _write_new(directory: int, name: str, data: bytes) -> None:
+    """Create ``name`` in the open ``directory``, never over an entry, with ``data``."""
+    # DECISION:IRREV — without hard links the key is created in place:
+    # still never over an existing entry, but a crash can leave it half written.
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
+    fd = os.open(name, flags, 0o600, dir_fd=directory)
+    try:
+        try:
+            _write_all(fd, data)
+            secretsdir.full_sync(fd)
+        finally:
+            os.close(fd)
+    except BaseException:
+        os.unlink(name, dir_fd=directory)
+        raise
+
+
+def _write_all(fd: int, data: bytes) -> None:
+    view = memoryview(data)
+    while view:
+        view = view[os.write(fd, view) :]
+
+
+# A record holds four short fields; anything bigger is not one.
+_RECORD_LIMIT = 4096
 
 
 def recorded(secrets: Path, org: str) -> dict[str, Any] | None:
     """Return the release bot ``store`` recorded for ``org`` in ``secrets``, or None."""
-    raise NotImplementedError
+    path = secrets / RECORD_FILE
+    try:
+        directory = secretsdir.walk(secrets, create=False)
+    except FileNotFoundError:
+        return None
+    try:
+        secretsdir.check_private(directory, secrets)
+        data = secretsdir.read_small(
+            directory, RECORD_FILE, _RECORD_LIMIT, f"the release bot record {path}"
+        )
+    finally:
+        os.close(directory)
+    if data is None:
+        return None
+    record = json.loads(data)
+    if not isinstance(record, dict):
+        msg = f"the release bot record in {path} is not an object"
+        raise ValueError(msg)
+    valid = _valid_record(record)
+    if valid["org"].lower() != org.lower():
+        msg = (
+            f"the release bot record in {path} is for org={valid['org']!r}, not {org!r}"
+        )
+        raise ValueError(msg)
+    return valid
+
+
+def _valid_record(record: dict[str, Any]) -> dict[str, Any]:
+    """Return ``record`` if org, slug, app id and client ID have GitHub's shapes."""
+    org = record.get("org")
+    if not isinstance(org, str) or not LOGIN.fullmatch(org):
+        msg = f"release bot org={org!r} is not an org login"
+        raise ValueError(msg)
+    slug, app_id, client_id = (
+        record.get("slug"),
+        record.get("app_id"),
+        record.get("client_id"),
+    )
+    if not isinstance(slug, str) or not SLUG.fullmatch(slug):
+        msg = f"release bot slug={slug!r} is not an app slug"
+        raise ValueError(msg)
+    if not isinstance(app_id, int) or isinstance(app_id, bool) or app_id <= 0:
+        msg = f"release bot app_id={app_id!r} is not an app id"
+        raise ValueError(msg)
+    if not isinstance(client_id, str) or not CLIENT_ID.fullmatch(client_id):
+        msg = f"release bot client_id={client_id!r} is not a client ID"
+        raise ValueError(msg)
+    return {"org": org, "slug": slug, "app_id": app_id, "client_id": client_id}

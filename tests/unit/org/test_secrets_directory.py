@@ -39,7 +39,6 @@ def in_thread(
     return not worker.is_alive(), raised
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_secrets_path_through_a_symlink_in_a_writable_directory_is_refused(
     tmp_path: Path,
 ) -> None:
@@ -54,7 +53,6 @@ def test_a_secrets_path_through_a_symlink_in_a_writable_directory_is_refused(
     assert list(private.iterdir()) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_secrets_path_with_dot_dot_is_refused(tmp_path: Path) -> None:
     checked = tmp_path / "p"
     checked.mkdir(mode=0o700)
@@ -66,7 +64,6 @@ def test_a_secrets_path_with_dot_dot_is_refused(tmp_path: Path) -> None:
     assert list((tmp_path / "a").iterdir()) == [elsewhere]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_root_owned_symlink_on_the_way_is_followed() -> None:
     # /tmp is a root-owned symlink on macOS; the walk must still get through it.
     secrets = (
@@ -81,7 +78,6 @@ def test_a_root_owned_symlink_on_the_way_is_followed() -> None:
         shutil.rmtree(secrets.parent, ignore_errors=True)
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_lock_held_elsewhere_ends_the_store_within_its_bound(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -100,7 +96,6 @@ def test_a_lock_held_elsewhere_ends_the_store_within_its_bound(
     assert not (secrets / KEY_FILE).exists()
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_writable_secrets_directory_is_refused_before_waiting_for_its_lock(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -119,7 +114,6 @@ def test_a_writable_secrets_directory_is_refused_before_waiting_for_its_lock(
     assert len(raised) == 1 and "writable" in str(raised[0])
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_stale_temp_copy_of_a_key_is_removed(tmp_path: Path) -> None:
     stale = tmp_path / ".pandoscope-release-bot-0123456789abcdef"
     stale.write_text("an old key\n")
@@ -127,7 +121,6 @@ def test_a_stale_temp_copy_of_a_key_is_removed(tmp_path: Path) -> None:
     assert not stale.exists()
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.skipif(
     not hasattr(fcntl, "F_FULLFSYNC"), reason="F_FULLFSYNC is macOS only"
 )
@@ -147,7 +140,6 @@ def test_the_key_is_flushed_to_the_drive_on_macos(
     assert len(flushed) >= 2
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_symlinked_record_is_refused(tmp_path: Path) -> None:
     elsewhere = tmp_path / "elsewhere.json"
     elsewhere.write_text(
@@ -161,7 +153,6 @@ def test_a_symlinked_record_is_refused(tmp_path: Path) -> None:
         recorded(secrets, "o")
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_fifo_record_is_refused_without_waiting(tmp_path: Path) -> None:
     secrets = tmp_path / "s"
     secrets.mkdir(mode=0o700)
@@ -174,7 +165,6 @@ def test_a_fifo_record_is_refused_without_waiting(tmp_path: Path) -> None:
     assert len(raised) == 1 and isinstance(raised[0], ValueError)
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_oversized_record_is_refused(tmp_path: Path) -> None:
     record = {
         "org": "o",
@@ -188,7 +178,6 @@ def test_an_oversized_record_is_refused(tmp_path: Path) -> None:
         recorded(tmp_path, "o")
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_sweep_takes_only_its_own_temp_files(tmp_path: Path) -> None:
     marker = tmp_path / ".pandoscope-compose"
     marker.write_text("a managed install\n")
@@ -200,7 +189,6 @@ def test_the_sweep_takes_only_its_own_temp_files(tmp_path: Path) -> None:
     assert marker.exists() and other.exists() and folder.is_dir()
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_placeholder_laid_out_just_before_the_link_is_still_filled(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -216,7 +204,6 @@ def test_a_placeholder_laid_out_just_before_the_link_is_still_filled(
     assert (tmp_path / KEY_FILE).read_text() == CONVERSION["pem"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_absolute_secrets_path_works_from_a_deleted_working_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -228,7 +215,6 @@ def test_an_absolute_secrets_path_works_from_a_deleted_working_directory(
     assert (tmp_path / "s" / KEY_FILE).read_text() == CONVERSION["pem"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_users_own_symlink_on_the_way_is_refused(tmp_path: Path) -> None:
     private = tmp_path / "p"
     private.mkdir(mode=0o700)
@@ -240,7 +226,6 @@ def test_a_users_own_symlink_on_the_way_is_refused(tmp_path: Path) -> None:
     assert list(target.iterdir()) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_record_in_a_directory_others_can_write_is_refused(tmp_path: Path) -> None:
     store(tmp_path / "s", CONVERSION, "o")
     (tmp_path / "s").chmod(0o777)
@@ -248,7 +233,6 @@ def test_a_record_in_a_directory_others_can_write_is_refused(tmp_path: Path) -> 
         recorded(tmp_path / "s", "o")
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_key_kept_just_before_the_link_stays_untouched(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -268,7 +252,6 @@ def test_a_key_kept_just_before_the_link_stays_untouched(
     )
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     "name",
     [
@@ -285,7 +268,6 @@ def test_a_near_miss_of_the_temp_shape_is_kept(tmp_path: Path, name: str) -> Non
     assert near.read_text() == "not ours\n"
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_directory_of_the_temp_shape_is_kept(tmp_path: Path) -> None:
     folder = tmp_path / ".pandoscope-release-bot-0123456789abcdef"
     folder.mkdir()
