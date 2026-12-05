@@ -193,6 +193,7 @@ and keep each of its repositories as the **org**'s config declares it.
 
 - `pandoscope org init ORG` creates the **org**'s repositories, [stamps](docs/glossary/template-stamp.md) them and reconciles their settings.
 - `pandoscope org sync ORG` brings an **org** that `org init` set up back to its `org.yml`.
+- `pandoscope org release-bot ORG` creates the **org**'s release-bot GitHub App and keeps its key.
 - `pandoscope init repo --meta META` writes the entry of a new member repository into the config.
 - `pandoscope status repo NAME --meta META` shows how a member repository stands against the config, and changes nothing.
 - `pandoscope apply repo NAME --meta META` writes a member repository's config to the forge.
