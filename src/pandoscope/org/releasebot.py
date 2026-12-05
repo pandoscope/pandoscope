@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import contextlib
 import errno
+import hmac
 import html
 import json
 import os
@@ -26,7 +27,7 @@ import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 from pandoscope.org import secretsdir
 
@@ -50,6 +51,8 @@ CLIENT_ID = re.compile(r"[A-Za-z0-9.]+")
 # lowercase is their slug under any rule GitHub might apply: letters,
 # digits and single inner hyphens.
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
+# The one-time code goes into an API path: never a path or query of its own.
+PLAIN_TOKEN = re.compile(r"[A-Za-z0-9_-]+")
 KEY_FILE = "RELEASE_BOT_PRIVATE_KEY.pem"
 # How long a run waits for another run's lock on the secrets directory, in seconds.
 LOCK_WAIT = 5.0
@@ -137,7 +140,24 @@ def pasted_code(url: str, org: str, state: str) -> str | None:
     Only ``org``'s apps settings page on github.com with this flow's
     ``state`` and a plain-token code counts.
     """
-    raise NotImplementedError
+    # DECISION:SEC — the address must be the one this flow sent GitHub to:
+    # a pasted code from elsewhere, or from an earlier flow, is never exchanged.
+    parts = urlsplit(url.strip())
+    expected = urlsplit(apps_url(org))
+    if (parts.scheme, parts.netloc, parts.path) != (
+        expected.scheme,
+        expected.netloc,
+        expected.path,
+    ):
+        return None
+    query = parse_qs(parts.query)
+    codes, states = query.get("code", []), query.get("state", [])
+    if len(codes) != 1 or len(states) != 1 or not PLAIN_TOKEN.fullmatch(codes[0]):
+        return None
+    # Bytes: compare_digest refuses non-ASCII strings with a TypeError.
+    if not hmac.compare_digest(states[0].encode(), state.encode()):
+        return None
+    return codes[0]
 
 
 @contextlib.contextmanager
