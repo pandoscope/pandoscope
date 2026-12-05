@@ -30,7 +30,6 @@ from pandoscope.org.releasebot import (
 APPS = "https://github.com/organizations/o/settings/apps"
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_manifest_asks_for_exactly_the_factory_bots_permissions() -> None:
     app = manifest("o", "o-release-bot", APPS)
     assert app["default_permissions"] == {
@@ -45,7 +44,6 @@ def test_the_manifest_asks_for_exactly_the_factory_bots_permissions() -> None:
     assert app["default_events"] == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_manifest_app_stays_in_the_org_and_has_no_webhook() -> None:
     app = manifest("o", "o-release-bot", APPS)
     assert app["name"] == "o-release-bot"
@@ -55,7 +53,6 @@ def test_the_manifest_app_stays_in_the_org_and_has_no_webhook() -> None:
     assert app["url"] == "https://github.com/o"
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_page_posts_the_manifest_to_the_orgs_new_app_form() -> None:
     app = manifest("o", "o-release-bot", APPS)
     page = form_page("o", app, "s-123")
@@ -70,7 +67,6 @@ def test_the_page_posts_the_manifest_to_the_orgs_new_app_form() -> None:
     assert json.loads(html.unescape(value.group(1))) == app
 
 
-@pytest.mark.xfail(strict=True)
 def test_github_sends_the_browser_back_to_the_orgs_apps_settings() -> None:
     assert apps_url("o") == APPS
 
@@ -281,14 +277,12 @@ def test_no_record_means_no_release_bot(tmp_path: Path) -> None:
     assert recorded(tmp_path, "o") is None
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_install_page_is_the_apps_own() -> None:
     assert install_url("o-release-bot") == (
         "https://github.com/apps/o-release-bot/installations/new"
     )
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_page_file_is_readable_by_its_owner_only(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -301,7 +295,6 @@ def test_the_page_file_is_readable_by_its_owner_only(
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_page_file_is_utf8_whatever_the_locale(tmp_path: Path) -> None:
     # An ASCII locale, as a bare C locale gives when Python does not coerce it.
     env = {
@@ -327,7 +320,6 @@ def test_the_page_file_is_utf8_whatever_the_locale(tmp_path: Path) -> None:
     assert Path(done.stdout.strip()).read_bytes() == "<p>\u2026</p>".encode()
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_page_file_that_cannot_be_written_leaves_nothing_behind(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -415,7 +407,6 @@ def test_an_empty_placeholder_key_is_replaced(tmp_path: Path) -> None:
     assert stat.S_IMODE(placeholder.stat().st_mode) == 0o600
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("org", "name"),
     [
@@ -437,7 +428,6 @@ def test_a_hostile_org_or_name_stays_inside_one_escaped_form(
     assert "<script>alert" not in page
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_slug_with_a_slash_cannot_leave_the_apps_install_path() -> None:
     assert install_url("a/../../users").count("/") == 6
 
