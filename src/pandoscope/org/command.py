@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import tempfile
+import webbrowser
+from collections.abc import Callable
 from pathlib import Path
 
-from pandoscope.org import forge, reconcile
+from pandoscope.org import forge, reconcile, releasebot
 from pandoscope.org.checks import check_repo
 from pandoscope.org.confs import Credentials
 from pandoscope.org.init import init_org
@@ -201,6 +204,32 @@ def _print_org(org: str, result: OrgResult) -> int:
     steps += result.checks.values()
     failure = result.failed is not None or any(step.state == "FAILED" for step in steps)
     return 1 if drift or missing or failure else 0
+
+
+def reveal_in_finder(path: Path) -> None:
+    """Show ``path`` selected in a Finder window, on macOS; elsewhere do nothing."""
+    raise NotImplementedError
+
+
+def run_org_release_bot(
+    args: argparse.Namespace,
+    *,
+    fetch: releasebot.Fetch = releasebot.fetch,
+    browse: Callable[[str], object] = webbrowser.open,
+    reveal: Callable[[Path], object] = reveal_in_finder,
+    ask: Callable[[str], str] = getpass.getpass,
+) -> int:
+    """
+    Create the org's release bot through the app-manifest flow; return 0.
+
+    Opens the manifest page and, once the app exists, its install page in the
+    principal's browser, reads the address GitHub redirected to from the
+    terminal, and prints the client ID. The key goes to the org's secrets
+    directory and is never printed.
+    Raises FileExistsError before anything else when the secrets directory
+    already holds a key, and what any step raises.
+    """
+    raise NotImplementedError
 
 
 def run_org_plan(args: argparse.Namespace) -> int:
