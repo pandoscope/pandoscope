@@ -22,6 +22,7 @@ import html
 import json
 import os
 import re
+import ssl
 import stat
 import tempfile
 import urllib.error
@@ -176,12 +177,45 @@ def fetch(method: str, url: str) -> bytes:
     Raises urllib's errors: HTTPError for an answer other than 2xx, URLError
     when GitHub cannot be reached or its certificate does not verify.
     """
-    raise NotImplementedError
+    if not url.startswith(API + "/"):
+        msg = f"url={url!r} is not on {API}"
+        raise ValueError(msg)
+    request = urllib.request.Request(  # noqa: S310 - https on GitHub's API only, checked above
+        url,
+        method=method,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "pandoscope",
+        },
+    )
+    with _opener().open(request, timeout=30) as answer:
+        body: bytes = answer.read()
+    return body
 
 
 def _opener() -> urllib.request.OpenerDirector:
     """Return the opener `fetch` uses: verified TLS, no key log, no redirects."""
-    raise NotImplementedError
+    # DECISION:SEC — not create_default_context: it honours SSLKEYLOGFILE,
+    # set for debugging elsewhere, and would write the keys that decrypt the
+    # answer holding the private key. PROTOCOL_TLS_CLIENT verifies the
+    # certificate and the host name, as that context does.
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.load_default_certs()
+    return urllib.request.build_opener(
+        urllib.request.HTTPSHandler(context=context), _NoRedirect
+    )
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """
+    Every redirect ends the request.
+
+    The answer must come from api.github.com itself.
+    """
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
 
 
 def convert(code: str, fetch: Fetch) -> dict[str, Any]:
@@ -192,7 +226,28 @@ def convert(code: str, fetch: Fetch) -> dict[str, Any]:
     Raises ValueError when ``code`` is not a plain token or the answer is
     not an object, and RuntimeError, without the code, when the exchange fails.
     """
-    raise NotImplementedError
+    if not PLAIN_TOKEN.fullmatch(code):
+        msg = f"the code={code!r} is not a plain token"
+        raise ValueError(msg)
+    # DECISION:SEC — one HTTPS request from this process, without a token
+    # (GitHub needs none for this): the code never sits in a command line
+    # other local users can read, and no tool's debug log or default host
+    # stands between it and api.github.com.
+    try:
+        out = fetch("POST", f"{API}/app-manifests/{code}/conversions")
+    except Exception as error:
+        # Every failure gets the same masking.
+        # DECISION:SEC — the code stays valid for an hour: the error says
+        # what failed without it, and drops the chain that may hold it.
+        msg = (
+            f"the code exchange with {API} failed: {str(error).replace(code, '«code»')}"
+        )
+        raise RuntimeError(msg) from None
+    conversion = json.loads(out)
+    if not isinstance(conversion, dict):
+        msg = "the exchange answered with something other than an object"
+        raise ValueError(msg)
+    return conversion
 
 
 def check(conversion: dict[str, Any], org: str, name: str) -> None:
@@ -203,7 +258,42 @@ def check(conversion: dict[str, Any], org: str, name: str) -> None:
     ``PERMISSIONS``.
     Raises ValueError naming what differs.
     """
-    raise NotImplementedError
+    # DECISION:SEC — the state alone cannot prove the code is this flow's:
+    # whoever reads the local page can send a code for an app of their own.
+    login = owner(conversion)
+    if login is None or login.lower() != org.lower():
+        msg = (
+            f"the code belongs to an app of owner={conversion.get('owner')!r}, "
+            f"not of org={org!r}"
+        )
+        raise ValueError(msg)
+    if conversion.get("name") != name:
+        msg = f"the code belongs to app name={conversion.get('name')!r}, not {name!r}"
+        raise ValueError(msg)
+    if conversion.get("permissions") != PERMISSIONS:
+        msg = (
+            f"the app holds permissions={conversion.get('permissions')!r}, "
+            f"not {PERMISSIONS!r}"
+        )
+        raise ValueError(msg)
+    # GitHub derives the slug from the name; the install page is built from it.
+    slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+    if conversion.get("slug") != slug:
+        msg = (
+            f"the app's slug={conversion.get('slug')!r} is not {slug!r}, "
+            "the one its name gives"
+        )
+        raise ValueError(msg)
+    if conversion.get("events", []) != []:
+        msg = f"the app subscribes to events={conversion.get('events')!r}, not to none"
+        raise ValueError(msg)
+
+
+def owner(conversion: dict[str, Any]) -> str | None:
+    """Return the login the conversion names as owner, if it has a login's shape."""
+    owner = conversion.get("owner")
+    login = owner.get("login") if isinstance(owner, dict) else None
+    return login if isinstance(login, str) and LOGIN.fullmatch(login) else None
 
 
 @contextlib.contextmanager
