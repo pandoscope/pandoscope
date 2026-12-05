@@ -54,6 +54,7 @@ CLIENT_ID = re.compile(r"[A-Za-z0-9.]+")
 # lowercase is their slug under any rule GitHub might apply: letters,
 # digits and single inner hyphens.
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
+APP_NAME = re.compile(r"(?=[A-Za-z0-9-]{1,34}\Z)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 # The one-time code goes into an API path: never a path or query of its own.
 PLAIN_TOKEN = re.compile(r"[A-Za-z0-9_-]+")
 KEY_FILE = "RELEASE_BOT_PRIVATE_KEY.pem"
@@ -84,6 +85,21 @@ def page_file(page: str) -> Path:
         directory.rmdir()
         raise
     return path
+
+
+def default_name(org: str) -> str:
+    """Return ``<org>-release-bot`` for ``org``, shortened to fit 34 characters."""
+    raise NotImplementedError
+
+
+def public_app_named(slug: str, fetch: Fetch) -> bool:
+    """
+    Return whether a public GitHub App already has ``slug``.
+
+    A private app with that name stays invisible: GitHub's form is where that shows.
+    Raises what ``fetch`` raises for any answer but 404.
+    """
+    raise NotImplementedError
 
 
 def manifest(org: str, name: str, redirect_url: str) -> dict[str, Any]:
@@ -216,6 +232,15 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, *args: Any, **kwargs: Any) -> None:
         return None
+
+
+def reach(fetch: Fetch) -> None:
+    """
+    Make sure GitHub's API answers over verified TLS, before GitHub creates anything.
+
+    Raises RuntimeError saying nothing was created when it does not.
+    """
+    raise NotImplementedError
 
 
 def convert(code: str, fetch: Fetch) -> dict[str, Any]:
