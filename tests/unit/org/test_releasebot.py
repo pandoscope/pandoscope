@@ -19,6 +19,9 @@ from pandoscope.org.releasebot import (
     KEY_FILE,
     RECORD_FILE,
     apps_url,
+    check,
+    convert,
+    fetch,
     form_page,
     install_url,
     manifest,
@@ -27,6 +30,8 @@ from pandoscope.org.releasebot import (
     recorded,
     store,
 )
+
+from .fakes import FakeFetch
 
 APPS = "https://github.com/organizations/o/settings/apps"
 
@@ -141,6 +146,23 @@ CONVERSION = {
     "webhook_secret": None,
     "pem": "synthetic key material\n",
 }
+CONVERT = ("POST", "https://api.github.com/app-manifests/abc123/conversions")
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_code_is_exchanged_for_the_apps_credentials() -> None:
+    fake = FakeFetch({CONVERT: json.dumps(CONVERSION).encode()})
+    assert convert("abc123", fake) == CONVERSION
+    assert fake.calls == [CONVERT]
+
+
+@pytest.mark.xfail(strict=True)
+@pytest.mark.parametrize("code", ["../users", "abc 123", "abc?x=1", ""])
+def test_a_code_that_is_no_plain_token_is_refused_before_any_call(code: str) -> None:
+    fake = FakeFetch()
+    with pytest.raises(ValueError, match="code"):
+        convert(code, fake)
+    assert fake.calls == []
 
 
 def test_the_key_is_kept_readable_by_its_owner_only(tmp_path: Path) -> None:
@@ -536,3 +558,15 @@ def test_a_record_that_is_no_object_is_refused(tmp_path: Path, text: str) -> Non
     (tmp_path / RECORD_FILE).write_text(text)
     with pytest.raises(ValueError, match="record"):
         recorded(tmp_path, "o")
+
+
+@pytest.mark.xfail(strict=True)
+def test_an_app_that_subscribes_to_events_is_refused() -> None:
+    with pytest.raises(ValueError, match="events"):
+        check({**CONVERSION, "events": ["push"]}, "o", "o-release-bot")
+
+
+@pytest.mark.xfail(strict=True)
+def test_fetch_talks_only_to_githubs_api() -> None:
+    with pytest.raises(ValueError, match=r"api\.github\.com"):
+        fetch("POST", "https://evil.example/app-manifests/abc123/conversions")

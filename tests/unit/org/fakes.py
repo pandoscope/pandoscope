@@ -73,6 +73,23 @@ class FakeRun:
         return [cmd for cmd, _ in self.calls]
 
 
+class FakeFetch:
+    """Answer GitHub API requests from a table; an exception in the table is raised."""
+
+    def __init__(
+        self, answers: dict[tuple[str, str], bytes | BaseException] | None = None
+    ) -> None:
+        self.calls: list[tuple[str, str]] = []
+        self.answers = answers or {}
+
+    def __call__(self, method: str, url: str) -> bytes:
+        self.calls.append((method, url))
+        answer = self.answers.get((method, url), b"")
+        if isinstance(answer, BaseException):
+            raise answer
+        return answer
+
+
 def _repo_lookup(cmd: Sequence[str]) -> bool:
     """Whether ``cmd`` is the lookup ``gh api repos/<owner>/<name> --jq .name``."""
     return (
