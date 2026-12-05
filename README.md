@@ -50,6 +50,7 @@ and keep each of its repositories as the **org**'s config declares it.
 
 - [`pandoscope org init ORG`](docs/org/commands.md#pandoscope-org-init-org) creates the **org**'s repositories, [stamps](docs/glossary/template-stamp.md) them and reconciles their settings.
 - [`pandoscope org sync ORG`](docs/org/commands.md#pandoscope-org-sync-org) brings an **org** that `org init` set up back to its `org.yml`.
+- [`pandoscope org release-bot ORG`](docs/org/commands.md#pandoscope-org-release-bot-org) creates the **org**'s release-bot GitHub App and keeps its key.
 - [`pandoscope init repo --meta META`](docs/org/commands.md#pandoscope-init-repo---meta-meta) writes the entry of a new member repository into the config.
 - [`pandoscope status repo NAME --meta META`](docs/org/commands.md#pandoscope-status-repo-name---meta-meta) shows how a member repository stands against the config, and changes nothing.
 - [`pandoscope apply repo NAME --meta META`](docs/org/commands.md#pandoscope-apply-repo-name---meta-meta) writes a member repository's config to the forge.
