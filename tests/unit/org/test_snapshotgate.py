@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from pandoscope.org import snapshot
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.snapshotgate import GateReport, snapshot_gate
@@ -257,7 +255,6 @@ def test_the_first_org_file_needs_the_snapshot_of_every_entry(tmp_path: Path) ->
     assert "which adds the entry" in report.records[0].text
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_settings_file_change_is_a_note(tmp_path: Path) -> None:
     meta = make_meta(tmp_path)
     on_branch(meta)

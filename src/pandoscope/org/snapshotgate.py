@@ -19,7 +19,7 @@ from pathlib import Path
 import yaml
 
 from pandoscope.org.forge import Run
-from pandoscope.org.member import ORG_FILE, config_of
+from pandoscope.org.member import ORG_FILE, SETTINGS_DIR, config_of
 from pandoscope.org.plan import Repo
 from pandoscope.org.planfile import read_plan
 from pandoscope.org.records import VERIFIED, Record, exit_code
@@ -76,6 +76,7 @@ def snapshot_gate(meta: Path, base: str, *, git: Run) -> GateReport:
         _judge(meta, f"{after.org}/{name}", name, how, paths, newest, git)
         for name, how in _changed(before, after)
     ]
+    records += [_settings_note(path) for path in paths if path.startswith(SETTINGS_DIR)]
     first = (
         f"{meta}: pull request {start[:12]}..{head[:12]}, merging into {base};"
         f" newest config commit {(newest or 'none')[:12]}"
@@ -143,6 +144,22 @@ def _judge(
         f" the pull request {how}"
     )
     return Record(what, "OK", text)
+
+
+def _settings_note(path: str) -> Record:
+    """
+    Return the NOTE of a changed settings file, which the check does not fail on.
+
+    The scope ruling of the check (the principal, 2026-11-30): a settings file
+    scopes over many repositories, and requiring each one's snapshot needs an
+    org-wide apply, which does not exist yet.
+    """
+    text = (
+        "the org's settings files changed; this check requires no snapshot for"
+        " them: run `pandoscope apply repo <name> --meta <checkout>` for each"
+        " repository they scope over"
+    )
+    return Record(path, "NOTE", text)
 
 
 def _unfinished(taken: dict[str, object]) -> str | None:

@@ -25,8 +25,10 @@ from pandoscope.org.planfile import (
 )
 
 ORG_FILE = "org.yml"
-# What a config commit changes: the org file, or meta's reconcilers and their confs.
-CONFIG_PATHS = (ORG_FILE, "scripts/")
+# The org's own settings files: meta's reconcilers and their confs.
+SETTINGS_DIR = "scripts/"
+# What a config commit changes: the org file, or the settings files.
+CONFIG_PATHS = (ORG_FILE, SETTINGS_DIR)
 STANDALONE_TICKET = "pandoscope/pandoscope#79"
 
 
