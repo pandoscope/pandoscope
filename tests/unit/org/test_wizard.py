@@ -359,7 +359,6 @@ def test_a_templated_default_is_rendered_or_said_to_be_computed_at_stamp_time(
         assert f"answer {key}: the template's default, computed at stamp time" in out
 
 
-@pytest.mark.xfail(strict=True)
 def test_without_a_terminal_init_asks_nothing_and_names_the_flags_it_lacks(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -380,7 +379,6 @@ def test_without_a_terminal_init_asks_nothing_and_names_the_flags_it_lacks(
     assert "--name" not in last
 
 
-@pytest.mark.xfail(strict=True)
 def test_without_a_terminal_a_field_no_flag_gives_is_refused(tmp_path: Path) -> None:
     """A first org file's field the forge does not hold has no flag."""
     meta, fake = make_meta(tmp_path, org_yml=None), forge()

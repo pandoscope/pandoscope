@@ -23,7 +23,15 @@ from pandoscope.org.orgconf import read_org_conf
 from pandoscope.org.records import Record, render_json, render_text
 from pandoscope.org.seed import Stamp
 from pandoscope.org.status import status_repo
-from pandoscope.org.wizard import Ask, Given, draft_entry, draft_file, write_draft
+from pandoscope.org.wizard import (
+    Ask,
+    Given,
+    draft_entry,
+    draft_file,
+    no_terminal,
+    unanswered,
+    write_draft,
+)
 from pandoscope.stamp import stamp
 
 # The flags of the org commands' generated confs, which a member's reconcile refuses.
@@ -130,13 +138,17 @@ def run_init_repo(
     """
     Run the ``init repo`` wizard for parsed ``args``; print its last screen.
 
+    Without a terminal it asks nothing: a run that lacks a flag the wizard
+    would ask for ends with its "not written" line naming each such flag.
     The screen is built from the entry before anything is written,
     then ``confirm`` asks for the one confirmation of its content
     (second-round ruling 4 of #75); only then is the entry written.
     ``confirm`` None asks at this terminal when there is one;
     without one, the screen is shown and nothing is written.
-    Returns 0 when the entry was written, 1 when it was not.
-    Raises ValueError for refused input, and what the screen raises,
+    Returns 0 when the entry was written, 1 when it was not,
+    2 without a terminal for a run that lacks a flag.
+    Raises ValueError for refused input, a question without a terminal among it,
+    and what the screen raises,
     each with the org file unchanged.
     """
     meta = Path(args.meta)
@@ -150,6 +162,19 @@ def run_init_repo(
         agent=args.agent,
         approvers=list(args.approver),
     )
+    # Point 1 of #97: the terminal is known before the first question.
+    confirm = confirm or terminal_confirm(
+        f"Write this entry into {meta / ORG_FILE}? Type yes to write: "
+    )
+    if confirm is None:
+        lacking = unanswered(meta, given)
+        if lacking:
+            print(
+                "not written: without a terminal init asks nothing, and this run"
+                f" lacks {', '.join(lacking)}: give them, or run init at a terminal"
+            )
+            return 2
+        ask = no_terminal
     draft = draft_entry(meta, org, given, run=run, ask=ask)
     with tempfile.TemporaryDirectory(prefix="pandoscope-init-") as scratch:
         member = resolve(draft.name, str(meta), draft_file(draft, Path(scratch)))
@@ -162,9 +187,6 @@ def run_init_repo(
         )
     for line in lines:
         print(line)
-    confirm = confirm or terminal_confirm(
-        f"Write this entry into {draft.org_file}? Type yes to write: "
-    )
     if confirm is None:
         print(
             "not written: init writes the entry only after one confirmation of"

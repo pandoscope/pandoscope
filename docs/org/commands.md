@@ -204,7 +204,10 @@ It then shows what the repository would get from the config as it stands:
 It asks for one confirmation of that screen.
 Only then does it write the entry into `org.yml`,
 keeping the file's comments and order.
-Without a terminal it shows the screen and writes nothing.
+Without a terminal it asks nothing.
+A run that lacks a flag for a question then ends with a `not written` line that names each such flag,
+and exits 2, as for refused input.
+A run with every flag shows the screen and writes nothing.
 
 Its last line is the `apply` command to run
 from the branch of the entry's config pull request,

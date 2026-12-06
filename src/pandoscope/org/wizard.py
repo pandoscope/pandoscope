@@ -54,6 +54,43 @@ class Given:
     approvers: list[str] = field(default_factory=list)
 
 
+def unanswered(meta: Path, given: Given) -> list[str]:
+    """
+    Return the flags whose absence would make the wizard ask; empty when none.
+
+    The agent and the approvers count only where ``meta``'s org file names none.
+    A first org file's fields the forge does not hold have no flag:
+    ``no_terminal`` refuses them when they come up.
+    """
+    org_file = meta / ORG_FILE
+    data = yaml.safe_load(org_file.read_text()) if org_file.exists() else None
+    named = data if isinstance(data, dict) else {}
+    wanted = {
+        "--name": given.name,
+        "--kind": given.kind,
+        "--purpose": given.purpose,
+        "--private or --public": given.private,
+        "--agent": given.agent or named.get("agent"),
+        "--approver": given.approvers or named.get("approvers"),
+    }
+    if given.kind == "store":
+        wanted["--store"] = given.store
+    return [flag for flag, value in wanted.items() if value is None or value == []]
+
+
+def no_terminal(prompt: str) -> str:
+    """
+    Refuse to ask ``prompt``: there is no terminal to ask at.
+
+    Raises ValueError naming the question, always.
+    """
+    msg = (
+        f"not written: init would ask {prompt.strip().rstrip(':')!r}, no flag"
+        " gives it, and there is no terminal to ask at: run init at a terminal"
+    )
+    raise ValueError(msg)
+
+
 def existing_entries(
     org: str, meta: Path, run: Run, ask: Ask
 ) -> list[dict[str, object]]:
