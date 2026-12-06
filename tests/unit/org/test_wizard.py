@@ -357,3 +357,37 @@ def test_a_templated_default_is_rendered_or_said_to_be_computed_at_stamp_time(
     assert "answer agentic_mirror_slug = NEW-mirror (the template's default)" in out
     for key in ("agentic_repo_admin", "agentic_admin_contact"):
         assert f"answer {key}: the template's default, computed at stamp time" in out
+
+
+@pytest.mark.xfail(strict=True)
+def test_without_a_terminal_init_asks_nothing_and_names_the_flags_it_lacks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Point 1 of #97: no question, and so no traceback from input()."""
+    meta = make_meta(tmp_path)
+    before = (meta / "org.yml").read_text()
+    ask = Asked()
+
+    code = init(meta, forge(), ask, "--name", "new", confirm=None)
+
+    assert code == 2
+    assert ask.prompts == []
+    assert (meta / "org.yml").read_text() == before
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last.startswith("not written:")
+    for flag in ("--kind", "--purpose", "--private or --public"):
+        assert flag in last
+    assert "--name" not in last
+
+
+@pytest.mark.xfail(strict=True)
+def test_without_a_terminal_a_field_no_flag_gives_is_refused(tmp_path: Path) -> None:
+    """A first org file's field the forge does not hold has no flag."""
+    meta, fake = make_meta(tmp_path, org_yml=None), forge()
+    fake.repos["waybill"] = LiveRepo("waybill", True, "", ["main"])
+    flags = (*ALL_FLAGS, "--agent", "helper-bot", "--approver", "human")
+
+    with pytest.raises(ValueError, match=r"purpose of o/waybill.*terminal"):
+        init(meta, fake, Asked(), *flags, confirm=None)
+
+    assert not (meta / "org.yml").exists()
