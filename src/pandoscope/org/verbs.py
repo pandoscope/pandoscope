@@ -26,6 +26,7 @@ from pandoscope.org.member import ORG_FILE, Member, resolve
 from pandoscope.org.orgconf import read_org_conf
 from pandoscope.org.records import Record, render_json, render_text
 from pandoscope.org.seed import Stamp
+from pandoscope.org.snapshotgate import default_base, snapshot_gate
 from pandoscope.org.status import status_repo
 from pandoscope.org.wizard import (
     Ask,
@@ -111,7 +112,11 @@ def run_status_snapshot(
     Returns the check's exit code.
     Raises ValueError for refused input, as ``snapshotgate.snapshot_gate``.
     """
-    raise NotImplementedError
+    base = args.base or default_base(environ)
+    report = snapshot_gate(Path(args.meta), base, git=git)
+    print(report.head)
+    print_records(report.records, as_json=False)
+    return report.code
 
 
 def run_apply_repo(

@@ -20,7 +20,6 @@ def test_the_base_defaults_to_the_branch_a_github_pull_request_merges_into() -> 
     assert default_base({}) == "origin/HEAD"
 
 
-@pytest.mark.xfail(strict=True)
 def test_it_prints_its_first_line_then_a_line_per_record(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -43,7 +42,6 @@ def test_it_prints_its_first_line_then_a_line_per_record(
     assert len(lines) == 2
 
 
-@pytest.mark.xfail(strict=True)
 def test_refused_input_exits_2_naming_why(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
