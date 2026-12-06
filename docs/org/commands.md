@@ -190,7 +190,10 @@ A plain entry takes no `--template-ref`.
 
 An **org** without an `org.yml` gets a first one,
 which lists every repository of its live listing.
-One screen asks each field that the forge does not hold.
+One screen lists each field that the first file lacks:
+each field of those repositories that the forge does not hold,
+and the agent and the approvers when no flag gives them.
+The questions then follow in that order.
 The purposes asked there go into `org.yml` only;
 setting the repositories' descriptions on the forge is a separate step.
 

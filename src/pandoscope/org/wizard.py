@@ -94,9 +94,13 @@ def no_terminal(prompt: str) -> str:
     raise ValueError(msg)
 
 
+# A field of an entry the forge does not hold: the entry, and the field's name.
+Missing = list[tuple[dict[str, object], str]]
+
+
 def existing_entries(
-    org: str, meta: Path, run: Run, ask: Ask
-) -> list[dict[str, object]]:
+    org: str, meta: Path, run: Run
+) -> tuple[list[dict[str, object]], Missing]:
     """
     Return an org file entry for every repository of ``org``'s live listing.
 
@@ -104,7 +108,8 @@ def existing_entries(
     the purpose from the description, the visibility,
     the kind from the stamp's ``.copier-answers.agentic.yml`` (``plain`` without one),
     and ``direct_pushes`` from a ``protect-main`` entry of the confs that leaves it out.
-    The fields that cannot be derived are listed on one screen, then asked.
+    Returns the entries, and each field the forge does not hold,
+    which ``first_org_file`` asks.
     Raises what ``run`` raises.
     """
     pages = json.loads(
@@ -119,7 +124,7 @@ def existing_entries(
         if rule.kind == "ruleset" and rule.name == GATE_RULESET
     ]
     entries: list[dict[str, object]] = []
-    missing: list[tuple[dict[str, object], str]] = []
+    missing: Missing = []
     for item in (item for page in pages for item in page):
         name = item["name"]
         entry: dict[str, object] = {"name": name}
@@ -134,20 +139,52 @@ def existing_entries(
         if gates and not any(admits(rule.scope, name) for rule in gates):
             entry["direct_pushes"] = True
         entries.append(entry)
-    if missing:
+    return entries, missing
+
+
+def first_org_file(
+    org: str, meta: Path, name: str, given: Given, *, run: Run, ask: Ask
+) -> dict[str, Any]:
+    """
+    Return the content of ``org``'s first org file, before the new entry.
+
+    It lists ``existing_entries``. Every field it lacks is listed on one screen,
+    the entries' fields the forge does not hold and the agent and approvers
+    ``given`` leaves open, then asked in that order (point 6 of #97, as #77 says).
+    Raises ValueError, before any question, when ``name`` is on the forge already;
+    and what ``run`` raises.
+    """
+    entries, missing = existing_entries(org, meta, run)
+    if name.lower() in [str(entry["name"]).lower() for entry in entries]:
+        msg = f"{org}/{name} exists on the forge already; pick another name"
+        raise ValueError(msg)
+    data: dict[str, Any] = {
+        "org": org,
+        "agent": given.agent,
+        "approvers": given.approvers or None,
+        "repos": entries,
+    }
+    wanted = [field for field in ("agent", "approvers") if not data[field]]
+    if missing or wanted:
         print(f"The first {ORG_FILE} lists every repository of {org};")
         print("the forge does not hold these fields, asked next:")
-        for entry, wanted in missing:
-            print(f"  {org}/{entry['name']}: {wanted}")
-        if any(wanted == "purpose" for _, wanted in missing):
+        for entry, field_name in missing:
+            print(f"  {org}/{entry['name']}: {field_name}")
+        for field_name in wanted:
+            print(f"  {ORG_FILE}: {field_name}")
+        if any(field_name == "purpose" for _, field_name in missing):
             # Finding 10 (c) of the trial of #86: the forge keeps its descriptions.
             print(
                 f"the answers go into {ORG_FILE} only; setting the repositories'"
                 " descriptions on the forge is a separate step"
             )
-        for entry, wanted in missing:
-            entry[wanted] = ask(f"{wanted} of {org}/{entry['name']}: ").strip()
-    return entries
+    for entry, field_name in missing:
+        entry[field_name] = ask(f"{field_name} of {org}/{entry['name']}: ").strip()
+    if "agent" in wanted:
+        data["agent"] = _ask_agent(ask)
+    if "approvers" in wanted:
+        data["approvers"] = _ask_approvers(ask)
+    return data
 
 
 @dataclass(frozen=True)
@@ -177,8 +214,7 @@ def draft_entry(
 
     Writes nothing: ``write_draft`` writes it once its screen was confirmed
     (second-round ruling 4 of #75).
-    Without an org file, the first one lists ``existing_entries`` too,
-    with the agent and approvers asked.
+    Without an org file, the first one is ``first_org_file``'s.
     Raises ValueError, before any question, for an ``--agent`` or ``--approver``
     other than the org file names (``_refuse_named``);
     for a name the org file lists,
@@ -197,18 +233,12 @@ def draft_entry(
         msg = f"{org_file} lists {name!r} already; status and apply act on it as it is"
         raise ValueError(msg)
     if before is None:
-        existing = existing_entries(org, meta, run, ask)
-        if name.lower() in [str(entry["name"]).lower() for entry in existing]:
-            msg = f"{org}/{name} exists on the forge already; pick another name"
-            raise ValueError(msg)
-        data = {"org": org, "agent": None, "approvers": None, "repos": existing}
+        data = first_org_file(org, meta, name, given, run=run, ask=ask)
     data["repos"].append(_new_entry(given, name, ask))
     if not data.get("agent"):
-        data["agent"] = given.agent or ask("agent login the org's sessions act as: ")
+        data["agent"] = given.agent or _ask_agent(ask)
     if not data.get("approvers"):
-        data["approvers"] = given.approvers or _logins(
-            ask("approvers (comma-separated logins): ")
-        )
+        data["approvers"] = given.approvers or _ask_approvers(ask)
     out = io.StringIO()
     _round_trip().dump(data, out)
     draft = Draft(name, out.getvalue(), org_file)
@@ -307,7 +337,12 @@ def _new_entry(given: Given, name: str, ask: Ask) -> dict[str, object]:
     return entry
 
 
-def _logins(answer: str) -> list[str]:
+def _ask_agent(ask: Ask) -> str:
+    return ask("agent login the org's sessions act as: ").strip()
+
+
+def _ask_approvers(ask: Ask) -> list[str]:
+    answer = ask("approvers (comma-separated logins): ")
     return [login.strip() for login in answer.split(",") if login.strip()]
 
 

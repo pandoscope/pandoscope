@@ -464,7 +464,6 @@ def test_a_template_ref_for_a_plain_entry_is_refused(tmp_path: Path) -> None:
     assert (meta / "org.yml").read_text() == before
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_first_org_file_lists_every_field_it_lacks_on_one_screen_then_asks(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
