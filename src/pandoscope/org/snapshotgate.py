@@ -99,7 +99,8 @@ def _judge(
     ``newest`` is its newest config commit.
     MISSING when its snapshot is not one of them, or the head lacks it;
     MISSING when the snapshot is not from a finished apply (``_unfinished``);
-    MISSING when the config it records is not ``newest``.
+    MISSING when the config commit (``config_of``) of the commit it records
+    is not ``newest``.
     Raises ValueError when the snapshot holds no mapping.
     """
     path = f"{SNAPSHOT_DIR}/{name}.yml"
@@ -120,7 +121,9 @@ def _judge(
         )
         return Record(what, "MISSING", text)
     recorded = str(taken.get("config")) if isinstance(taken, dict) else "none"
-    if recorded != newest:
+    # apply records the commit it runs at, which may change no config
+    # (a refusal's snapshot commit before the rerun): it counts for its config.
+    if config_of(meta, recorded, git) != newest:
         text = (
             f"{path} records config {recorded[:12]}, not the pull request's"
             f" newest config commit {(newest or 'none')[:12]}:"
