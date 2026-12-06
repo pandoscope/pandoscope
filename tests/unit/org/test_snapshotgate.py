@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from pandoscope.org import snapshot
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.snapshotgate import GateReport, snapshot_gate
@@ -268,3 +270,19 @@ def test_a_settings_file_change_is_a_note(tmp_path: Path) -> None:
     [record] = report.records
     assert (record.what, record.state) == ("scripts/repo-settings.conf", "NOTE")
     assert "the org's settings files changed" in record.text
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_change_of_the_org_files_approvers_is_a_note(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    org_file = meta / "org.yml"
+    org_file.write_text(org_file.read_text().replace("[human]", "[human, other]"))
+    commit_all(meta, "feat: a second approver")
+
+    report = gate(meta)
+
+    assert report.code == 0
+    [record] = report.records
+    assert (record.what, record.state) == ("org.yml", "NOTE")
+    assert "the org file's approvers changed" in record.text
