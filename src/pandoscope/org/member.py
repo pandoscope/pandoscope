@@ -25,6 +25,8 @@ from pandoscope.org.planfile import (
 )
 
 ORG_FILE = "org.yml"
+# What a config commit changes: the org file, or meta's reconcilers and their confs.
+CONFIG_PATHS = (ORG_FILE, "scripts/")
 STANDALONE_TICKET = "pandoscope/pandoscope#79"
 
 
@@ -179,3 +181,34 @@ def config_commit(meta: Path, git: Run) -> ConfigCommit:
             raise
         return ConfigCommit(sha, default, on_default=False)
     return ConfigCommit(sha, default, on_default=True)
+
+
+def config_of(meta: Path, rev: str, git: Run) -> str | None:
+    """
+    Return the config commit of ``rev`` in ``meta``: the newest that changed config.
+
+    That is ``rev`` itself, or the newest commit before it, following first
+    parents, that changes a path of ``CONFIG_PATHS``; a merge counts by what
+    it changes against its first parent.
+    A commit that changes no config, such as a snapshot's, has the config
+    commit before it, so the config of two commits is the same exactly when
+    their config commits are.
+    None when no commit up to ``rev`` changed config.
+    Raises what ``git`` raises, for a ``rev`` that names no commit too.
+    """
+    found = git(
+        [
+            "git",
+            "-C",
+            str(meta),
+            "log",
+            "--first-parent",
+            "-1",
+            "--format=%H",
+            rev,
+            "--",
+            *CONFIG_PATHS,
+        ],
+        None,
+    ).strip()
+    return found or None

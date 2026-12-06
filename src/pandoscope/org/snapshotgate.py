@@ -19,7 +19,7 @@ from pathlib import Path
 import yaml
 
 from pandoscope.org.forge import Run
-from pandoscope.org.member import ORG_FILE
+from pandoscope.org.member import ORG_FILE, config_of
 from pandoscope.org.plan import Repo
 from pandoscope.org.planfile import read_plan
 from pandoscope.org.records import VERIFIED, Record, exit_code
@@ -71,23 +71,35 @@ def snapshot_gate(meta: Path, base: str, *, git: Run) -> GateReport:
     assert after is not None  # noqa: S101 - refused with its test
     before = _org_file_at(meta, start, git)
     paths = _git(meta, git, "diff", "--name-only", start, head).splitlines()
+    newest = config_of(meta, head, git)
     records = [
-        _judge(meta, f"{after.org}/{name}", name, how, paths, git)
+        _judge(meta, f"{after.org}/{name}", name, how, paths, newest, git)
         for name, how in _changed(before, after)
     ]
-    first = f"{meta}: pull request {start[:12]}..{head[:12]}, merging into {base}"
+    first = (
+        f"{meta}: pull request {start[:12]}..{head[:12]}, merging into {base};"
+        f" newest config commit {(newest or 'none')[:12]}"
+    )
     return GateReport(first, records, exit_code(VERIFIED, records))
 
 
 def _judge(
-    meta: Path, what: str, name: str, how: str, paths: list[str], git: Run
+    meta: Path,
+    what: str,
+    name: str,
+    how: str,
+    paths: list[str],
+    newest: str | None,
+    git: Run,
 ) -> Record:
     """
     Return the record of the entry ``name``, which the pull request ``how`` names.
 
-    ``paths`` are the paths the pull request changes.
+    ``paths`` are the paths the pull request changes;
+    ``newest`` is its newest config commit.
     MISSING when its snapshot is not one of them, or the head lacks it;
-    MISSING when the snapshot is not from a finished apply (``_unfinished``).
+    MISSING when the snapshot is not from a finished apply (``_unfinished``);
+    MISSING when the config it records is not ``newest``.
     Raises ValueError when the snapshot holds no mapping.
     """
     path = f"{SNAPSHOT_DIR}/{name}.yml"
@@ -104,6 +116,14 @@ def _judge(
     if unfinished:
         text = (
             f"{path} is from {unfinished}, not from a finished apply:"
+            f" run {apply} again from its branch and push the snapshot it writes"
+        )
+        return Record(what, "MISSING", text)
+    recorded = str(taken.get("config")) if isinstance(taken, dict) else "none"
+    if recorded != newest:
+        text = (
+            f"{path} records config {recorded[:12]}, not the pull request's"
+            f" newest config commit {(newest or 'none')[:12]}:"
             f" run {apply} again from its branch and push the snapshot it writes"
         )
         return Record(what, "MISSING", text)
