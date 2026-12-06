@@ -18,6 +18,8 @@ PASS_DIR = Path(__file__).parent / "tasks" / "implementer"
 # DECISION: the composer states which subject each pass works on,
 # here and nowhere else: a first build an issue, a fix round a pull request.
 # git tells the two apart; the order check knows only the number.
+# The table stays until pandoscope/pandoscope#66 replaces it; a test holds
+# it to the pass files, and docs/compose.md tells the reader of the line.
 WORKS_ON_A_PULL_REQUEST = {"build": False, "fix": True}
 DISPOSITIONS = Path(WAYBILL) / "dispositions"
 
