@@ -21,17 +21,24 @@ import yaml
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, SETTINGS_DIR, config_of
 from pandoscope.org.plan import Repo
-from pandoscope.org.planfile import read_plan
+from pandoscope.org.planfile import read_agent, read_approvers, read_own_entries
 from pandoscope.org.records import VERIFIED, Record, exit_code
 from pandoscope.org.snapshot import SNAPSHOT_DIR, committed
 
 
 @dataclass(frozen=True)
 class OrgFile:
-    """The org file at one commit: the org it names and its entries by name."""
+    """
+    The org file at one commit.
+
+    ``org`` is the org it names, ``entries`` each entry by name as it reads
+    by itself (``read_own_entries``); ``approvers`` and ``agent`` its other keys.
+    """
 
     org: str
     entries: dict[str, Repo]
+    approvers: list[str]
+    agent: str | None
 
 
 @dataclass(frozen=True)
@@ -76,6 +83,7 @@ def snapshot_gate(meta: Path, base: str, *, git: Run) -> GateReport:
         _judge(meta, f"{after.org}/{name}", name, how, paths, newest, git)
         for name, how in _changed(before, after)
     ]
+    records += _org_keys_note(before, after)
     records += [_settings_note(path) for path in paths if path.startswith(SETTINGS_DIR)]
     first = (
         f"{meta}: pull request {start[:12]}..{head[:12]}, merging into {base};"
@@ -144,6 +152,33 @@ def _judge(
         f" the pull request {how}"
     )
     return Record(what, "OK", text)
+
+
+def _org_keys_note(before: OrgFile | None, after: OrgFile) -> list[Record]:
+    """
+    Return the NOTE of a change of the org file's approvers or agent, if any.
+
+    Neither is a field of an entry: each applies to every repository,
+    as a settings file does, so the check notes it as it notes one.
+    """
+    if before is None:
+        return []
+    keys = [
+        key
+        for key, old, new in (
+            ("approvers", before.approvers, after.approvers),
+            ("agent", before.agent, after.agent),
+        )
+        if old != new
+    ]
+    if not keys:
+        return []
+    text = (
+        f"the org file's {' and '.join(keys)} changed; this check requires no"
+        " snapshot for that: run `pandoscope apply repo <name> --meta <checkout>`"
+        " for each repository it applies to"
+    )
+    return [Record(ORG_FILE, "NOTE", text)]
 
 
 def _settings_note(path: str) -> Record:
@@ -254,8 +289,9 @@ def _org_file_at(meta: Path, rev: str, git: Run) -> OrgFile | None:
         path = Path(scratch) / ORG_FILE
         path.write_text(text)
         try:
-            plan = read_plan(path, org)
+            entries = read_own_entries(path, org)
+            approvers, agent = read_approvers(path), read_agent(path)
         except ValueError as error:
             msg = f"{ORG_FILE} at {rev} in {meta}: {error}"
             raise ValueError(msg) from error
-    return OrgFile(org, {repo.name: repo for repo in plan})
+    return OrgFile(org, entries, approvers, agent)
