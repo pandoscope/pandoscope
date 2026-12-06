@@ -297,7 +297,6 @@ def test_a_base_git_does_not_know_is_refused_naming_the_fetch(tmp_path: Path) ->
     assert "fetch it" in str(refused.value)
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_head_without_an_org_file_is_refused(tmp_path: Path) -> None:
     meta = make_meta(tmp_path, org_yml=None)
     on_branch(meta)

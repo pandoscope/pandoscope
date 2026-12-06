@@ -70,12 +70,17 @@ def snapshot_gate(meta: Path, base: str, *, git: Run) -> GateReport:
     1 naming each entry whose snapshot is missing, older than its config
     or not from a finished ``apply``.
     Raises ValueError for refused input: a ``base`` git does not know,
-    or an org file that does not hold a valid plan.
+    a head without an org file, or an org file that does not hold a valid plan.
     """
     head = _git(meta, git, "rev-parse", "HEAD")
     start = _merge_base(meta, base, head, git)
     after = _org_file_at(meta, head, git)
-    assert after is not None  # noqa: S101 - refused with its test
+    if after is None:
+        msg = (
+            f"{meta} has no {ORG_FILE} at {head[:12]}:"
+            " status snapshot checks a checkout of an org's config repository"
+        )
+        raise ValueError(msg)
     before = _org_file_at(meta, start, git)
     paths = _git(meta, git, "diff", "--name-only", start, head).splitlines()
     newest = config_of(meta, head, git)
