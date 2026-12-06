@@ -241,3 +241,44 @@ def test_a_loosely_written_org_file_is_refused_naming_the_key(
 ) -> None:
     with pytest.raises(ValueError, match=named):
         read_plan(plan_file(tmp_path, text), "o")
+
+
+PINNED = """\
+org: o
+approvers: [human]
+repos:
+  - name: app
+    kind: code
+    purpose: The app.
+    template_ref: v5.0.2
+  - name: helper
+    kind: code
+    purpose: The helper.
+"""
+
+
+@pytest.mark.xfail(strict=True)
+def test_an_entry_names_the_template_ref_it_is_stamped_at(tmp_path: Path) -> None:
+    """Point 5 of #97: the entry, not a flag, names the ref."""
+    repos = by_name(read_plan(plan_file(tmp_path, PINNED), "o"))
+    assert repos["app"].template_ref == "v5.0.2"
+    assert repos["helper"].template_ref is None
+
+
+@pytest.mark.xfail(strict=True)
+@pytest.mark.parametrize("ref", ["", "-x", "v1 2", "a..b", "v1~1", 5])
+def test_a_template_ref_git_would_not_read_as_a_ref_is_refused(
+    tmp_path: Path, ref: object
+) -> None:
+    text = PINNED.replace("template_ref: v5.0.2", f"template_ref: {ref!r}")
+    with pytest.raises(ValueError, match="has template_ref="):
+        read_plan(plan_file(tmp_path, text), "o")
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_template_ref_on_a_plain_entry_is_refused(tmp_path: Path) -> None:
+    text = PINNED.replace(
+        "kind: code\n    purpose: The app.", "kind: plain\n    purpose: The app."
+    )
+    with pytest.raises(ValueError, match="only a stamped entry"):
+        read_plan(plan_file(tmp_path, text), "o")
