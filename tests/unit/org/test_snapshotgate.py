@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from pandoscope.org import snapshot
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.snapshotgate import GateReport, snapshot_gate
@@ -148,3 +150,32 @@ def test_a_snapshot_older_than_the_newest_config_commit_fails(tmp_path: Path) ->
         f"records config {first[:12]}, not the pull request's newest config commit"
         f" {newest[:12]}"
     ) in record.text
+
+
+@pytest.mark.xfail(strict=True)
+def test_an_apply_rerun_after_a_committed_refusal_passes(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    config = add_entry(meta)
+    refused = take(meta, "app", config, by="refusal", steps=[])
+    take(meta, "app", refused)
+
+    report = gate(meta)
+
+    assert report.code == 0
+    assert [record.state for record in report.records] == ["OK"]
+
+
+@pytest.mark.xfail(strict=True)
+def test_an_apply_at_a_commit_that_changes_no_config_passes(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    add_entry(meta)
+    (meta / "README.md").write_text("The org's config.\n")
+    readme = commit_all(meta, "docs: a readme")
+    take(meta, "app", readme)
+
+    report = gate(meta)
+
+    assert report.code == 0
+    assert [record.state for record in report.records] == ["OK"]
