@@ -389,3 +389,37 @@ def test_without_a_terminal_a_field_no_flag_gives_is_refused(tmp_path: Path) -> 
         init(meta, fake, Asked(), *flags, confirm=None)
 
     assert not (meta / "org.yml").exists()
+
+
+@pytest.mark.xfail(strict=True)
+@pytest.mark.parametrize(
+    ("flag", "field"),
+    [(("--agent", "other-bot"), "agent"), (("--approver", "someone"), "approvers")],
+)
+def test_a_flag_for_what_the_org_file_names_is_refused_and_the_file_s_value_stands(
+    tmp_path: Path, flag: tuple[str, str], field: str
+) -> None:
+    """Point 2 of #97: the flag was ignored silently."""
+    meta = make_meta(tmp_path)
+    before = (meta / "org.yml").read_text()
+    ask = Asked()
+
+    with pytest.raises(ValueError, match=rf"{flag[0]} {flag[1]} refused") as refused:
+        init(meta, forge(), ask, *ALL_FLAGS, *flag)
+
+    assert f"names {field}" in str(refused.value)
+    assert "stands" in str(refused.value)
+    assert ask.prompts == []
+    assert (meta / "org.yml").read_text() == before
+
+
+def test_a_flag_that_equals_what_the_org_file_names_changes_nothing(
+    tmp_path: Path,
+) -> None:
+    meta = make_meta(tmp_path)
+    flags = ("--agent", "helper-bot", "--approver", "human")
+
+    assert init(meta, forge(), Asked(), *ALL_FLAGS, *flags) == 0
+
+    data = yaml.safe_load((meta / "org.yml").read_text())
+    assert (data["agent"], data["approvers"]) == ("helper-bot", ["human"])
