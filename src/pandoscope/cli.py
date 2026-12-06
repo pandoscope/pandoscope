@@ -16,7 +16,12 @@ from pandoscope.org.command import (
     run_org_release_bot,
     run_org_sync,
 )
-from pandoscope.org.verbs import run_apply_repo, run_init_repo, run_status_repo
+from pandoscope.org.verbs import (
+    run_apply_repo,
+    run_init_repo,
+    run_status_repo,
+    run_status_snapshot,
+)
 from pandoscope.reinset.compose import Composition, compose, declare
 from pandoscope.reinset.order import (
     ShortcodeError,
@@ -173,6 +178,8 @@ def add_verb_parsers(
         add_reconcile_options(
             repo, board_help="refused: the org's own settings files name the board"
         )
+        if verb == "status":
+            add_snapshot_parser(verb_sub)
         if verb == "apply":
             repo.add_argument(
                 "--force",
@@ -180,6 +187,28 @@ def add_verb_parsers(
                 help="the principal's override: write although a check on the config"
                 " pull request's head is not green; names each check it overrode",
             )
+
+
+def add_snapshot_parser(
+    verb_sub: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """Add ``status snapshot``: the config pull request's check for its snapshots."""
+    gate = verb_sub.add_parser(
+        "snapshot",
+        help="a config pull request's check: every entry it adds or changes carries"
+        " the snapshot of a finished apply of its newest config; reads git only",
+    )
+    gate.add_argument(
+        "--meta",
+        required=True,
+        help="checkout of the org's config repository, at the pull request's head",
+    )
+    gate.add_argument(
+        "--base",
+        default=None,
+        help="the ref the pull request merges into (default: origin/$GITHUB_BASE_REF"
+        " when GitHub Actions sets it, else origin/HEAD)",
+    )
 
 
 def add_reconcile_options(parser: argparse.ArgumentParser, *, board_help: str) -> None:
@@ -430,6 +459,8 @@ def run_verb(args: argparse.Namespace) -> int:
     """
     if args.command == "init":
         return run_init_repo(args)
+    if args.command == "status" and args.kind == "snapshot":
+        return run_status_snapshot(args)
     if args.command == "status":
         return run_status_repo(args)
     return run_apply_repo(args)

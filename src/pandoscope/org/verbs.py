@@ -1,5 +1,7 @@
 """
-The verb-first repo commands: ``init repo``, ``status repo``, ``apply repo`` (#77).
+The verb-first commands: ``init``, ``status`` and ``apply repo``, ``status snapshot``.
+
+``status snapshot`` is the config pull request's check (#88); the rest is #77.
 
 Parsed arguments in, printed records out, the exit code back
 (``records`` names the codes).
@@ -8,9 +10,10 @@ Parsed arguments in, printed records out, the exit code back
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -93,6 +96,22 @@ def run_status_repo(
     printer(member, as_json=args.json)(report.head, [])
     print_records(report.records, as_json=args.json)
     return report.code
+
+
+def run_status_snapshot(
+    args: argparse.Namespace,
+    *,
+    git: forge.Run = forge.run,
+    environ: Mapping[str, str] = os.environ,
+) -> int:
+    """
+    Run ``status snapshot`` for parsed ``args``; print its first line and records.
+
+    ``--base`` defaults as ``snapshotgate.default_base`` says, from ``environ``.
+    Returns the check's exit code.
+    Raises ValueError for refused input, as ``snapshotgate.snapshot_gate``.
+    """
+    raise NotImplementedError
 
 
 def run_apply_repo(
