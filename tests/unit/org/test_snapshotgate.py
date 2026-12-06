@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from pandoscope.org import snapshot
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.snapshotgate import GateReport, snapshot_gate
@@ -175,3 +177,18 @@ def test_an_apply_at_a_commit_that_changes_no_config_passes(tmp_path: Path) -> N
 
     assert report.code == 0
     assert [record.state for record in report.records] == ["OK"]
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_snapshot_of_a_commit_the_checkout_lacks_fails(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    add_entry(meta)
+    take(meta, "app", "0123456789abcdef0123456789abcdef01234567")
+
+    report = gate(meta)
+
+    assert report.code == 1
+    [record] = report.records
+    assert (record.what, record.state) == ("o/app", "MISSING")
+    assert "records config 0123456789ab, which this checkout lacks" in record.text
