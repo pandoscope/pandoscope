@@ -57,8 +57,12 @@ def default_base(environ: Mapping[str, str]) -> str:
     ``origin/$GITHUB_BASE_REF`` in a GitHub Actions ``pull_request`` run,
     which sets that variable to the pull request's base branch;
     else ``origin/HEAD``, the config repository's default branch.
+    Outside such a run GitHub Actions sets the variable empty.
     """
-    raise NotImplementedError
+    branch = environ.get("GITHUB_BASE_REF", "")
+    if branch:
+        return f"origin/{branch}"
+    return "origin/HEAD"
 
 
 def snapshot_gate(meta: Path, base: str, *, git: Run) -> GateReport:
