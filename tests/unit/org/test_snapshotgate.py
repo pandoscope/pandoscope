@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from pandoscope.org import snapshot
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.snapshotgate import GateReport, snapshot_gate
@@ -66,3 +68,38 @@ def test_an_added_entry_with_the_snapshot_of_its_config_passes(tmp_path: Path) -
     assert [(record.what, record.state) for record in report.records] == [
         ("o/app", "OK")
     ]
+
+
+@pytest.mark.xfail(strict=True)
+def test_an_added_entry_without_its_snapshot_fails_naming_it(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    add_entry(meta)
+
+    report = gate(meta)
+
+    assert report.code == 1
+    [record] = report.records
+    assert (record.what, record.state) == ("o/app", "MISSING")
+    assert "snapshot/app.yml is not part of the pull request" in record.text
+    assert "pandoscope apply repo app" in record.text
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_snapshot_the_base_already_holds_is_not_part_of_the_pull_request(
+    tmp_path: Path,
+) -> None:
+    meta = make_meta(tmp_path)
+    take(meta, "lean", git(meta, "rev-parse", "HEAD"))
+    git(meta, "push", "-q", "origin", "main")
+    on_branch(meta)
+    org_file = meta / "org.yml"
+    org_file.write_text(org_file.read_text().replace("A trial project.", "Lean."))
+    commit_all(meta, "feat: reword lean's purpose")
+
+    report = gate(meta)
+
+    assert report.code == 1
+    [record] = report.records
+    assert (record.what, record.state) == ("o/lean", "MISSING")
+    assert "snapshot/lean.yml is not part of the pull request" in record.text
