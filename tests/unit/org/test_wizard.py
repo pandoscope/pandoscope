@@ -391,7 +391,6 @@ def test_without_a_terminal_a_field_no_flag_gives_is_refused(tmp_path: Path) -> 
     assert not (meta / "org.yml").exists()
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("flag", "field"),
     [(("--agent", "other-bot"), "agent"), (("--approver", "someone"), "approvers")],

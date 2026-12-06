@@ -180,6 +180,9 @@ pandoscope init repo --meta ~/src/meta --name my-repo --kind code \
 It asks only what the flags and the org file leave open:
 the name, kind, purpose and visibility,
 and the agent login when the org file names none.
+It refuses `--agent` and `--approver` when the org file names another agent or other approvers.
+The file's value stands.
+Change it in the file itself, in a config pull request.
 
 An **org** without an `org.yml` gets a first one,
 which lists every repository of its live listing.

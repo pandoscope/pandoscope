@@ -176,7 +176,9 @@ def draft_entry(
     (second-round ruling 4 of #75).
     Without an org file, the first one lists ``existing_entries`` too,
     with the agent and approvers asked.
-    Raises ValueError for a name the org file lists,
+    Raises ValueError, before any question, for an ``--agent`` or ``--approver``
+    other than the org file names (``_refuse_named``);
+    for a name the org file lists,
     a kind outside the kinds, or content ``read_plan`` refuses.
     """
     org_file = meta / ORG_FILE
@@ -185,6 +187,7 @@ def draft_entry(
     if before is not None:
         read_plan(org_file, org)
         data = _round_trip().load(before)
+        _refuse_named(org_file, data, given)
     name = given.name or ask("name: ").strip()
     listed = [str(entry["name"]).lower() for entry in data.get("repos", [])]
     if name.lower() in listed:
@@ -211,6 +214,37 @@ def draft_entry(
         read_plan(draft_file(draft, Path(scratch)), org)
         read_agent(draft_file(draft, Path(scratch)))
     return draft
+
+
+def _refuse_named(org_file: Path, data: dict[str, Any], given: Given) -> None:
+    """
+    Refuse a flag for the agent or the approvers that ``org_file`` names otherwise.
+
+    The file's value stands: the org's agent and approvers change in the
+    org file, through a config pull request, never as a side effect of a new entry.
+    A flag equal to the file's value changes nothing and is accepted
+    (the approvers in any order).
+    Raises ValueError naming the flag, the file's value and where to change it.
+    """
+    named_agent = data.get("agent")
+    named_approvers = [str(login) for login in data.get("approvers") or []]
+    refused = []
+    if named_agent and given.agent and given.agent != named_agent:
+        refused.append((f"--agent {given.agent}", "agent", str(named_agent)))
+    if (
+        named_approvers
+        and given.approvers
+        and sorted(given.approvers) != sorted(named_approvers)
+    ):
+        flags = " ".join(f"--approver {login}" for login in given.approvers)
+        refused.append((flags, "approvers", ", ".join(named_approvers)))
+    if refused:
+        said = "; ".join(
+            f"{flags} refused: {org_file} names {field} {value}, which stands"
+            for flags, field, value in refused
+        )
+        msg = f"{said}; change it in {org_file} itself, in a config pull request"
+        raise ValueError(msg)
 
 
 def draft_file(draft: Draft, directory: Path) -> Path:
