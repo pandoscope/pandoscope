@@ -25,6 +25,7 @@ class Repo:
     empty means the repo is created but not stamped.
     ``direct_pushes`` marks a repo that takes pushes to main by design,
     so the reconcilers leave it out of branch protection and the merge bot.
+    ``template_ref`` is the template ref its entry names; None where it names none.
     """
 
     name: str
@@ -32,6 +33,7 @@ class Repo:
     answers: dict[str, str] = field(default_factory=dict)
     private: bool = True
     direct_pushes: bool = False
+    template_ref: str | None = None
 
     @property
     def stamped(self) -> bool:
