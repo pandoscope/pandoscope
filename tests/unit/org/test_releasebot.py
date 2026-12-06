@@ -376,9 +376,11 @@ def test_the_page_file_is_utf8_whatever_the_locale(tmp_path: Path) -> None:
         "PYTHONUTF8": "0",
         "TMPDIR": str(tmp_path),
     }
+    # The escape reaches the child as ASCII: under this locale Linux cannot
+    # decode a command line that holds the character itself.
     script = (
         "from pandoscope.org.releasebot import page_file; "
-        "print(page_file('<p>\u2026</p>'))"
+        "print(page_file('<p>\\u2026</p>'))"
     )
     done = subprocess.run(  # noqa: S603 - the test's own interpreter
         [sys.executable, "-c", script],

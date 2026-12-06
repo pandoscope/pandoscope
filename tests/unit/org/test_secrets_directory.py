@@ -129,9 +129,11 @@ def test_the_key_is_flushed_to_the_drive_on_macos(
 ) -> None:
     flushed: list[int] = []
     real_fcntl = fcntl.fcntl
+    # Read by name: the constant exists on macOS only, also for the type check.
+    full_fsync = getattr(fcntl, "F_FULLFSYNC", None)
 
     def fcntl_spy(fd: int, cmd: int, *args: object) -> object:
-        if cmd == fcntl.F_FULLFSYNC:
+        if cmd == full_fsync:
             flushed.append(fd)
         return real_fcntl(fd, cmd, *args)  # type: ignore[call-overload]
 
