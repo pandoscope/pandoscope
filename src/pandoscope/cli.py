@@ -357,6 +357,11 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as error:
             print(f"error: {error}", file=sys.stderr)
             return 2
+        except RuntimeError as error:
+            # Point 3 of #97: a forge call failed where nothing handles it,
+            # so the run could not check or finish (ruling 6 of #75: exit 3).
+            print(f"error: {error}", file=sys.stderr)
+            return 3
     if args.command == "org":
         try:
             return run_org(args)

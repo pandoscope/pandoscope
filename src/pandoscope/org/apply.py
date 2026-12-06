@@ -89,7 +89,8 @@ def apply_repo(
     naming each one. It overrides nothing else and reaches no reconciler.
     A plan without a change needs no approval.
     The snapshot is written at the end, also when a step failed,
-    with the steps that ran, and its commit message is prepared.
+    with the steps that ran, and its commit message is prepared;
+    a read of live that fails after the writes is a FAILED snapshot, exit 1.
     The commands that commit it make the commit the org's agent's, signed,
     as the stamp is; where the agent's signing is not set up, their record
     is MANUAL and names the setup first.
@@ -221,6 +222,8 @@ def apply_repo(
             show("snapshot", [ready])
             shown = [*shown, ready]
         return exit_code(VERIFIED, shown)
+    # Read before the writes, so the only read after them is the snapshot's.
+    agent = _as_agent(member, run=run, git=git)
     reports = _apply(
         member,
         run=run,
@@ -233,13 +236,19 @@ def apply_repo(
     result = from_steps(full, reports, planned=False)
     # Second-round findings 1 and 8: the snapshot of what it acted on,
     # also when a step failed, with the steps that ran.
-    after = snapshot.take(member.org, name, run)
+    try:
+        after = snapshot.take(member.org, name, run)
+    except RuntimeError as error:
+        # Point 3 of #97: the writes ran, and live cannot be read after them.
+        reason = str(error).splitlines()[-1].removeprefix("stderr:").strip()
+        text = f"not taken, the read of live after the run failed: {reason}"
+        show("result", [*result, Record(f"{full} snapshot", "FAILED", text)])
+        return 1
     result = [*unread_records(member, after), *_untaken(result, after, name)]
     steps = [f"{report.step} {report.state}" for report in reports]
     taken = {"by": "apply", "config": commit.sha, "at": at, "login": login}
     path = snapshot.write(meta, name, after, {**taken, "steps": steps})
     message = _message(f"{full} after apply of config {commit.sha[:12]}", result)
-    agent = _as_agent(member, run=run, git=git)
     result = [*result, _ready_onto(meta, path, message, git, pull, agent)]
     show("result", result)
     return exit_code(VERIFIED, result)

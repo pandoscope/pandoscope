@@ -59,6 +59,11 @@ The first line of `status` names it.
 
 An `UNREAD` line alone exits 3.
 
+A call to the forge can fail where no record can say so.
+The command then prints `error:` with the cause, and exits 3.
+`init repo` exits the same way.
+In `status`, a failed read of the forge grades the report from the snapshot instead.
+
 ## `--json`
 
 Both commands take `--json`.

@@ -228,7 +228,6 @@ def test_without_an_org_file_or_a_pull_request_adding_one_init_is_named(
 BAD_GATEWAY = "command failed (exit 1): gh api\nstderr: Bad Gateway (HTTP 502)"
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_status_whose_read_fails_after_the_caller_lookup_exits_3(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -251,7 +250,6 @@ def test_a_status_whose_read_fails_after_the_caller_lookup_exits_3(
     assert "o/lean: live not read: Bad Gateway (HTTP 502)" in lines
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("argv", "target"),
     [
@@ -281,7 +279,6 @@ def test_a_failed_forge_call_is_an_error_line_and_exit_3_not_a_traceback(
     assert "Traceback" not in err
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_read_that_fails_after_apply_wrote_is_a_failed_snapshot_and_exit_1(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

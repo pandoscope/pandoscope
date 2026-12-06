@@ -37,6 +37,7 @@ from pandoscope.org.member import (
     config_commit,
     entry_committed,
 )
+from pandoscope.org.orgconf import OrgConf
 from pandoscope.org.ownreconcile import needs, own_conf, reconcile_step
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Exec, require_narrowing
@@ -95,8 +96,8 @@ def status_repo(
     is UNREAD and grades the report not verified, naming what was not read.
     Raises ValueError, before any forge call, for a config checkout whose
     reconcilers do not declare the contract (``reconcile.require_narrowing``);
-    what the steps raise, except a failed read of the caller,
-    which grades the report from the snapshot.
+    what the steps raise but a RuntimeError: a failed read of live,
+    the caller's or a later one, grades the report from the snapshot.
     """
     commit = config_commit(member.meta, git)
     conf = own_conf(member.meta, member.org)
@@ -108,13 +109,45 @@ def status_repo(
         head += f", with the entry in {ORG_FILE} not committed yet"
     try:
         login = forge.caller(run)
+        return _against_live(
+            member,
+            conf,
+            head,
+            login,
+            run=run,
+            git=git,
+            exec_=exec_,
+            template_ref=template_ref,
+            workdir=workdir,
+        )
     except RuntimeError as error:
-        # DECISION:FALLBACK — live cannot be read (no forge credential, offline).
+        # DECISION:FALLBACK — live cannot be read (no forge credential, offline),
+        # or a read fails after the caller lookup (point 3 of #97).
         # What runs instead: the grade comes from the committed snapshot,
         # "as of the snapshot" or "unknown"; the session is told in the first
         # line's grade, in an INFO record naming the failed read, and by exit 3.
-        # Tests: test_status.py, test_without_live_*.
+        # Tests: test_status.py, test_without_live_*; test_verbs.py,
+        # test_a_status_whose_read_fails_after_the_caller_lookup_exits_3.
         return _offline(member, commit, head, error, git, now)
+
+
+def _against_live(
+    member: Member,
+    conf: OrgConf,
+    head: str,
+    login: str,
+    *,
+    run: Run,
+    git: Run,
+    exec_: Exec,
+    template_ref: str,
+    workdir: Path,
+) -> Report:
+    """
+    Report ``member`` against live, read as ``login``; ``head`` starts the first line.
+
+    Raises what the reads raise.
+    """
     committed = snapshot.committed(member.meta, member.repo.name, git)
     live = snapshot.take(member.org, member.repo.name, run)
     records: list[Record] = []

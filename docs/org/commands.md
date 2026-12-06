@@ -319,6 +319,8 @@ The owner runs it at a terminal, from the branch of the config pull request, bef
     it names the agent's git config file, its login and its noreply address.
     Where that file is not set up, the line is `MANUAL` and names the setup first.
     Its last line names the pull request to merge.
+    When the read of the forge after the writes fails, the snapshot is a `FAILED` line instead,
+    and the run exits 1.
 
 A rerun from the same config pull request's branch resumes where the last run stopped.
 
