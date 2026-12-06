@@ -303,3 +303,14 @@ def test_a_head_without_an_org_file_is_refused(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match=r"has no org\.yml at"):
         gate(meta)
+
+
+@pytest.mark.xfail(strict=True)
+def test_an_org_file_that_does_not_parse_is_refused(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    (meta / "org.yml").write_text("org: o\nrepos: [\n")
+    commit_all(meta, "feat: a broken org file")
+
+    with pytest.raises(ValueError, match=r"org\.yml at [0-9a-f]+ in .*: "):
+        gate(meta)
