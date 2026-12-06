@@ -142,12 +142,12 @@ def test_a_pass_file_whose_subject_the_composer_does_not_know_is_an_error(
         implementer_task(session_root, order)
 
 
-def test_the_readme_says_a_new_pass_needs_its_file_and_its_line_in_the_table() -> None:
+def test_the_compose_page_says_a_new_pass_needs_its_file_and_its_table_line() -> None:
     # Decision 155, question 43: the table stays until pandoscope/pandoscope#66
-    # replaces it, and the README says so in one sentence.
-    readme = (Path(__file__).parents[3] / "README.md").read_text()
+    # replaces it, and the compose page says so in one sentence.
+    page = (Path(__file__).parents[3] / "docs" / "compose.md").read_text()
     sentence = next(
-        (s for s in re.split(r"\.\s", readme) if "WORKS_ON_A_PULL_REQUEST" in s), ""
+        (s for s in re.split(r"\.\s", page) if "WORKS_ON_A_PULL_REQUEST" in s), ""
     )
     assert "pass file" in sentence, sentence
     assert "pandoscope/pandoscope#66" in sentence, sentence

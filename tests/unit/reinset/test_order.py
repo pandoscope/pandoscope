@@ -18,7 +18,9 @@ from pandoscope.reinset.order import (
 )
 from pandoscope.reinset.order_name import PATTERNS, ROLE_OF_WORD
 
-README = Path(__file__).parents[3] / "README.md"
+ROOT = Path(__file__).parents[3]
+README = ROOT / "README.md"
+ORDERS_PAGE = ROOT / "docs" / "orders.md"
 
 SHORTCODES = {"pandoscope/pandoscope": "pando", "pandoscope/skills": "sk"}
 NAME = "review_spec-fidelity_opus_pando26_1"
@@ -541,10 +543,13 @@ def test_a_waybill_without_its_shortcodes_file_is_an_error(tmp_path: Path) -> No
         find_shortcodes(tmp_path)
 
 
-def test_the_readme_points_to_the_name_patterns_and_the_shortcode_schema() -> None:
+def test_the_docs_point_to_the_name_patterns_and_the_shortcode_schema() -> None:
     # Findings 5 and 6 of review-principal-pando64-9: the README restated the
     # name patterns and the shortcode shape, which can drift from their source.
-    readme = README.read_text()
+    # The text lives on the orders page now; neither file restates a pattern.
+    for pattern in PATTERNS.values():
+        assert pattern not in README.read_text(), pattern
+    readme = ORDERS_PAGE.read_text()
     for pattern in PATTERNS.values():
         assert pattern not in readme, pattern
     assert "`PATTERNS` in `src/pandoscope/reinset/order_name.py`" in readme
