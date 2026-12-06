@@ -76,3 +76,5 @@ It prints one JSON record per line, with these fields:
 - `observed`: what was observed, where it is known;
 - `grade`: how `observed` is known;
 - `who`: who can act, `tool`, `owner` or `nobody`.
+
+The approval prompt goes to stderr, so stdout holds only the records.

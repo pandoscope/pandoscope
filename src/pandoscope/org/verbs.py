@@ -50,12 +50,15 @@ def terminal_confirm(
     Return how the owner confirms at this terminal, asking ``prompt``; None without one.
 
     A terminal is a standard input and output that are both a TTY.
+    The prompt goes to stderr, so stdout holds only the report,
+    one JSON object a line under ``--json``.
     """
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return None
 
     def confirm() -> bool:
-        return input(prompt).strip() == "yes"
+        print(prompt, end="", file=sys.stderr, flush=True)
+        return input().strip() == "yes"
 
     return confirm
 

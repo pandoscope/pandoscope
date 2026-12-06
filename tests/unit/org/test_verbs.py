@@ -320,7 +320,6 @@ class Terminal(io.StringIO):
         return True
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_approval_prompt_goes_to_stderr_so_stdout_holds_only_the_records(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
