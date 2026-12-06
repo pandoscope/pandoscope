@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import io
 import json
+import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -11,7 +13,7 @@ import pytest
 from pandoscope import cli
 from pandoscope.cli import build_parser, main
 from pandoscope.org.forge import run as local_git
-from pandoscope.org.verbs import run_apply_repo, run_status_repo
+from pandoscope.org.verbs import run_apply_repo, run_status_repo, terminal_confirm
 
 from .forgefake import FakeForge, ForgeExec
 from .metafixture import commit_all, make_meta, open_config_pull
@@ -309,3 +311,27 @@ def test_a_read_that_fails_after_apply_wrote_is_a_failed_snapshot_and_exit_1(
     assert lines[-1].startswith("FAILED   o/lean snapshot: not taken")
     assert "Bad Gateway (HTTP 502)" in lines[-1]
     assert not (meta / "snapshot" / "lean.yml").exists()
+
+
+class Terminal(io.StringIO):
+    """A standard input that is a TTY, holding what the owner types."""
+
+    def isatty(self) -> bool:
+        return True
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_approval_prompt_goes_to_stderr_so_stdout_holds_only_the_records(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Point 4 of #97: with --json at a terminal, stdout is one JSON object a line."""
+    monkeypatch.setattr(sys, "stdin", Terminal("yes\n"))
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+
+    confirm = terminal_confirm("Approve? ")
+    assert confirm is not None
+    assert confirm()
+
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == "Approve? "
