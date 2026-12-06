@@ -274,7 +274,8 @@ def _merge_base(meta: Path, base: str, head: str, git: Run) -> str:
     """
     Return where the pull request from ``base`` to ``head`` starts.
 
-    Raises ValueError, naming the fetch, when git does not know ``base``.
+    Raises ValueError, naming the fetch, when git does not know ``base``
+    or holds no commit that ``base`` and ``head`` share.
     """
     if not _holds(meta, base, git):
         msg = (
@@ -283,7 +284,18 @@ def _merge_base(meta: Path, base: str, head: str, git: Run) -> str:
             " with --base"
         )
         raise ValueError(msg)
-    return _git(meta, git, "merge-base", base, head)
+    try:
+        return _git(meta, git, "merge-base", base, head)
+    except RuntimeError as error:
+        # merge-base answers "none" with exit 1 and nothing on stderr.
+        if "exit 1)" not in str(error):
+            raise
+        msg = (
+            f"in {meta}, {base} and {head} share no commit:"
+            " fetch the whole history (a shallow CI checkout lacks it),"
+            " or name another base with --base"
+        )
+        raise ValueError(msg) from error
 
 
 def _org_file_at(meta: Path, rev: str, git: Run) -> OrgFile | None:

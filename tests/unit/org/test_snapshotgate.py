@@ -297,7 +297,6 @@ def test_a_base_git_does_not_know_is_refused_naming_the_fetch(tmp_path: Path) ->
     assert "fetch it" in str(refused.value)
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_base_that_shares_no_history_is_refused_naming_the_fetch(
     tmp_path: Path,
 ) -> None:

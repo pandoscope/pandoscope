@@ -524,6 +524,7 @@ A `MISSING` line names the `apply` to run, and which of these holds:
 It exits 0 when every entry's snapshot is in, notes allowed, and 1 when one is `MISSING`.
 It exits 2 for refused input:
 a base that git does not know,
+a base that shares no commit with the head,
 a head without `org.yml`,
 or an `org.yml` that the plan cannot read.
 
