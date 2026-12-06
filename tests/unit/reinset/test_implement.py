@@ -142,6 +142,13 @@ def test_a_pass_file_whose_subject_the_composer_does_not_know_is_an_error(
         implementer_task(session_root, order)
 
 
+def test_every_pass_file_has_its_line_in_the_table_and_every_line_its_file() -> None:
+    # A pass file without a line fails only when an order names that pass,
+    # and nothing else catches a line without a file (#103).
+    pass_files = {path.name.removesuffix(".md.j2") for path in PASS_DIR.glob("*.md.j2")}
+    assert pass_files == set(implement.WORKS_ON_A_PULL_REQUEST)
+
+
 def test_the_compose_page_says_a_new_pass_needs_its_file_and_its_table_line() -> None:
     # Decision 155, question 43: the table stays until pandoscope/pandoscope#66
     # replaces it, and the compose page says so in one sentence.
