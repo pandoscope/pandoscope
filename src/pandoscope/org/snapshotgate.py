@@ -247,7 +247,7 @@ def _git(meta: Path, git: Run, *args: str) -> str:
 
 def _holds(meta: Path, sha: str, git: Run) -> bool:
     """
-    Return whether ``meta`` holds the commit ``sha``.
+    Return whether ``meta`` holds the commit ``sha``, a hash or a ref.
 
     Raises what ``git`` raises for anything but a commit it lacks.
     """
@@ -262,7 +262,18 @@ def _holds(meta: Path, sha: str, git: Run) -> bool:
 
 
 def _merge_base(meta: Path, base: str, head: str, git: Run) -> str:
-    """Return where the pull request from ``base`` to ``head`` starts."""
+    """
+    Return where the pull request from ``base`` to ``head`` starts.
+
+    Raises ValueError, naming the fetch, when git does not know ``base``.
+    """
+    if not _holds(meta, base, git):
+        msg = (
+            f"{meta} does not know {base}, the ref the pull request merges into:"
+            " fetch it (a CI checkout needs the whole history), or name another"
+            " with --base"
+        )
+        raise ValueError(msg)
     return _git(meta, git, "merge-base", base, head)
 
 

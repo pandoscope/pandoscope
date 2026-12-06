@@ -287,7 +287,6 @@ def test_a_change_of_the_org_files_approvers_is_a_note(tmp_path: Path) -> None:
     assert "the org file's approvers changed" in record.text
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_base_git_does_not_know_is_refused_naming_the_fetch(tmp_path: Path) -> None:
     meta = make_meta(tmp_path)
     on_branch(meta)
