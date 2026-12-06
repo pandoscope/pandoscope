@@ -13,6 +13,7 @@ from pandoscope.org.forge import run as local_git
 from pandoscope.org.planfile import read_plan
 from pandoscope.org.verbs import run_init_repo
 
+from .fakes import TAG_COMMIT
 from .forgefake import FakeForge, LiveRepo
 from .metafixture import make_meta
 
@@ -225,6 +226,7 @@ repos:
 """
 
 
+@pytest.mark.xfail(strict=True)
 def test_init_keeps_every_comment_and_the_order_of_the_org_file(
     tmp_path: Path,
 ) -> None:
@@ -235,6 +237,7 @@ def test_init_keeps_every_comment_and_the_order_of_the_org_file(
 
     assert (meta / "org.yml").read_text() == COMMENTED_ORG_YML + (
         "  - name: new\n    kind: docs\n    purpose: New docs.\n"
+        "    template_ref: v5.1.0\n"
     )
 
 
@@ -422,3 +425,44 @@ def test_a_flag_that_equals_what_the_org_file_names_changes_nothing(
 
     data = yaml.safe_load((meta / "org.yml").read_text())
     assert (data["agent"], data["approvers"]) == ("helper-bot", ["human"])
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_entry_records_the_template_ref_the_screen_shows(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Point 5 of #97: the screen and the stamp name the same commit."""
+    meta = make_meta(tmp_path)
+
+    init(meta, forge(), Asked(), *ALL_FLAGS, "--template-ref", "v5.0.2")
+
+    plan = {repo.name: repo for repo in read_plan(meta / "org.yml", "o")}
+    assert plan["new"].template_ref == "v5.0.2"
+    out = capsys.readouterr().out
+    assert "entry template_ref: v5.0.2 (a flag)" in out
+    assert f"template at v5.0.2, commit {TAG_COMMIT}" in out
+
+
+@pytest.mark.xfail(strict=True)
+def test_without_the_flag_the_entry_records_the_default_template_ref(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta = make_meta(tmp_path)
+
+    init(meta, forge(), Asked(), *ALL_FLAGS)
+
+    plan = {repo.name: repo for repo in read_plan(meta / "org.yml", "o")}
+    assert plan["new"].template_ref == "v5.1.0"
+    assert "entry template_ref: v5.1.0 (the default)" in capsys.readouterr().out
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_template_ref_for_a_plain_entry_is_refused(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+    before = (meta / "org.yml").read_text()
+    flags = ("--name", "new", "--kind", "plain", "--purpose", "P.", "--private")
+
+    with pytest.raises(ValueError, match=r"--template-ref v5\.0\.2 refused"):
+        init(meta, forge(), Asked(), *flags, "--template-ref", "v5.0.2")
+
+    assert (meta / "org.yml").read_text() == before
