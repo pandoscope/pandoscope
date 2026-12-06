@@ -23,7 +23,7 @@ from pandoscope.org.member import ORG_FILE
 from pandoscope.org.plan import Repo
 from pandoscope.org.planfile import read_plan
 from pandoscope.org.records import VERIFIED, Record, exit_code
-from pandoscope.org.snapshot import SNAPSHOT_DIR
+from pandoscope.org.snapshot import SNAPSHOT_DIR, committed
 
 
 @dataclass(frozen=True)
@@ -72,29 +72,67 @@ def snapshot_gate(meta: Path, base: str, *, git: Run) -> GateReport:
     before = _org_file_at(meta, start, git)
     paths = _git(meta, git, "diff", "--name-only", start, head).splitlines()
     records = [
-        _judge(f"{after.org}/{name}", name, how, paths)
+        _judge(meta, f"{after.org}/{name}", name, how, paths, git)
         for name, how in _changed(before, after)
     ]
     first = f"{meta}: pull request {start[:12]}..{head[:12]}, merging into {base}"
     return GateReport(first, records, exit_code(VERIFIED, records))
 
 
-def _judge(what: str, name: str, how: str, paths: list[str]) -> Record:
+def _judge(
+    meta: Path, what: str, name: str, how: str, paths: list[str], git: Run
+) -> Record:
     """
     Return the record of the entry ``name``, which the pull request ``how`` names.
 
     ``paths`` are the paths the pull request changes.
-    MISSING when its snapshot is not one of them.
+    MISSING when its snapshot is not one of them, or the head lacks it;
+    MISSING when the snapshot is not from a finished apply (``_unfinished``).
+    Raises ValueError when the snapshot holds no mapping.
     """
     path = f"{SNAPSHOT_DIR}/{name}.yml"
-    if path not in paths:
+    apply = f"`pandoscope apply repo {name} --meta <checkout>`"
+    found = committed(meta, name, git) if path in paths else None
+    if found is None:
         text = (
             f"{path} is not part of the pull request, which {how}:"
-            f" run `pandoscope apply repo {name} --meta <checkout>` from its branch"
-            " and push the snapshot it writes"
+            f" run {apply} from its branch and push the snapshot it writes"
+        )
+        return Record(what, "MISSING", text)
+    taken = found.get("taken")
+    unfinished = _unfinished(taken if isinstance(taken, dict) else {})
+    if unfinished:
+        text = (
+            f"{path} is from {unfinished}, not from a finished apply:"
+            f" run {apply} again from its branch and push the snapshot it writes"
         )
         return Record(what, "MISSING", text)
     return Record(what, "OK", f"{path}: {how}")
+
+
+def _unfinished(taken: dict[str, object]) -> str | None:
+    """
+    Say what the snapshot that ``taken`` describes is from, unless a finished apply.
+
+    A finished apply took it (``by: apply``) and none of its ``steps`` failed.
+    Returns None for a finished apply.
+    """
+    by = taken.get("by")
+    if by == "refusal":
+        return "a refusal"
+    if by != "apply":
+        return f"a run taken by {by!r}"
+    steps = taken.get("steps")
+    steps = steps if isinstance(steps, list) else []
+    # A step is recorded as "<step> <state>"; a step's name may hold a space.
+    failed = [
+        str(step).removesuffix(" FAILED")
+        for step in steps
+        if str(step).endswith(" FAILED")
+    ]
+    if failed:
+        return f"an apply whose step {', '.join(failed)} failed"
+    return None
 
 
 def _changed(before: OrgFile | None, after: OrgFile) -> list[tuple[str, str]]:

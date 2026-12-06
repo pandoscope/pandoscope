@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from pandoscope.org import snapshot
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.snapshotgate import GateReport, snapshot_gate
@@ -103,7 +101,6 @@ def test_a_snapshot_the_base_already_holds_is_not_part_of_the_pull_request(
     assert "snapshot/lean.yml is not part of the pull request" in record.text
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_snapshot_of_a_refusal_on_drift_fails(tmp_path: Path) -> None:
     meta = make_meta(tmp_path)
     on_branch(meta)
@@ -119,7 +116,6 @@ def test_the_snapshot_of_a_refusal_on_drift_fails(tmp_path: Path) -> None:
     assert "run `pandoscope apply repo app --meta <checkout>` again" in record.text
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_snapshot_of_a_run_with_a_failed_step_fails(tmp_path: Path) -> None:
     meta = make_meta(tmp_path)
     on_branch(meta)
