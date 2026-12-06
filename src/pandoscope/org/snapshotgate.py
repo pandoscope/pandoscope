@@ -11,12 +11,27 @@ It reads git only: no forge call and no credential.
 
 from __future__ import annotations
 
+import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 from pandoscope.org.forge import Run
-from pandoscope.org.records import Record
+from pandoscope.org.member import ORG_FILE
+from pandoscope.org.plan import Repo
+from pandoscope.org.planfile import read_plan
+from pandoscope.org.records import VERIFIED, Record, exit_code
+from pandoscope.org.snapshot import SNAPSHOT_DIR
+
+
+@dataclass(frozen=True)
+class OrgFile:
+    """The org file at one commit: the org it names and its entries by name."""
+
+    org: str
+    entries: dict[str, Repo]
 
 
 @dataclass(frozen=True)
@@ -50,4 +65,72 @@ def snapshot_gate(meta: Path, base: str, *, git: Run) -> GateReport:
     Raises ValueError for refused input: a ``base`` git does not know,
     or an org file that does not hold a valid plan.
     """
-    raise NotImplementedError
+    head = _git(meta, git, "rev-parse", "HEAD")
+    start = _merge_base(meta, base, head, git)
+    after = _org_file_at(meta, head, git)
+    assert after is not None  # noqa: S101 - refused with its test
+    before = _org_file_at(meta, start, git)
+    records = [
+        Record(f"{after.org}/{name}", "OK", f"{SNAPSHOT_DIR}/{name}.yml: {how}")
+        for name, how in _changed(before, after)
+    ]
+    first = f"{meta}: pull request {start[:12]}..{head[:12]}, merging into {base}"
+    return GateReport(first, records, exit_code(VERIFIED, records))
+
+
+def _changed(before: OrgFile | None, after: OrgFile) -> list[tuple[str, str]]:
+    """
+    Return each entry ``after`` adds or changes over ``before``, with which of the two.
+
+    An entry is compared as the plan reads it, so a file written another way
+    with the same entries changes nothing.
+    ``before`` None is an org file the base lacks: every entry is added.
+    """
+    known = before.entries if before else {}
+    found = []
+    for name, repo in after.entries.items():
+        if name not in known:
+            found.append((name, "adds the entry"))
+        elif known[name] != repo:
+            found.append((name, "changes the entry"))
+    return found
+
+
+def _git(meta: Path, git: Run, *args: str) -> str:
+    """Return what ``git -C meta args`` prints, stripped."""
+    return git(["git", "-C", str(meta), *args], None).strip()
+
+
+def _merge_base(meta: Path, base: str, head: str, git: Run) -> str:
+    """Return where the pull request from ``base`` to ``head`` starts."""
+    return _git(meta, git, "merge-base", base, head)
+
+
+def _org_file_at(meta: Path, rev: str, git: Run) -> OrgFile | None:
+    """
+    Return the org file as commit ``rev`` holds it; None when it holds none.
+
+    Raises ValueError when the file does not hold a valid plan (``read_plan``),
+    and what ``git`` raises for anything but a path the commit lacks.
+    """
+    try:
+        text = git(["git", "-C", str(meta), "show", f"{rev}:{ORG_FILE}"], None)
+    except RuntimeError as error:
+        said = str(error)
+        if "does not exist" not in said and "exists on disk, but not in" not in said:
+            raise
+        return None
+    data = yaml.safe_load(text)
+    org = data.get("org") if isinstance(data, dict) else None
+    if not isinstance(org, str):
+        msg = f"{ORG_FILE} at {rev} in {meta} names no org"
+        raise ValueError(msg)
+    with tempfile.TemporaryDirectory(prefix="pandoscope-gate-") as scratch:
+        path = Path(scratch) / ORG_FILE
+        path.write_text(text)
+        try:
+            plan = read_plan(path, org)
+        except ValueError as error:
+            msg = f"{ORG_FILE} at {rev} in {meta}: {error}"
+            raise ValueError(msg) from error
+    return OrgFile(org, {repo.name: repo for repo in plan})

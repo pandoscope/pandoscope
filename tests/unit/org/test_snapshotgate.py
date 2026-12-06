@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from pandoscope.org import snapshot
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.snapshotgate import GateReport, snapshot_gate
@@ -56,7 +54,6 @@ def gate(meta: Path, base: str = "origin/main") -> GateReport:
     return snapshot_gate(meta, base, git=local_git)
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_added_entry_with_the_snapshot_of_its_config_passes(tmp_path: Path) -> None:
     meta = make_meta(tmp_path)
     on_branch(meta)
