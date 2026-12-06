@@ -15,7 +15,7 @@ from pandoscope.org.verbs import run_init_repo
 
 from .fakes import TAG_COMMIT
 from .forgefake import FakeForge, LiveRepo
-from .metafixture import make_meta
+from .metafixture import AGENT_ID, make_meta
 
 TEMPLATE = "pandoscope/agentic-engineering-template/copier.yml"
 COPIER_YML = """\
@@ -502,3 +502,39 @@ def test_a_first_org_file_lists_every_field_it_lacks_on_one_screen_then_asks(
     screen = screens[0]
     for field in ("o/waybill: purpose", "org.yml: agent", "org.yml: approvers"):
         assert f"  {field}\n" in screen
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_last_screen_prints_the_entry_s_commit_as_the_org_s_agent(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Point 8 of #97: every commit the tool prints is the agent's, signed."""
+    meta = make_meta(tmp_path)
+
+    assert init(meta, forge(), Asked(), *ALL_FLAGS) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    config = (meta / ".secrets" / "agent.gitconfig").absolute()
+    email = f"{AGENT_ID}+helper-bot@users.noreply.github.com"
+    commit = next(line for line in lines if line.startswith("org.yml: "))
+    assert (
+        f"git -C {meta} add org.yml && git -C {meta} -c include.path={config}"
+        f" -c user.name=helper-bot -c user.email={email} commit -S -m"
+    ) in commit
+    assert lines[-1] == f"pandoscope apply repo new --meta {meta}"
+
+
+@pytest.mark.xfail(strict=True)
+def test_without_the_agent_s_signing_setup_the_commit_line_is_manual(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta = make_meta(tmp_path)
+    (meta / ".secrets" / "agent.gitconfig").unlink()
+
+    assert init(meta, forge(), Asked(), *ALL_FLAGS) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    commit = next(line for line in lines if "org.yml: " in line and "git -C" in line)
+    assert commit.startswith("MANUAL   org.yml: ")
+    assert "once the org's agent can sign its commit" in commit
+    assert "agent.gitconfig is missing" in commit
