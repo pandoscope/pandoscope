@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from pandoscope.org import snapshot
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.snapshotgate import GateReport, snapshot_gate
@@ -128,3 +130,24 @@ def test_the_snapshot_of_a_run_with_a_failed_step_fails(tmp_path: Path) -> None:
     [record] = report.records
     assert (record.what, record.state) == ("o/app", "MISSING")
     assert "step first commit failed, not from a finished apply" in record.text
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_snapshot_older_than_the_newest_config_commit_fails(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    first = add_entry(meta)
+    take(meta, "app", first)
+    org_file = meta / "org.yml"
+    org_file.write_text(org_file.read_text().replace("The app.", "The new app."))
+    newest = commit_all(meta, "feat: reword app's purpose")
+
+    report = gate(meta)
+
+    assert report.code == 1
+    [record] = report.records
+    assert (record.what, record.state) == ("o/app", "MISSING")
+    assert (
+        f"records config {first[:12]}, not the pull request's newest config commit"
+        f" {newest[:12]}"
+    ) in record.text
