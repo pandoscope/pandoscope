@@ -219,6 +219,10 @@ A run that lacks a flag for a question then ends with a `not written` line that 
 and exits 2, as for refused input.
 A run with every flag shows the screen and writes nothing.
 
+Once it has written the entry, it prints the command that commits `org.yml`.
+The commit is the agent's, signed, as `apply`'s snapshot commit is.
+Where the agent's signing setup is missing, that line is `MANUAL` and names the setup first.
+
 Its last line is the `apply` command to run
 from the branch of the entry's config pull request,
 once an approver has approved it.

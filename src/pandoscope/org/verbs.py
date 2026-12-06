@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from pandoscope.org import forge, reconcile
+from pandoscope.org.agentcommit import as_agent, commit_command, commit_record
 from pandoscope.org.apply import Confirm, Show, apply_repo
 from pandoscope.org.configpull import adding, config_repo
 from pandoscope.org.effective import screen
@@ -143,7 +144,9 @@ def run_init_repo(
     would ask for ends with its "not written" line naming each such flag.
     The screen is built from the entry before anything is written,
     then ``confirm`` asks for the one confirmation of its content
-    (second-round ruling 4 of #75); only then is the entry written.
+    (second-round ruling 4 of #75); only then is the entry written,
+    followed by the command that commits it as the org's agent, signed,
+    MANUAL where the agent cannot sign yet (``agentcommit``).
     ``confirm`` None asks at this terminal when there is one;
     without one, the screen is shown and nothing is written.
     Returns 0 when the entry was written, 1 when it was not,
@@ -197,8 +200,17 @@ def run_init_repo(
     if not confirm():
         print(f"not written: {draft.org_file} is unchanged")
         return 1
+    # Point 8 of #97: the entry's commit is the agent's, signed, as apply's are.
+    agent = as_agent(meta, member.agent, run=run, git=git)
     write_draft(draft)
-    print(f"wrote the entry of {draft.name} into {draft.org_file}; next:")
+    print(f"wrote the entry of {draft.name} into {draft.org_file}")
+    message = f'-m "feat(org): add {draft.name}"'
+    commands = commit_command(meta, ORG_FILE, agent, message)
+    lead = (
+        "commit the entry as the org's agent, on a branch for its config pull request"
+    )
+    print(render_text(commit_record(ORG_FILE, lead, commands, agent)))
+    print("next, from that branch once an approver has approved its pull request:")
     print(lines[-1])
     return 0
 

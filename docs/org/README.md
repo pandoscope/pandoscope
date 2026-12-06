@@ -145,6 +145,8 @@ A path is absolute, or starts with `~`.
 The snapshot commit is the agent's too.
 `apply` prints its command for the owner to run,
 and the command names the same file, the agent's login and its noreply address.
+The commit of a new entry is the agent's in the same way:
+`init repo` prints its command.
 
 The commit's message lists every input of the **stamp**.
 It says what a second **stamp** of the same inputs is expected to match: the tree and the message.
@@ -158,7 +160,8 @@ A new member repository goes from an entry to the forge in these steps:
    It asks what the flags leave open, shows what the repository would get,
    and writes the entry into `org.yml`.
    Its last line is the `apply` command to run.
-2. Commit the entry on a branch, and open the config pull request.
+2. Commit the entry on a branch with the command that `init repo` prints, and open the config pull request.
+   The commit is the agent's, signed.
    An approver approves it.
 3. Run `pandoscope status repo NAME --meta META`.
    It shows what `apply` would do, and any drift, and changes nothing.

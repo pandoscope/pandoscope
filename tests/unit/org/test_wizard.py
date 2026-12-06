@@ -504,7 +504,6 @@ def test_a_first_org_file_lists_every_field_it_lacks_on_one_screen_then_asks(
         assert f"  {field}\n" in screen
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_last_screen_prints_the_entry_s_commit_as_the_org_s_agent(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -524,7 +523,6 @@ def test_the_last_screen_prints_the_entry_s_commit_as_the_org_s_agent(
     assert lines[-1] == f"pandoscope apply repo new --meta {meta}"
 
 
-@pytest.mark.xfail(strict=True)
 def test_without_the_agent_s_signing_setup_the_commit_line_is_manual(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
