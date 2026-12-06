@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from pandoscope.org import snapshot
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.snapshotgate import GateReport, snapshot_gate
@@ -283,3 +285,14 @@ def test_a_change_of_the_org_files_approvers_is_a_note(tmp_path: Path) -> None:
     [record] = report.records
     assert (record.what, record.state) == ("org.yml", "NOTE")
     assert "the org file's approvers changed" in record.text
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_base_git_does_not_know_is_refused_naming_the_fetch(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+
+    with pytest.raises(ValueError, match="does not know origin/release") as refused:
+        gate(meta, base="origin/release")
+
+    assert "fetch it" in str(refused.value)
