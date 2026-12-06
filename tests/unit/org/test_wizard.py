@@ -462,3 +462,44 @@ def test_a_template_ref_for_a_plain_entry_is_refused(tmp_path: Path) -> None:
         init(meta, forge(), Asked(), *flags, "--template-ref", "v5.0.2")
 
     assert (meta / "org.yml").read_text() == before
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_first_org_file_lists_every_field_it_lacks_on_one_screen_then_asks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Point 6 of #97, as #77 says: the fields a first org file lacks, in one screen."""
+    meta, fake = make_meta(tmp_path, org_yml=None), forge()
+    fake.repos["waybill"] = LiveRepo("waybill", True, "", ["main"])
+    screens: list[str] = []
+    answers = {
+        "purpose of o/waybill": "Orders.",
+        "agent": "helper-bot",
+        "approvers": "human",
+        "kind": "code",
+        "purpose of new": "New.",
+        "private": "y",
+    }
+
+    class Watched(Asked):
+        def __call__(self, prompt: str) -> str:
+            if not self.prompts:
+                screens.append(capsys.readouterr().out)
+            return super().__call__(prompt)
+
+    ask = Watched(answers)
+    init(meta, fake, ask, "--name", "new")
+
+    assert [prompt.split(":")[0] for prompt in ask.prompts][:3] == [
+        "purpose of o/waybill",
+        "agent login the org's sessions act as",
+        "approvers (comma-separated logins)",
+    ]
+    assert [prompt.split()[0] for prompt in ask.prompts][3:] == [
+        "kind",
+        "purpose",
+        "private?",
+    ]
+    screen = screens[0]
+    for field in ("o/waybill: purpose", "org.yml: agent", "org.yml: approvers"):
+        assert f"  {field}\n" in screen
