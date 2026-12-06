@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from pandoscope.org import snapshot
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.snapshotgate import GateReport, snapshot_gate
@@ -70,7 +68,6 @@ def test_an_added_entry_with_the_snapshot_of_its_config_passes(tmp_path: Path) -
     ]
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_added_entry_without_its_snapshot_fails_naming_it(tmp_path: Path) -> None:
     meta = make_meta(tmp_path)
     on_branch(meta)
@@ -85,7 +82,6 @@ def test_an_added_entry_without_its_snapshot_fails_naming_it(tmp_path: Path) -> 
     assert "pandoscope apply repo app" in record.text
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_snapshot_the_base_already_holds_is_not_part_of_the_pull_request(
     tmp_path: Path,
 ) -> None:

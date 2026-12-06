@@ -70,12 +70,31 @@ def snapshot_gate(meta: Path, base: str, *, git: Run) -> GateReport:
     after = _org_file_at(meta, head, git)
     assert after is not None  # noqa: S101 - refused with its test
     before = _org_file_at(meta, start, git)
+    paths = _git(meta, git, "diff", "--name-only", start, head).splitlines()
     records = [
-        Record(f"{after.org}/{name}", "OK", f"{SNAPSHOT_DIR}/{name}.yml: {how}")
+        _judge(f"{after.org}/{name}", name, how, paths)
         for name, how in _changed(before, after)
     ]
     first = f"{meta}: pull request {start[:12]}..{head[:12]}, merging into {base}"
     return GateReport(first, records, exit_code(VERIFIED, records))
+
+
+def _judge(what: str, name: str, how: str, paths: list[str]) -> Record:
+    """
+    Return the record of the entry ``name``, which the pull request ``how`` names.
+
+    ``paths`` are the paths the pull request changes.
+    MISSING when its snapshot is not one of them.
+    """
+    path = f"{SNAPSHOT_DIR}/{name}.yml"
+    if path not in paths:
+        text = (
+            f"{path} is not part of the pull request, which {how}:"
+            f" run `pandoscope apply repo {name} --meta <checkout>` from its branch"
+            " and push the snapshot it writes"
+        )
+        return Record(what, "MISSING", text)
+    return Record(what, "OK", f"{path}: {how}")
 
 
 def _changed(before: OrgFile | None, after: OrgFile) -> list[tuple[str, str]]:
