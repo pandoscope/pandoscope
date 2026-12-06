@@ -8,7 +8,7 @@ from pandoscope.org import snapshot
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.snapshotgate import GateReport, snapshot_gate
 
-from .metafixture import commit_all, git, make_meta
+from .metafixture import ORG_YML, commit_all, git, make_meta
 
 APP_ENTRY = """\
   - name: app
@@ -189,3 +189,67 @@ def test_a_snapshot_of_a_commit_the_checkout_lacks_fails(tmp_path: Path) -> None
     [record] = report.records
     assert (record.what, record.state) == ("o/app", "MISSING")
     assert "records config 0123456789ab, which this checkout lacks" in record.text
+
+
+def test_a_pull_request_that_changes_only_snapshots_passes(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    take(meta, "lean", git(meta, "rev-parse", "HEAD"))
+
+    report = gate(meta)
+
+    assert (report.code, report.records) == (0, [])
+
+
+def test_an_org_file_written_another_way_changes_no_entry(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    flow = (
+        "org: o\n"
+        "agent: helper-bot\n"
+        "approvers: [human]\n"
+        "repos:\n"
+        "  - {name: meta, kind: docs, purpose: Org config.}\n"
+        "  - {name: waybill, kind: plain, purpose: Orders., direct_pushes: true}\n"
+        "  - {name: lean, kind: code, purpose: A trial project., private: true}\n"
+    )
+    (meta / "org.yml").write_text(flow)
+    commit_all(meta, "style: the org file in flow style")
+
+    report = gate(meta)
+
+    assert (report.code, report.records) == (0, [])
+
+
+def test_a_commit_that_changes_no_config_after_the_snapshot_passes(
+    tmp_path: Path,
+) -> None:
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    config = add_entry(meta)
+    take(meta, "app", config)
+    (meta / "README.md").write_text("The org's config.\n")
+    commit_all(meta, "docs: a readme")
+
+    report = gate(meta)
+
+    assert report.code == 0
+    assert [record.state for record in report.records] == ["OK"]
+
+
+def test_the_first_org_file_needs_the_snapshot_of_every_entry(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path, org_yml=None)
+    on_branch(meta)
+    (meta / "org.yml").write_text(ORG_YML)
+    config = commit_all(meta, "feat: the org's first org file")
+    take(meta, "lean", config)
+
+    report = gate(meta)
+
+    assert report.code == 1
+    assert [(record.what, record.state) for record in report.records] == [
+        ("o/meta", "MISSING"),
+        ("o/waybill", "MISSING"),
+        ("o/lean", "OK"),
+    ]
+    assert "which adds the entry" in report.records[0].text
