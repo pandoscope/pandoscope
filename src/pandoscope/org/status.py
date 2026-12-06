@@ -77,7 +77,6 @@ def status_repo(
     run: Run,
     git: Run,
     exec_: Exec,
-    template_ref: str,
     workdir: Path,
     now: Callable[[], datetime],
 ) -> Report:
@@ -117,7 +116,6 @@ def status_repo(
             run=run,
             git=git,
             exec_=exec_,
-            template_ref=template_ref,
             workdir=workdir,
         )
     except RuntimeError as error:
@@ -140,7 +138,6 @@ def _against_live(
     run: Run,
     git: Run,
     exec_: Exec,
-    template_ref: str,
     workdir: Path,
 ) -> Report:
     """
@@ -170,9 +167,7 @@ def _against_live(
         records += drift_records(conf, member, found)
         records += secret_notes(conf, member, live)
     records += _newer_snapshot(member, committed)
-    reports = plan(
-        member, run=run, exec_=exec_, template_ref=template_ref, workdir=workdir
-    )
+    reports = plan(member, run=run, exec_=exec_, workdir=workdir)
     planned = from_steps(member.full, reports, planned=True)
     if records and records[0].text.startswith("absent in the snapshot"):
         # Section 5 of the #86 review: the first record said it; say it once.
@@ -233,11 +228,11 @@ def _not_read(member: Member, records: list[Record]) -> list[str]:
     return names
 
 
-def plan(
-    member: Member, *, run: Run, exec_: Exec, template_ref: str, workdir: Path
-) -> list[StepReport]:
+def plan(member: Member, *, run: Run, exec_: Exec, workdir: Path) -> list[StepReport]:
     """
     Return what ``apply`` would do for ``member``: the per-repo steps as a dry run.
+
+    A stamp is planned at the entry's template ref (``Repo.stamp_ref``).
 
     The reconcile is meta's own, narrowed to the repository;
     the check runs on a repository that exists.
@@ -250,7 +245,7 @@ def plan(
         workdir,
         run=run,
         stamp=_no_stamp,
-        template_ref=template_ref,
+        template_ref=member.repo.stamp_ref,
         reconcile=reconcile_step(
             member.org,
             member.meta,

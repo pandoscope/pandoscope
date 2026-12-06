@@ -86,7 +86,6 @@ def run_status_repo(
             run=run,
             git=git,
             exec_=exec_,
-            template_ref=member.repo.stamp_ref,
             workdir=Path(args.workdir or scratch),
             now=now,
         )
@@ -121,7 +120,6 @@ def run_apply_repo(
             git=git,
             exec_=exec_,
             stamp=stamp_with,
-            template_ref=member.repo.stamp_ref,
             workdir=Path(args.workdir or scratch),
             confirm=confirm or terminal_confirm(),
             now=now,

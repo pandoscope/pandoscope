@@ -69,7 +69,6 @@ def apply_repo(
     git: Run,
     exec_: Exec,
     stamp: Stamp,
-    template_ref: str,
     workdir: Path,
     confirm: Confirm | None,
     now: Callable[[], datetime],
@@ -160,9 +159,7 @@ def apply_repo(
         )
         show("refused", [*drift, refused])
         return 3
-    planned = plan(
-        member, run=run, exec_=exec_, template_ref=template_ref, workdir=workdir
-    )
+    planned = plan(member, run=run, exec_=exec_, workdir=workdir)
     shown = [*drift, *from_steps(full, planned, planned=True)]
     changes = any(record.state == "CHANGE" for record in shown)
     if any(record.state == "FAILED" for record in shown):
@@ -230,7 +227,6 @@ def apply_repo(
         git=git,
         exec_=exec_,
         stamp=stamp,
-        template_ref=template_ref,
         workdir=workdir,
     )
     result = from_steps(full, reports, planned=False)
@@ -319,12 +315,12 @@ def _apply(
     git: Run,
     exec_: Exec,
     stamp: Stamp,
-    template_ref: str,
     workdir: Path,
 ) -> list[StepReport]:
     """
     Run the per-repo steps for ``member``, writing to live; return their reports.
 
+    The stamp is made at the entry's template ref (``Repo.stamp_ref``).
     A stamp is authored and signed by the org's agent (``signer.agent_signer``).
     """
     conf = own_conf(member.meta, member.org)
@@ -334,7 +330,7 @@ def _apply(
         workdir,
         run=run,
         stamp=stamp,
-        template_ref=template_ref,
+        template_ref=member.repo.stamp_ref,
         reconcile=reconcile_step(
             member.org,
             member.meta,
