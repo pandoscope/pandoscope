@@ -297,6 +297,23 @@ def test_a_base_git_does_not_know_is_refused_naming_the_fetch(tmp_path: Path) ->
     assert "fetch it" in str(refused.value)
 
 
+@pytest.mark.xfail(strict=True)
+def test_a_base_that_shares_no_history_is_refused_naming_the_fetch(
+    tmp_path: Path,
+) -> None:
+    # A shallow CI checkout: the base is there, the commits that join it are not.
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    empty_tree = git(meta, "hash-object", "-t", "tree", "/dev/null")
+    apart = git(meta, "commit-tree", empty_tree, "-m", "apart")
+    git(meta, "update-ref", "refs/remotes/origin/apart", apart)
+
+    with pytest.raises(ValueError, match="share no commit") as refused:
+        gate(meta, base="origin/apart")
+
+    assert "whole history" in str(refused.value)
+
+
 def test_a_head_without_an_org_file_is_refused(tmp_path: Path) -> None:
     meta = make_meta(tmp_path, org_yml=None)
     on_branch(meta)
