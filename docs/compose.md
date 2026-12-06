@@ -1,6 +1,7 @@
 # `pandoscope compose`
 
-`pandoscope compose` gives an [agent session](glossary/agent-session.md) its role when the session starts.
+`pandoscope compose` is the [Pandoscope](glossary/pandoscope.md) command
+that gives an [agent session](glossary/agent-session.md) its role when the session starts.
 It works out which role the session has,
 writes that role's instructions and task to `~/.claude/CLAUDE.md`,
 and installs the role's skills and hooks.
