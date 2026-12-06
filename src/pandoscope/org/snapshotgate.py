@@ -290,7 +290,8 @@ def _org_file_at(meta: Path, rev: str, git: Run) -> OrgFile | None:
     """
     Return the org file as commit ``rev`` holds it; None when it holds none.
 
-    Raises ValueError when the file does not hold a valid plan (``read_plan``),
+    Raises ValueError when the file does not parse
+    or does not hold a valid plan (``read_plan``),
     and what ``git`` raises for anything but a path the commit lacks.
     """
     try:
@@ -300,7 +301,11 @@ def _org_file_at(meta: Path, rev: str, git: Run) -> OrgFile | None:
         if "does not exist" not in said and "exists on disk, but not in" not in said:
             raise
         return None
-    data = yaml.safe_load(text)
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        msg = f"{ORG_FILE} at {rev} in {meta}: {error}"
+        raise ValueError(msg) from error
     org = data.get("org") if isinstance(data, dict) else None
     if not isinstance(org, str):
         msg = f"{ORG_FILE} at {rev} in {meta} names no org"

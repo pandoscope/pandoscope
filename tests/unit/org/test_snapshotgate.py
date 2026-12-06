@@ -305,7 +305,6 @@ def test_a_head_without_an_org_file_is_refused(tmp_path: Path) -> None:
         gate(meta)
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_org_file_that_does_not_parse_is_refused(tmp_path: Path) -> None:
     meta = make_meta(tmp_path)
     on_branch(meta)
