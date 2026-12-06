@@ -226,7 +226,6 @@ repos:
 """
 
 
-@pytest.mark.xfail(strict=True)
 def test_init_keeps_every_comment_and_the_order_of_the_org_file(
     tmp_path: Path,
 ) -> None:
@@ -427,7 +426,6 @@ def test_a_flag_that_equals_what_the_org_file_names_changes_nothing(
     assert (data["agent"], data["approvers"]) == ("helper-bot", ["human"])
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_entry_records_the_template_ref_the_screen_shows(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -443,7 +441,6 @@ def test_the_entry_records_the_template_ref_the_screen_shows(
     assert f"template at v5.0.2, commit {TAG_COMMIT}" in out
 
 
-@pytest.mark.xfail(strict=True)
 def test_without_the_flag_the_entry_records_the_default_template_ref(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -456,7 +453,6 @@ def test_without_the_flag_the_entry_records_the_default_template_ref(
     assert "entry template_ref: v5.1.0 (the default)" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_template_ref_for_a_plain_entry_is_refused(tmp_path: Path) -> None:
     meta = make_meta(tmp_path)
     before = (meta / "org.yml").read_text()

@@ -144,7 +144,12 @@ def add_verb_parsers(
         default=[],
         help="human login whose Approve satisfies the merge gate (repeatable)",
     )
-    add_template_ref(init_repo)
+    init_repo.add_argument(
+        "--template-ref",
+        default=None,
+        help="the template ref the entry names, which apply stamps at:"
+        f" a tag, branch or commit (default: {TEMPLATE_REF})",
+    )
     for verb, help_text in (
         ("status", "how a member repository stands; changes nothing"),
         ("apply", "bring a member repository to its config on the forge"),

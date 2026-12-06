@@ -11,6 +11,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from pandoscope.stamp import TEMPLATE_REF
+
 RUNNER = "ubuntu-latest"
 STORES = ("session-memory", "decision-memory", "evidence-memory")
 ORG_REPOS = ("meta", *STORES, "waybill")
@@ -39,6 +41,11 @@ class Repo:
     def stamped(self) -> bool:
         """Return whether the repo is stamped from the template."""
         return bool(self.answers)
+
+    @property
+    def stamp_ref(self) -> str:
+        """Return the template ref to stamp at: the entry's, else the default."""
+        return self.template_ref or TEMPLATE_REF
 
 
 def default_plan(

@@ -184,6 +184,10 @@ It refuses `--agent` and `--approver` when the org file names another agent or o
 The file's value stands.
 Change it in the file itself, in a config pull request.
 
+A **stamped** entry names the template ref that `apply` **stamps** at:
+the ref that `--template-ref` gives, or the default.
+A plain entry takes no `--template-ref`.
+
 An **org** without an `org.yml` gets a first one,
 which lists every repository of its live listing.
 One screen asks each field that the forge does not hold.

@@ -164,6 +164,7 @@ def run_init_repo(
         private=args.private,
         agent=args.agent,
         approvers=list(args.approver),
+        template_ref=args.template_ref,
     )
     # Point 1 of #97: the terminal is known before the first question.
     confirm = confirm or terminal_confirm(
@@ -185,7 +186,6 @@ def run_init_repo(
             member,
             run=run,
             git=git,
-            template_ref=args.template_ref,
             sources=_sources(given),
         )
     for line in lines:
@@ -206,7 +206,7 @@ def run_init_repo(
 
 
 def _sources(given: Given) -> dict[str, str]:
-    """Where each field of the new entry came from: a flag, or asked."""
+    """Where each field of the new entry came from: a flag, asked, or the default."""
     found = {
         "name": given.name,
         "kind": given.kind,
@@ -214,7 +214,11 @@ def _sources(given: Given) -> dict[str, str]:
         "purpose": given.purpose,
         "visibility": given.private,
     }
-    return {key: "asked" if value is None else "a flag" for key, value in found.items()}
+    sources = {
+        key: "asked" if value is None else "a flag" for key, value in found.items()
+    }
+    sources["template_ref"] = "the default" if given.template_ref is None else "a flag"
+    return sources
 
 
 def printer(member: Member, *, as_json: bool) -> Show:

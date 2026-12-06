@@ -30,6 +30,7 @@ from pandoscope.org.orgconf import admits, read_org_conf
 from pandoscope.org.plan import STORES
 from pandoscope.org.planfile import KINDS, read_agent, read_plan
 from pandoscope.org.seed import ANSWERS_FILE
+from pandoscope.stamp import TEMPLATE_REF
 
 Ask = Callable[[str], str]
 # The ruleset whose absence marks a repository that takes direct pushes.
@@ -42,7 +43,8 @@ class Given:
     What the caller answered with flags; None asks for it.
 
     ``private`` None asks for the visibility;
-    ``approvers`` empty asks for them when the org file names none.
+    ``approvers`` empty asks for them when the org file names none;
+    ``template_ref`` None writes the default ref into a stamped entry.
     """
 
     name: str | None = None
@@ -52,6 +54,7 @@ class Given:
     private: bool | None = None
     agent: str | None = None
     approvers: list[str] = field(default_factory=list)
+    template_ref: str | None = None
 
 
 def unanswered(meta: Path, given: Given) -> list[str]:
@@ -273,10 +276,22 @@ def _round_trip() -> YAML:
 
 
 def _new_entry(given: Given, name: str, ask: Ask) -> dict[str, object]:
-    """Return the new repository's entry from ``given``, asking what it leaves open."""
+    """
+    Return the new repository's entry from ``given``, asking what it leaves open.
+
+    A stamped entry names the template ref it is stamped at (point 5 of #97):
+    ``given.template_ref``, else the default.
+    Raises ValueError for a kind outside the kinds,
+    and for a template ref given for a plain entry.
+    """
     kind = given.kind or ask(f"kind ({', '.join(KINDS)}): ").strip()
     if kind not in KINDS:
         msg = f"kind={kind!r} is none of {KINDS}"
+        raise ValueError(msg)
+    if kind == "plain" and given.template_ref:
+        msg = (
+            f"--template-ref {given.template_ref} refused: a plain entry is not stamped"
+        )
         raise ValueError(msg)
     entry: dict[str, object] = {"name": name, "kind": kind}
     if kind == "store":
@@ -287,6 +302,8 @@ def _new_entry(given: Given, name: str, ask: Ask) -> dict[str, object]:
         private = ask("private? [Y/n]: ").strip().lower() not in ("n", "no")
     if not private:
         entry["private"] = False
+    if kind != "plain":
+        entry["template_ref"] = given.template_ref or TEMPLATE_REF
     return entry
 
 
