@@ -38,15 +38,15 @@ pandoscope stamp my-app \
 
 ## Commands
 
-For a project and its agent sessions:
-
 - [`pandoscope stamp [DIRECTORY]`](https://github.com/pandoscope/agentic-engineering-template) renders the template's scaffold into a project directory (it wraps `copier copy`).
 - [`pandoscope compose`](docs/compose.md) gives an agent session its role when the session starts.
 - [`pandoscope order check FILE...`](docs/orders.md#pandoscope-order-check-file) validates waybill order files.
 - [`pandoscope shortcodes check FILE`](docs/orders.md#pandoscope-shortcodes-check-file) checks a shortcode map alone, without an order.
 
-For an [org](docs/glossary/org.md) on GitHub,
-to set it up and keep each of its repositories as the **org**'s config declares it:
+## Managing an org on GitHub
+
+These commands set up an [org](docs/glossary/org.md) on GitHub
+and keep each of its repositories as the **org**'s config declares it.
 
 - [`pandoscope org init ORG`](docs/org/commands.md#pandoscope-org-init-org) creates the **org**'s repositories, [stamps](docs/glossary/template-stamp.md) them and reconciles their settings.
 - [`pandoscope org sync ORG`](docs/org/commands.md#pandoscope-org-sync-org) brings an **org** that `org init` set up back to its `org.yml`.
@@ -54,7 +54,7 @@ to set it up and keep each of its repositories as the **org**'s config declares 
 - [`pandoscope status repo NAME --meta META`](docs/org/commands.md#pandoscope-status-repo-name---meta-meta) shows how a member repository stands against the config, and changes nothing.
 - [`pandoscope apply repo NAME --meta META`](docs/org/commands.md#pandoscope-apply-repo-name---meta-meta) writes a member repository's config to the forge.
 
-[The org guide](docs/org/README.md) explains the model and walks the flow end to end.
+[The guide](docs/org/README.md) explains the model and walks the flow end to end.
 
 ## Glossary
 

@@ -31,13 +31,13 @@ the [principal](glossary/principal.md) starts an orchestrator, and a probe is st
 An order that fits the schema must also fit its role's name pattern.
 The table `PATTERNS` in `src/pandoscope/reinset/order_name.py` states the patterns:
 
-| Role | Pattern | Example |
-| --- | --- | --- |
-| reviewer | `review_<pass>_<model_tier>_<code><n>_<step>` | `review_spec-fidelity_opus_app58_1` |
-| implementer | `implement_<pass>_<model_tier>_<code><n>_<step>` | `implement_build_opus_app57_1` |
+| Role | Example |
+| --- | --- |
+| reviewer | `review_spec-fidelity_opus_pando58_1` |
+| implementer | `implement_build_opus_pando57_1` |
 
 - An underscore separates the parts, and a hyphen stands only inside a part.
-- The subject's part, as `app58`, is its repository's shortcode as written, then its number.
+- The subject's part, as `pando58`, is its repository's shortcode as written, then its number.
 - The last part is the step. It counts from 1.
   A repeat run of a step takes a letter from `b`.
 - A name that disagrees with a field fails, and the error names the part.
@@ -51,7 +51,7 @@ It maps each shortcode to its repository, in the format the thread ledger reads:
 ```json
 {
   "repos": {
-    "app": "my-org/my-app"
+    "pando": "pandoscope/pandoscope"
   }
 }
 ```
