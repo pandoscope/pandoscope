@@ -75,7 +75,8 @@ def resolve_template_ref(ref: str, run: Run) -> str:
             return refs[name]
     msg = (
         f"the template {TEMPLATE_URL} has no tag or branch {ref!r};"
-        " pass --template-ref a tag, a branch or a full 40-hex commit"
+        " name a tag, a branch or a full 40-hex commit"
+        " (an entry's template_ref, or --template-ref)"
     )
     raise ValueError(msg)
 

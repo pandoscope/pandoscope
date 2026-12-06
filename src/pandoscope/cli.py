@@ -169,7 +169,6 @@ def add_verb_parsers(
             default=None,
             help="where to prepare a stamp (default: a temporary directory)",
         )
-        add_template_ref(repo)
         add_reconcile_options(
             repo, board_help="refused: the org's own settings files name the board"
         )
@@ -180,16 +179,6 @@ def add_verb_parsers(
                 help="the principal's override: write although a check on the config"
                 " pull request's head is not green; names each check it overrode",
             )
-
-
-def add_template_ref(parser: argparse.ArgumentParser) -> None:
-    """Add ``--template-ref``: the template ref a new repository is stamped at."""
-    parser.add_argument(
-        "--template-ref",
-        default=TEMPLATE_REF,
-        help="the template ref to stamp at: a tag, branch or commit "
-        f"(default: {TEMPLATE_REF})",
-    )
 
 
 def add_reconcile_options(parser: argparse.ArgumentParser, *, board_help: str) -> None:

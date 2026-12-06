@@ -132,7 +132,6 @@ def test_the_default_template_ref_is_the_release_with_the_readme_seed() -> None:
     assert Repo("lean", "A trial project.", {"a": "b"}).stamp_ref == "v5.1.0"
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("verb", ["status", "apply"])
 def test_status_and_apply_take_no_template_ref_but_the_entry_s(verb: str) -> None:
     """Point 5 of #97: no run stamps another commit than the entry names."""
@@ -146,7 +145,6 @@ PINNED_YML = ORG_YML.replace(
 )
 
 
-@pytest.mark.xfail(strict=True)
 def test_status_plans_the_stamp_at_the_entry_s_template_ref(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -157,7 +155,6 @@ def test_status_plans_the_stamp_at_the_entry_s_template_ref(
     assert f"at v5.0.2, commit {TAG_COMMIT}" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True)
 def test_apply_stamps_at_the_entry_s_template_ref(tmp_path: Path) -> None:
     meta, fake = make_meta(tmp_path, org_yml=PINNED_YML), FakeForge()
     open_config_pull(meta, fake)

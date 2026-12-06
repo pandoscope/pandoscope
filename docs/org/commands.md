@@ -223,7 +223,7 @@ once an approver has approved it.
 ## `pandoscope status repo NAME --meta META`
 
 ```text
-pandoscope status repo NAME --meta META [--json] [--template-ref REF] [--workdir DIR]
+pandoscope status repo NAME --meta META [--json] [--workdir DIR]
 ```
 
 How a member repository stands against its config.
@@ -270,7 +270,7 @@ That line names `gh auth refresh -h github.com -s workflow`.
 ## `pandoscope apply repo NAME --meta META`
 
 ```text
-pandoscope apply repo NAME --meta META [--json] [--force] [--template-ref REF] [--workdir DIR]
+pandoscope apply repo NAME --meta META [--json] [--force] [--workdir DIR]
 ```
 
 The only command that writes to the forge.
@@ -308,7 +308,7 @@ The owner runs it at a terminal, from the branch of the config pull request, bef
 9. It asks for approval at a terminal.
    Without one it stops after the plan, and says approval is needed.
 10. It creates the repository.
-11. It **stamps** `main`'s first commit at the full commit that `--template-ref` resolves to.
+11. It **stamps** `main`'s first commit at the full commit that the entry's template ref resolves to.
     The **stamp** passes its own hooks first.
     The commit is pushed only when it carries the agent's name and a signature.
 12. It reconciles the repository with meta's own scripts, confs and secrets directory,

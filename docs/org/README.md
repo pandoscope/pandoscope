@@ -60,6 +60,12 @@ Each entry's `kind` says how its repository is made:
 - a `store` repository is **stamped** from the subtemplate that its `store` field names;
 - a `plain` repository is created with a README and is not **stamped**.
 
+A **stamped** entry can name its template ref as `template_ref`:
+a tag, a branch or a commit of the template.
+`apply` **stamps** the repository at the commit that this ref resolves to.
+An entry without `template_ref` is **stamped** at the default ref of the installed `pandoscope`.
+`init repo` writes the ref into each new **stamped** entry.
+
 A repository with `direct_pushes: true` takes direct pushes,
 so branch protection and the merge bot leave it out.
 The format's authority is `read_plan` in [`src/pandoscope/org/planfile.py`](../../src/pandoscope/org/planfile.py).
@@ -180,3 +186,4 @@ Add a new member repository with `init repo` and `apply repo`, not with `org syn
 but without what `apply repo` does first:
 it asks for no approval, checks neither the config pull request nor drift, and writes no snapshot.
 Its **stamp** is committed as whoever runs it, not as the agent.
+It **stamps** at the ref of its own `--template-ref`, not at the entry's `template_ref`.
