@@ -99,6 +99,7 @@ def _judge(
     ``newest`` is its newest config commit.
     MISSING when its snapshot is not one of them, or the head lacks it;
     MISSING when the snapshot is not from a finished apply (``_unfinished``);
+    MISSING when it records a commit the checkout lacks;
     MISSING when the config commit (``config_of``) of the commit it records
     is not ``newest``.
     Raises ValueError when the snapshot holds no mapping.
@@ -121,6 +122,13 @@ def _judge(
         )
         return Record(what, "MISSING", text)
     recorded = str(taken.get("config")) if isinstance(taken, dict) else "none"
+    if not _holds(meta, recorded, git):
+        text = (
+            f"{path} records config {recorded[:12]}, which this checkout lacks:"
+            f" push the branch, run {apply} again from it"
+            " and push the snapshot it writes"
+        )
+        return Record(what, "MISSING", text)
     # apply records the commit it runs at, which may change no config
     # (a refusal's snapshot commit before the rerun): it counts for its config.
     if config_of(meta, recorded, git) != newest:
@@ -130,7 +138,11 @@ def _judge(
             f" run {apply} again from its branch and push the snapshot it writes"
         )
         return Record(what, "MISSING", text)
-    return Record(what, "OK", f"{path}: {how}")
+    text = (
+        f"{path} is from a finished apply of config {recorded[:12]};"
+        f" the pull request {how}"
+    )
+    return Record(what, "OK", text)
 
 
 def _unfinished(taken: dict[str, object]) -> str | None:
@@ -179,6 +191,22 @@ def _changed(before: OrgFile | None, after: OrgFile) -> list[tuple[str, str]]:
 def _git(meta: Path, git: Run, *args: str) -> str:
     """Return what ``git -C meta args`` prints, stripped."""
     return git(["git", "-C", str(meta), *args], None).strip()
+
+
+def _holds(meta: Path, sha: str, git: Run) -> bool:
+    """
+    Return whether ``meta`` holds the commit ``sha``.
+
+    Raises what ``git`` raises for anything but a commit it lacks.
+    """
+    try:
+        _git(meta, git, "rev-parse", "--verify", "--quiet", f"{sha}^{{commit}}")
+    except RuntimeError as error:
+        # rev-parse --verify --quiet answers "no" with exit 1 and nothing on stderr.
+        if "exit 1)" not in str(error):
+            raise
+        return False
+    return True
 
 
 def _merge_base(meta: Path, base: str, head: str, git: Run) -> str:
