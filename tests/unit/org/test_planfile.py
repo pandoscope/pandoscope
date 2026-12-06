@@ -257,7 +257,6 @@ repos:
 """
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_entry_names_the_template_ref_it_is_stamped_at(tmp_path: Path) -> None:
     """Point 5 of #97: the entry, not a flag, names the ref."""
     repos = by_name(read_plan(plan_file(tmp_path, PINNED), "o"))
@@ -265,7 +264,6 @@ def test_an_entry_names_the_template_ref_it_is_stamped_at(tmp_path: Path) -> Non
     assert repos["helper"].template_ref is None
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("ref", ["", "-x", "v1 2", "a..b", "v1~1", 5])
 def test_a_template_ref_git_would_not_read_as_a_ref_is_refused(
     tmp_path: Path, ref: object
@@ -275,7 +273,6 @@ def test_a_template_ref_git_would_not_read_as_a_ref_is_refused(
         read_plan(plan_file(tmp_path, text), "o")
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_template_ref_on_a_plain_entry_is_refused(tmp_path: Path) -> None:
     text = PINNED.replace(
         "kind: code\n    purpose: The app.", "kind: plain\n    purpose: The app."

@@ -21,6 +21,8 @@ KINDS = ("code", "docs", "store", "plain")
 # What the forge accepts; `.` and `..` match but are no repo names.
 REPO_NAME = re.compile(r"[A-Za-z0-9._-]{1,100}")
 LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
+# A tag, branch or commit as git names it: no option, no space, no revision syntax.
+TEMPLATE_REF = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_/-]|\.(?!\.)){0,199}")
 # The keys each kind of file and each entry may hold; any other is a typo.
 ORG_FILE_KEYS = ("org", "agent", "approvers", "repos")
 REPO_FILE_KEYS = ("owner", "agent", "approvers", "repo")
@@ -33,6 +35,7 @@ ENTRY_KEYS = (
     "description",
     "private",
     "direct_pushes",
+    "template_ref",
 )
 FLAGS = ("private", "direct_pushes")
 
@@ -107,11 +110,15 @@ def read_plan(path: Path, org: str) -> list[Repo]:
       by default the purpose.
     - ``private``, optional: true by default.
     - ``direct_pushes``, optional: false by default.
+    - ``template_ref``, optional, for a stamped entry only: the template ref
+      it is stamped at, a tag, branch or commit; by default
+      ``pandoscope.stamp.TEMPLATE_REF``.
 
     Raises ValueError naming the offending value
     when the file does not hold a valid plan for ``org``:
     a required key missing, a key named twice in one mapping, a key not listed here,
-    or a ``private`` or ``direct_pushes`` that is not a boolean.
+    a ``private`` or ``direct_pushes`` that is not a boolean,
+    or a ``template_ref`` that is not a ref or is on a plain entry.
     """
     # DECISION:IFACE — YAML, not TOML as #46 sketched:
     # PyYAML is already a dependency and also writes the file (render_plan);
@@ -250,6 +257,15 @@ def _check_entry(path: Path, entry: object, where: str) -> None:
         if flag in entry and not isinstance(entry[flag], bool):
             msg = f"{path}: {where} has {flag}={entry[flag]!r}; expected true or false"
             raise ValueError(msg)
+    ref = entry.get("template_ref")
+    if "template_ref" in entry and not (
+        isinstance(ref, str) and TEMPLATE_REF.fullmatch(ref)
+    ):
+        msg = (
+            f"{path}: {where} has template_ref={ref!r};"
+            " expected a tag, branch or commit of the template"
+        )
+        raise ValueError(msg)
 
 
 def _check_name(path: Path, name: object) -> None:
@@ -272,6 +288,12 @@ def _repo(org: str, entry: dict[str, Any], gate: dict[str, str]) -> Repo:
         msg = (
             f"repo={name!r} of kind={kind!r} has store={entry['store']!r};"
             " only a store has one"
+        )
+        raise ValueError(msg)
+    if kind == "plain" and "template_ref" in entry:
+        msg = (
+            f"repo={name!r} of kind 'plain' has template_ref={entry['template_ref']!r};"
+            " only a stamped entry has one"
         )
         raise ValueError(msg)
     if kind == "store" and entry.get("store") not in STORES:
@@ -306,6 +328,7 @@ def _repo(org: str, entry: dict[str, Any], gate: dict[str, str]) -> Repo:
         answers,
         private=bool(entry.get("private", True)),
         direct_pushes=direct_pushes,
+        template_ref=entry.get("template_ref"),
     )
 
 
