@@ -18,7 +18,7 @@ and `origin/HEAD` elsewhere.
 
 It reads `org.yml` at both ends, each entry as the plan reads it.
 An `org.yml` written another way with the same entries changes no entry.
-Where the base has no `org.yml`, as in the **org**'s first config pull request,
+Where the base has no `org.yml`, as in the [org](../../glossary/org.md)'s first config pull request,
 every entry is added.
 
 For each entry that the pull request adds or changes, it requires:

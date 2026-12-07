@@ -6,7 +6,7 @@ pandoscope org sync ORG --meta META [--plan FILE] [--secrets DIR]
     [--board-url URL] [--template-ref REF] [--workdir DIR] [--dry-run]
 ```
 
-Brings an **org** that `org init` set up to its org file,
+Brings an [org](../../glossary/org.md) that `org init` set up to its org file,
 for example after a new entry landed in it.
 
 ```sh

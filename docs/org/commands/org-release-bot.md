@@ -4,7 +4,7 @@
 pandoscope org release-bot ORG --meta META [--name NAME] [--secrets DIR] [--drag]
 ```
 
-Creates the **org**'s release-bot GitHub App through GitHub's app-manifest flow,
+Creates the [org](../../glossary/org.md)'s release-bot GitHub App through GitHub's app-manifest flow,
 and keeps its private key.
 Every **stamped** workflow mints its token from this app.
 

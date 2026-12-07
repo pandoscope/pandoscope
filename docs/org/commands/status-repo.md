@@ -9,7 +9,7 @@ It never changes anything, neither on the forge nor in local files.
 
 ## What `status` prints
 
-Its first line names the **org**, the config commit and the grade.
+Its first line names the [org](../../glossary/org.md), the config commit and the grade.
 The first line also says when the entry is not committed yet.
 [output.md](../output.md#grades) defines the grades.
 

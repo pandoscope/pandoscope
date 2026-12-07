@@ -7,7 +7,7 @@ pandoscope org init ORG --meta META
     [--board-url URL] [--template-ref REF] [--workdir DIR] [--dry-run]
 ```
 
-Creates an **org**'s repos,
+Creates an [org](../../glossary/org.md)'s repos,
 [stamps](../../glossary/template-stamp.md) them,
 and seeds them with the reconcilers of a meta checkout.
 
