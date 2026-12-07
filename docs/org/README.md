@@ -60,6 +60,12 @@ Each entry's `kind` says how its repository is made:
 - a `store` repository is **stamped** from the subtemplate that its `store` field names;
 - a `plain` repository is created with a README and is not **stamped**.
 
+A **stamped** entry can name its template ref as `template_ref`:
+a tag, a branch or a commit of the template.
+`apply` **stamps** the repository at the commit that this ref resolves to.
+An entry without `template_ref` is **stamped** at the default ref of the installed `pandoscope`.
+`init repo` writes the ref into each new **stamped** entry.
+
 A repository with `direct_pushes: true` takes direct pushes,
 so branch protection and the merge bot leave it out.
 The format's authority is `read_plan` in [`src/pandoscope/org/planfile.py`](../../src/pandoscope/org/planfile.py).
@@ -139,6 +145,8 @@ A path is absolute, or starts with `~`.
 The snapshot commit is the agent's too.
 `apply` prints its command for the owner to run,
 and the command names the same file, the agent's login and its noreply address.
+The commit of a new entry is the agent's in the same way:
+`init repo` prints its command.
 
 The commit's message lists every input of the **stamp**.
 It says what a second **stamp** of the same inputs is expected to match: the tree and the message.
@@ -152,7 +160,8 @@ A new member repository goes from an entry to the forge in these steps:
    It asks what the flags leave open, shows what the repository would get,
    and writes the entry into `org.yml`.
    Its last line is the `apply` command to run.
-2. Commit the entry on a branch, and open the config pull request.
+2. Commit the entry on a branch with the command that `init repo` prints, and open the config pull request.
+   The commit is the agent's, signed.
    An approver approves it.
 3. Run `pandoscope status repo NAME --meta META`.
    It shows what `apply` would do, and any drift, and changes nothing.
@@ -180,3 +189,4 @@ Add a new member repository with `init repo` and `apply repo`, not with `org syn
 but without what `apply repo` does first:
 it asks for no approval, checks neither the config pull request nor drift, and writes no snapshot.
 Its **stamp** is committed as whoever runs it, not as the agent.
+It **stamps** at the ref of its own `--template-ref`, not at the entry's `template_ref`.

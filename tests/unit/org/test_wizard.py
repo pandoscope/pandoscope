@@ -13,8 +13,9 @@ from pandoscope.org.forge import run as local_git
 from pandoscope.org.planfile import read_plan
 from pandoscope.org.verbs import run_init_repo
 
+from .fakes import TAG_COMMIT
 from .forgefake import FakeForge, LiveRepo
-from .metafixture import make_meta
+from .metafixture import AGENT_ID, make_meta
 
 TEMPLATE = "pandoscope/agentic-engineering-template/copier.yml"
 COPIER_YML = """\
@@ -235,6 +236,7 @@ def test_init_keeps_every_comment_and_the_order_of_the_org_file(
 
     assert (meta / "org.yml").read_text() == COMMENTED_ORG_YML + (
         "  - name: new\n    kind: docs\n    purpose: New docs.\n"
+        "    template_ref: v5.1.0\n"
     )
 
 
@@ -357,3 +359,180 @@ def test_a_templated_default_is_rendered_or_said_to_be_computed_at_stamp_time(
     assert "answer agentic_mirror_slug = NEW-mirror (the template's default)" in out
     for key in ("agentic_repo_admin", "agentic_admin_contact"):
         assert f"answer {key}: the template's default, computed at stamp time" in out
+
+
+def test_without_a_terminal_init_asks_nothing_and_names_the_flags_it_lacks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Point 1 of #97: no question, and so no traceback from input()."""
+    meta = make_meta(tmp_path)
+    before = (meta / "org.yml").read_text()
+    ask = Asked()
+
+    code = init(meta, forge(), ask, "--name", "new", confirm=None)
+
+    assert code == 2
+    assert ask.prompts == []
+    assert (meta / "org.yml").read_text() == before
+    last = capsys.readouterr().out.splitlines()[-1]
+    assert last.startswith("not written:")
+    for flag in ("--kind", "--purpose", "--private or --public"):
+        assert flag in last
+    assert "--name" not in last
+
+
+def test_without_a_terminal_a_field_no_flag_gives_is_refused(tmp_path: Path) -> None:
+    """A first org file's field the forge does not hold has no flag."""
+    meta, fake = make_meta(tmp_path, org_yml=None), forge()
+    fake.repos["waybill"] = LiveRepo("waybill", True, "", ["main"])
+    flags = (*ALL_FLAGS, "--agent", "helper-bot", "--approver", "human")
+
+    with pytest.raises(ValueError, match=r"purpose of o/waybill.*terminal"):
+        init(meta, fake, Asked(), *flags, confirm=None)
+
+    assert not (meta / "org.yml").exists()
+
+
+@pytest.mark.parametrize(
+    ("flag", "field"),
+    [(("--agent", "other-bot"), "agent"), (("--approver", "someone"), "approvers")],
+)
+def test_a_flag_for_what_the_org_file_names_is_refused_and_the_file_s_value_stands(
+    tmp_path: Path, flag: tuple[str, str], field: str
+) -> None:
+    """Point 2 of #97: the flag was ignored silently."""
+    meta = make_meta(tmp_path)
+    before = (meta / "org.yml").read_text()
+    ask = Asked()
+
+    with pytest.raises(ValueError, match=rf"{flag[0]} {flag[1]} refused") as refused:
+        init(meta, forge(), ask, *ALL_FLAGS, *flag)
+
+    assert f"names {field}" in str(refused.value)
+    assert "stands" in str(refused.value)
+    assert ask.prompts == []
+    assert (meta / "org.yml").read_text() == before
+
+
+def test_a_flag_that_equals_what_the_org_file_names_changes_nothing(
+    tmp_path: Path,
+) -> None:
+    meta = make_meta(tmp_path)
+    flags = ("--agent", "helper-bot", "--approver", "human")
+
+    assert init(meta, forge(), Asked(), *ALL_FLAGS, *flags) == 0
+
+    data = yaml.safe_load((meta / "org.yml").read_text())
+    assert (data["agent"], data["approvers"]) == ("helper-bot", ["human"])
+
+
+def test_the_entry_records_the_template_ref_the_screen_shows(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Point 5 of #97: the screen and the stamp name the same commit."""
+    meta = make_meta(tmp_path)
+
+    init(meta, forge(), Asked(), *ALL_FLAGS, "--template-ref", "v5.0.2")
+
+    plan = {repo.name: repo for repo in read_plan(meta / "org.yml", "o")}
+    assert plan["new"].template_ref == "v5.0.2"
+    out = capsys.readouterr().out
+    assert "entry template_ref: v5.0.2 (a flag)" in out
+    assert f"template at v5.0.2, commit {TAG_COMMIT}" in out
+
+
+def test_without_the_flag_the_entry_records_the_default_template_ref(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta = make_meta(tmp_path)
+
+    init(meta, forge(), Asked(), *ALL_FLAGS)
+
+    plan = {repo.name: repo for repo in read_plan(meta / "org.yml", "o")}
+    assert plan["new"].template_ref == "v5.1.0"
+    assert "entry template_ref: v5.1.0 (the default)" in capsys.readouterr().out
+
+
+def test_a_template_ref_for_a_plain_entry_is_refused(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+    before = (meta / "org.yml").read_text()
+    flags = ("--name", "new", "--kind", "plain", "--purpose", "P.", "--private")
+
+    with pytest.raises(ValueError, match=r"--template-ref v5\.0\.2 refused"):
+        init(meta, forge(), Asked(), *flags, "--template-ref", "v5.0.2")
+
+    assert (meta / "org.yml").read_text() == before
+
+
+def test_a_first_org_file_lists_every_field_it_lacks_on_one_screen_then_asks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Point 6 of #97, as #77 says: the fields a first org file lacks, in one screen."""
+    meta, fake = make_meta(tmp_path, org_yml=None), forge()
+    fake.repos["waybill"] = LiveRepo("waybill", True, "", ["main"])
+    screens: list[str] = []
+    answers = {
+        "purpose of o/waybill": "Orders.",
+        "agent": "helper-bot",
+        "approvers": "human",
+        "kind": "code",
+        "purpose of new": "New.",
+        "private": "y",
+    }
+
+    class Watched(Asked):
+        def __call__(self, prompt: str) -> str:
+            if not self.prompts:
+                screens.append(capsys.readouterr().out)
+            return super().__call__(prompt)
+
+    ask = Watched(answers)
+    init(meta, fake, ask, "--name", "new")
+
+    assert [prompt.split(":")[0] for prompt in ask.prompts][:3] == [
+        "purpose of o/waybill",
+        "agent login the org's sessions act as",
+        "approvers (comma-separated logins)",
+    ]
+    assert [prompt.split()[0] for prompt in ask.prompts][3:] == [
+        "kind",
+        "purpose",
+        "private?",
+    ]
+    screen = screens[0]
+    for field in ("o/waybill: purpose", "org.yml: agent", "org.yml: approvers"):
+        assert f"  {field}\n" in screen
+
+
+def test_the_last_screen_prints_the_entry_s_commit_as_the_org_s_agent(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Point 8 of #97: every commit the tool prints is the agent's, signed."""
+    meta = make_meta(tmp_path)
+
+    assert init(meta, forge(), Asked(), *ALL_FLAGS) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    config = (meta / ".secrets" / "agent.gitconfig").absolute()
+    email = f"{AGENT_ID}+helper-bot@users.noreply.github.com"
+    commit = next(line for line in lines if line.startswith("org.yml: "))
+    assert (
+        f"git -C {meta} add org.yml && git -C {meta} -c include.path={config}"
+        f" -c user.name=helper-bot -c user.email={email} commit -S -m"
+    ) in commit
+    assert lines[-1] == f"pandoscope apply repo new --meta {meta}"
+
+
+def test_without_the_agent_s_signing_setup_the_commit_line_is_manual(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta = make_meta(tmp_path)
+    (meta / ".secrets" / "agent.gitconfig").unlink()
+
+    assert init(meta, forge(), Asked(), *ALL_FLAGS) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    commit = next(line for line in lines if "org.yml: " in line and "git -C" in line)
+    assert commit.startswith("MANUAL   org.yml: ")
+    assert "once the org's agent can sign its commit" in commit
+    assert "agent.gitconfig is missing" in commit

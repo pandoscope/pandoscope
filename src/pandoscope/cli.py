@@ -144,7 +144,12 @@ def add_verb_parsers(
         default=[],
         help="human login whose Approve satisfies the merge gate (repeatable)",
     )
-    add_template_ref(init_repo)
+    init_repo.add_argument(
+        "--template-ref",
+        default=None,
+        help="the template ref the entry names, which apply stamps at:"
+        f" a tag, branch or commit (default: {TEMPLATE_REF})",
+    )
     for verb, help_text in (
         ("status", "how a member repository stands; changes nothing"),
         ("apply", "bring a member repository to its config on the forge"),
@@ -164,7 +169,6 @@ def add_verb_parsers(
             default=None,
             help="where to prepare a stamp (default: a temporary directory)",
         )
-        add_template_ref(repo)
         add_reconcile_options(
             repo, board_help="refused: the org's own settings files name the board"
         )
@@ -175,16 +179,6 @@ def add_verb_parsers(
                 help="the principal's override: write although a check on the config"
                 " pull request's head is not green; names each check it overrode",
             )
-
-
-def add_template_ref(parser: argparse.ArgumentParser) -> None:
-    """Add ``--template-ref``: the template ref a new repository is stamped at."""
-    parser.add_argument(
-        "--template-ref",
-        default=TEMPLATE_REF,
-        help="the template ref to stamp at: a tag, branch or commit "
-        f"(default: {TEMPLATE_REF})",
-    )
 
 
 def add_reconcile_options(parser: argparse.ArgumentParser, *, board_help: str) -> None:
@@ -357,6 +351,11 @@ def main(argv: list[str] | None = None) -> int:
         except ValueError as error:
             print(f"error: {error}", file=sys.stderr)
             return 2
+        except RuntimeError as error:
+            # Point 3 of #97: a forge call failed where nothing handles it,
+            # so the run could not check or finish (ruling 6 of #75: exit 3).
+            print(f"error: {error}", file=sys.stderr)
+            return 3
     if args.command == "org":
         try:
             return run_org(args)

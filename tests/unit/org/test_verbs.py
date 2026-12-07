@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+import io
 import json
+import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
+from pandoscope import cli
 from pandoscope.cli import build_parser, main
 from pandoscope.org.forge import run as local_git
-from pandoscope.org.verbs import run_apply_repo, run_status_repo
+from pandoscope.org.plan import Repo
+from pandoscope.org.verbs import run_apply_repo, run_status_repo, terminal_confirm
 
+from .fakes import TAG_COMMIT
 from .forgefake import FakeForge, ForgeExec
-from .metafixture import commit_all, make_meta, open_config_pull
+from .metafixture import ORG_YML, commit_all, make_meta, open_config_pull
 from .test_apply import NOW, Run, stamp_answers
 from .test_repo_entry import ENTRY
 
@@ -123,8 +129,54 @@ def test_repo_sync_is_no_command() -> None:
 
 def test_the_default_template_ref_is_the_release_with_the_readme_seed() -> None:
     """v5.1.0 carries agentic-engineering-template#342 (#77)."""
-    args = build_parser().parse_args(["apply", "repo", "lean"])
-    assert args.template_ref == "v5.1.0"
+    assert Repo("lean", "A trial project.", {"a": "b"}).stamp_ref == "v5.1.0"
+
+
+@pytest.mark.parametrize("verb", ["status", "apply"])
+def test_status_and_apply_take_no_template_ref_but_the_entry_s(verb: str) -> None:
+    """Point 5 of #97: no run stamps another commit than the entry names."""
+    with pytest.raises(SystemExit):
+        build_parser().parse_args([verb, "repo", "lean", "--template-ref", "main"])
+
+
+PINNED_YML = ORG_YML.replace(
+    "purpose: A trial project.\n",
+    "purpose: A trial project.\n    template_ref: v5.0.2\n",
+)
+
+
+def test_status_plans_the_stamp_at_the_entry_s_template_ref(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta = make_meta(tmp_path, org_yml=PINNED_YML)
+
+    status(meta, FakeForge())
+
+    assert f"at v5.0.2, commit {TAG_COMMIT}" in capsys.readouterr().out
+
+
+def test_apply_stamps_at_the_entry_s_template_ref(tmp_path: Path) -> None:
+    meta, fake = make_meta(tmp_path, org_yml=PINNED_YML), FakeForge()
+    open_config_pull(meta, fake)
+    stamped: list[object] = []
+
+    def recorded(directory: str, data: object = None, **given: object) -> None:
+        stamped.append(given.get("vcs_ref"))
+        stamp_answers(directory, data)
+
+    args = build_parser().parse_args(["apply", "repo", "lean", "--meta", str(meta)])
+    code = run_apply_repo(
+        args,
+        run=fake,
+        git=local_git,
+        exec_=ForgeExec(fake),
+        stamp_with=recorded,
+        now=lambda: NOW,
+        confirm=lambda: True,
+    )
+
+    assert code == 0
+    assert stamped == [TAG_COMMIT]
 
 
 def apply_cli(meta: Path, fake: FakeForge, *, approve: bool) -> int:
@@ -221,3 +273,112 @@ def test_without_an_org_file_or_a_pull_request_adding_one_init_is_named(
         status(meta, fake)
 
     assert f"pandoscope init repo --meta {meta}" in str(e.value)
+
+
+BAD_GATEWAY = "command failed (exit 1): gh api\nstderr: Bad Gateway (HTTP 502)"
+
+
+def test_a_status_whose_read_fails_after_the_caller_lookup_exits_3(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Point 3 of #97: ruling 6 of #75 gives a run that could not check exit 3."""
+    meta, fake = make_meta(tmp_path), FakeForge()
+
+    def flaky(cmd: Sequence[str], cwd: Path | None = None) -> str:
+        if cmd[0] == "gh" and tuple(cmd[:3]) != ("gh", "api", "user"):
+            raise RuntimeError(BAD_GATEWAY)
+        return fake(cmd, cwd)
+
+    args = build_parser().parse_args(["status", "repo", "lean", "--meta", str(meta)])
+    code = run_status_repo(
+        args, run=flaky, git=local_git, exec_=ForgeExec(fake), now=lambda: NOW
+    )
+
+    lines = capsys.readouterr().out.splitlines()
+    assert code == 3
+    assert lines[0].endswith("grade: unknown")
+    assert "o/lean: live not read: Bad Gateway (HTTP 502)" in lines
+
+
+@pytest.mark.parametrize(
+    ("argv", "target"),
+    [
+        (["init", "repo", "--meta", "m"], "run_init_repo"),
+        (["status", "repo", "lean"], "run_status_repo"),
+        (["apply", "repo", "lean"], "run_apply_repo"),
+    ],
+)
+def test_a_failed_forge_call_is_an_error_line_and_exit_3_not_a_traceback(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    argv: list[str],
+    target: str,
+) -> None:
+    """Point 3 of #97: only a ValueError became an error line."""
+
+    def fails(*_: object, **__: object) -> int:
+        raise RuntimeError(BAD_GATEWAY)
+
+    monkeypatch.setattr(cli, target, fails)
+
+    assert main(argv) == 3
+
+    err = capsys.readouterr().err
+    assert err.startswith("error: command failed (exit 1): gh api")
+    assert "Bad Gateway (HTTP 502)" in err
+    assert "Traceback" not in err
+
+
+def test_a_read_that_fails_after_apply_wrote_is_a_failed_snapshot_and_exit_1(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The writes ran; the snapshot of what they did could not be taken."""
+    meta, fake = make_meta(tmp_path), FakeForge()
+    open_config_pull(meta, fake)
+
+    def flaky(cmd: Sequence[str], cwd: Path | None = None) -> str:
+        wrote = any(call[:3] == ("gh", "repo", "create") for call in fake.calls)
+        if wrote and tuple(cmd) == ("gh", "api", "repos/o/lean"):
+            raise RuntimeError(BAD_GATEWAY)
+        return fake(cmd, cwd)
+
+    args = build_parser().parse_args(["apply", "repo", "lean", "--meta", str(meta)])
+    code = run_apply_repo(
+        args,
+        run=flaky,
+        git=local_git,
+        exec_=ForgeExec(fake),
+        stamp_with=stamp_answers,
+        now=lambda: NOW,
+        confirm=lambda: True,
+    )
+
+    lines = capsys.readouterr().out.splitlines()
+    assert code == 1
+    assert "DONE     o/lean exists: created on the forge" in lines
+    assert lines[-1].startswith("FAILED   o/lean snapshot: not taken")
+    assert "Bad Gateway (HTTP 502)" in lines[-1]
+    assert not (meta / "snapshot" / "lean.yml").exists()
+
+
+class Terminal(io.StringIO):
+    """A standard input that is a TTY, holding what the owner types."""
+
+    def isatty(self) -> bool:
+        return True
+
+
+def test_the_approval_prompt_goes_to_stderr_so_stdout_holds_only_the_records(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Point 4 of #97: with --json at a terminal, stdout is one JSON object a line."""
+    monkeypatch.setattr(sys, "stdin", Terminal("yes\n"))
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+
+    confirm = terminal_confirm("Approve? ")
+    assert confirm is not None
+    assert confirm()
+
+    out, err = capsys.readouterr()
+    assert out == ""
+    assert err == "Approve? "

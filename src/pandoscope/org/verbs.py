@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from pandoscope.org import forge, reconcile
+from pandoscope.org.agentcommit import as_agent, commit_command, commit_record
 from pandoscope.org.apply import Confirm, Show, apply_repo
 from pandoscope.org.configpull import adding, config_repo
 from pandoscope.org.effective import screen
@@ -23,7 +24,15 @@ from pandoscope.org.orgconf import read_org_conf
 from pandoscope.org.records import Record, render_json, render_text
 from pandoscope.org.seed import Stamp
 from pandoscope.org.status import status_repo
-from pandoscope.org.wizard import Ask, Given, draft_entry, draft_file, write_draft
+from pandoscope.org.wizard import (
+    Ask,
+    Given,
+    draft_entry,
+    draft_file,
+    no_terminal,
+    unanswered,
+    write_draft,
+)
 from pandoscope.stamp import stamp
 
 # The flags of the org commands' generated confs, which a member's reconcile refuses.
@@ -42,12 +51,15 @@ def terminal_confirm(
     Return how the owner confirms at this terminal, asking ``prompt``; None without one.
 
     A terminal is a standard input and output that are both a TTY.
+    The prompt goes to stderr, so stdout holds only the report,
+    one JSON object a line under ``--json``.
     """
     if not (sys.stdin.isatty() and sys.stdout.isatty()):
         return None
 
     def confirm() -> bool:
-        return input(prompt).strip() == "yes"
+        print(prompt, end="", file=sys.stderr, flush=True)
+        return input().strip() == "yes"
 
     return confirm
 
@@ -75,7 +87,6 @@ def run_status_repo(
             run=run,
             git=git,
             exec_=exec_,
-            template_ref=args.template_ref,
             workdir=Path(args.workdir or scratch),
             now=now,
         )
@@ -110,7 +121,6 @@ def run_apply_repo(
             git=git,
             exec_=exec_,
             stamp=stamp_with,
-            template_ref=args.template_ref,
             workdir=Path(args.workdir or scratch),
             confirm=confirm or terminal_confirm(),
             now=now,
@@ -130,13 +140,19 @@ def run_init_repo(
     """
     Run the ``init repo`` wizard for parsed ``args``; print its last screen.
 
+    Without a terminal it asks nothing: a run that lacks a flag the wizard
+    would ask for ends with its "not written" line naming each such flag.
     The screen is built from the entry before anything is written,
     then ``confirm`` asks for the one confirmation of its content
-    (second-round ruling 4 of #75); only then is the entry written.
+    (second-round ruling 4 of #75); only then is the entry written,
+    followed by the command that commits it as the org's agent, signed,
+    MANUAL where the agent cannot sign yet (``agentcommit``).
     ``confirm`` None asks at this terminal when there is one;
     without one, the screen is shown and nothing is written.
-    Returns 0 when the entry was written, 1 when it was not.
-    Raises ValueError for refused input, and what the screen raises,
+    Returns 0 when the entry was written, 1 when it was not,
+    2 without a terminal for a run that lacks a flag.
+    Raises ValueError for refused input, a question without a terminal among it,
+    and what the screen raises,
     each with the org file unchanged.
     """
     meta = Path(args.meta)
@@ -149,7 +165,21 @@ def run_init_repo(
         private=args.private,
         agent=args.agent,
         approvers=list(args.approver),
+        template_ref=args.template_ref,
     )
+    # Point 1 of #97: the terminal is known before the first question.
+    confirm = confirm or terminal_confirm(
+        f"Write this entry into {meta / ORG_FILE}? Type yes to write: "
+    )
+    if confirm is None:
+        lacking = unanswered(meta, given)
+        if lacking:
+            print(
+                "not written: without a terminal init asks nothing, and this run"
+                f" lacks {', '.join(lacking)}: give them, or run init at a terminal"
+            )
+            return 2
+        ask = no_terminal
     draft = draft_entry(meta, org, given, run=run, ask=ask)
     with tempfile.TemporaryDirectory(prefix="pandoscope-init-") as scratch:
         member = resolve(draft.name, str(meta), draft_file(draft, Path(scratch)))
@@ -157,14 +187,10 @@ def run_init_repo(
             member,
             run=run,
             git=git,
-            template_ref=args.template_ref,
             sources=_sources(given),
         )
     for line in lines:
         print(line)
-    confirm = confirm or terminal_confirm(
-        f"Write this entry into {draft.org_file}? Type yes to write: "
-    )
     if confirm is None:
         print(
             "not written: init writes the entry only after one confirmation of"
@@ -174,14 +200,23 @@ def run_init_repo(
     if not confirm():
         print(f"not written: {draft.org_file} is unchanged")
         return 1
+    # Point 8 of #97: the entry's commit is the agent's, signed, as apply's are.
+    agent = as_agent(meta, member.agent, run=run, git=git)
     write_draft(draft)
-    print(f"wrote the entry of {draft.name} into {draft.org_file}; next:")
+    print(f"wrote the entry of {draft.name} into {draft.org_file}")
+    message = f'-m "feat(org): add {draft.name}"'
+    commands = commit_command(meta, ORG_FILE, agent, message)
+    lead = (
+        "commit the entry as the org's agent, on a branch for its config pull request"
+    )
+    print(render_text(commit_record(ORG_FILE, lead, commands, agent)))
+    print("next, from that branch once an approver has approved its pull request:")
     print(lines[-1])
     return 0
 
 
 def _sources(given: Given) -> dict[str, str]:
-    """Where each field of the new entry came from: a flag, or asked."""
+    """Where each field of the new entry came from: a flag, asked, or the default."""
     found = {
         "name": given.name,
         "kind": given.kind,
@@ -189,7 +224,11 @@ def _sources(given: Given) -> dict[str, str]:
         "purpose": given.purpose,
         "visibility": given.private,
     }
-    return {key: "asked" if value is None else "a flag" for key, value in found.items()}
+    sources = {
+        key: "asked" if value is None else "a flag" for key, value in found.items()
+    }
+    sources["template_ref"] = "the default" if given.template_ref is None else "a flag"
+    return sources
 
 
 def printer(member: Member, *, as_json: bool) -> Show:

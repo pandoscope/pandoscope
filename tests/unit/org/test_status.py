@@ -26,7 +26,6 @@ def status(
         run=forge,
         git=local_git,
         exec_=fake_exec,
-        template_ref="v5.1.0",
         workdir=tmp_path / "status",
         now=lambda: NOW,
     )
@@ -362,7 +361,6 @@ def test_auto_merge_the_free_plan_never_applies_is_a_note_in_status(
         run=forge,
         git=local_git,
         exec_=fake_exec,
-        template_ref="v5.1.0",
         workdir=tmp_path / "status",
         now=lambda: NOW,
     )
@@ -392,7 +390,6 @@ def test_a_reconciler_s_unread_line_is_unread_graded_unknown_naming_nobody(
         run=forge,
         git=local_git,
         exec_=fake_exec,
-        template_ref="v5.1.0",
         workdir=tmp_path / "status",
         now=lambda: NOW,
     )

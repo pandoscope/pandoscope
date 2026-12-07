@@ -37,6 +37,7 @@ from pandoscope.org.member import (
     config_commit,
     entry_committed,
 )
+from pandoscope.org.orgconf import OrgConf
 from pandoscope.org.ownreconcile import needs, own_conf, reconcile_step
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Exec, require_narrowing
@@ -76,7 +77,6 @@ def status_repo(
     run: Run,
     git: Run,
     exec_: Exec,
-    template_ref: str,
     workdir: Path,
     now: Callable[[], datetime],
 ) -> Report:
@@ -95,8 +95,8 @@ def status_repo(
     is UNREAD and grades the report not verified, naming what was not read.
     Raises ValueError, before any forge call, for a config checkout whose
     reconcilers do not declare the contract (``reconcile.require_narrowing``);
-    what the steps raise, except a failed read of the caller,
-    which grades the report from the snapshot.
+    what the steps raise but a RuntimeError: a failed read of live,
+    the caller's or a later one, grades the report from the snapshot.
     """
     commit = config_commit(member.meta, git)
     conf = own_conf(member.meta, member.org)
@@ -108,13 +108,43 @@ def status_repo(
         head += f", with the entry in {ORG_FILE} not committed yet"
     try:
         login = forge.caller(run)
+        return _against_live(
+            member,
+            conf,
+            head,
+            login,
+            run=run,
+            git=git,
+            exec_=exec_,
+            workdir=workdir,
+        )
     except RuntimeError as error:
-        # DECISION:FALLBACK — live cannot be read (no forge credential, offline).
+        # DECISION:FALLBACK — live cannot be read (no forge credential, offline),
+        # or a read fails after the caller lookup (point 3 of #97).
         # What runs instead: the grade comes from the committed snapshot,
         # "as of the snapshot" or "unknown"; the session is told in the first
         # line's grade, in an INFO record naming the failed read, and by exit 3.
-        # Tests: test_status.py, test_without_live_*.
+        # Tests: test_status.py, test_without_live_*; test_verbs.py,
+        # test_a_status_whose_read_fails_after_the_caller_lookup_exits_3.
         return _offline(member, commit, head, error, git, now)
+
+
+def _against_live(
+    member: Member,
+    conf: OrgConf,
+    head: str,
+    login: str,
+    *,
+    run: Run,
+    git: Run,
+    exec_: Exec,
+    workdir: Path,
+) -> Report:
+    """
+    Report ``member`` against live, read as ``login``; ``head`` starts the first line.
+
+    Raises what the reads raise.
+    """
     committed = snapshot.committed(member.meta, member.repo.name, git)
     live = snapshot.take(member.org, member.repo.name, run)
     records: list[Record] = []
@@ -137,9 +167,7 @@ def status_repo(
         records += drift_records(conf, member, found)
         records += secret_notes(conf, member, live)
     records += _newer_snapshot(member, committed)
-    reports = plan(
-        member, run=run, exec_=exec_, template_ref=template_ref, workdir=workdir
-    )
+    reports = plan(member, run=run, exec_=exec_, workdir=workdir)
     planned = from_steps(member.full, reports, planned=True)
     if records and records[0].text.startswith("absent in the snapshot"):
         # Section 5 of the #86 review: the first record said it; say it once.
@@ -200,11 +228,11 @@ def _not_read(member: Member, records: list[Record]) -> list[str]:
     return names
 
 
-def plan(
-    member: Member, *, run: Run, exec_: Exec, template_ref: str, workdir: Path
-) -> list[StepReport]:
+def plan(member: Member, *, run: Run, exec_: Exec, workdir: Path) -> list[StepReport]:
     """
     Return what ``apply`` would do for ``member``: the per-repo steps as a dry run.
+
+    A stamp is planned at the entry's template ref (``Repo.stamp_ref``).
 
     The reconcile is meta's own, narrowed to the repository;
     the check runs on a repository that exists.
@@ -217,7 +245,7 @@ def plan(
         workdir,
         run=run,
         stamp=_no_stamp,
-        template_ref=template_ref,
+        template_ref=member.repo.stamp_ref,
         reconcile=reconcile_step(
             member.org,
             member.meta,

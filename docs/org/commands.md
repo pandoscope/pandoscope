@@ -180,10 +180,20 @@ pandoscope init repo --meta ~/src/meta --name my-repo --kind code \
 It asks only what the flags and the org file leave open:
 the name, kind, purpose and visibility,
 and the agent login when the org file names none.
+It refuses `--agent` and `--approver` when the org file names another agent or other approvers.
+The file's value stands.
+Change it in the file itself, in a config pull request.
+
+A **stamped** entry names the template ref that `apply` **stamps** at:
+the ref that `--template-ref` gives, or the default.
+A plain entry takes no `--template-ref`.
 
 An **org** without an `org.yml` gets a first one,
 which lists every repository of its live listing.
-One screen asks each field that the forge does not hold.
+One screen lists each field that the first file lacks:
+each field of those repositories that the forge does not hold,
+and the agent and the approvers when no flag gives them.
+The questions then follow in that order.
 The purposes asked there go into `org.yml` only;
 setting the repositories' descriptions on the forge is a separate step.
 
@@ -204,7 +214,14 @@ It then shows what the repository would get from the config as it stands:
 It asks for one confirmation of that screen.
 Only then does it write the entry into `org.yml`,
 keeping the file's comments and order.
-Without a terminal it shows the screen and writes nothing.
+Without a terminal it asks nothing.
+A run that lacks a flag for a question then ends with a `not written` line that names each such flag,
+and exits 2, as for refused input.
+A run with every flag shows the screen and writes nothing.
+
+Once it has written the entry, it prints the command that commits `org.yml`.
+The commit is the agent's, signed, as `apply`'s snapshot commit is.
+Where the agent's signing setup is missing, that line is `MANUAL` and names the setup first.
 
 Its last line is the `apply` command to run
 from the branch of the entry's config pull request,
@@ -213,7 +230,7 @@ once an approver has approved it.
 ## `pandoscope status repo NAME --meta META`
 
 ```text
-pandoscope status repo NAME --meta META [--json] [--template-ref REF] [--workdir DIR]
+pandoscope status repo NAME --meta META [--json] [--workdir DIR]
 ```
 
 How a member repository stands against its config.
@@ -260,7 +277,7 @@ That line names `gh auth refresh -h github.com -s workflow`.
 ## `pandoscope apply repo NAME --meta META`
 
 ```text
-pandoscope apply repo NAME --meta META [--json] [--force] [--template-ref REF] [--workdir DIR]
+pandoscope apply repo NAME --meta META [--json] [--force] [--workdir DIR]
 ```
 
 The only command that writes to the forge.
@@ -298,7 +315,7 @@ The owner runs it at a terminal, from the branch of the config pull request, bef
 9. It asks for approval at a terminal.
    Without one it stops after the plan, and says approval is needed.
 10. It creates the repository.
-11. It **stamps** `main`'s first commit at the full commit that `--template-ref` resolves to.
+11. It **stamps** `main`'s first commit at the full commit that the entry's template ref resolves to.
     The **stamp** passes its own hooks first.
     The commit is pushed only when it carries the agent's name and a signature.
 12. It reconciles the repository with meta's own scripts, confs and secrets directory,
@@ -313,6 +330,8 @@ The owner runs it at a terminal, from the branch of the config pull request, bef
     it names the agent's git config file, its login and its noreply address.
     Where that file is not set up, the line is `MANUAL` and names the setup first.
     Its last line names the pull request to merge.
+    When the read of the forge after the writes fails, the snapshot is a `FAILED` line instead,
+    and the run exits 1.
 
 A rerun from the same config pull request's branch resumes where the last run stopped.
 

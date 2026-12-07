@@ -59,6 +59,11 @@ The first line of `status` names it.
 
 An `UNREAD` line alone exits 3.
 
+A call to the forge can fail where no record can say so.
+The command then prints `error:` with the cause, and exits 3.
+`init repo` exits the same way.
+In `status`, a failed read of the forge grades the report from the snapshot instead.
+
 ## `--json`
 
 Both commands take `--json`.
@@ -71,3 +76,5 @@ It prints one JSON record per line, with these fields:
 - `observed`: what was observed, where it is known;
 - `grade`: how `observed` is known;
 - `who`: who can act, `tool`, `owner` or `nobody`.
+
+The approval prompt goes to stderr, so stdout holds only the records.

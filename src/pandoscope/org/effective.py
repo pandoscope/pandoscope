@@ -56,14 +56,14 @@ def screen(
     *,
     run: Run,
     git: Run,
-    template_ref: str,
     sources: dict[str, str] | None = None,
 ) -> list[str]:
     """
     Return the last screen's lines for ``member``, its last line the apply command.
 
-    After the first line, the entry itself: its name, kind, purpose, visibility
-    and direct_pushes, each with where ``sources`` says it came from
+    After the first line, the entry itself: its name, kind, purpose, visibility,
+    direct_pushes and a stamped entry's template ref,
+    each with where ``sources`` says it came from
     (a flag, asked, derived from the forge); "the entry" where it names none.
     Reads the forge, never writes it: the template's ref and questions,
     and the agent's membership of the org where readable.
@@ -86,7 +86,7 @@ def screen(
         for app in conf.apps
     ]
     lines += _siblings(conf, member)
-    lines += _template(repo, run, template_ref)
+    lines += _template(repo, run)
     lines.append(_agent(member, run))
     lines += _steps(conf, member)
     lines.append(f"pandoscope apply repo {repo.name} --meta {member.meta}")
@@ -113,6 +113,10 @@ def _entry(repo: Repo, sources: dict[str, str]) -> list[str]:
     pushes = str(repo.direct_pushes).lower()
     source = sources.get("direct_pushes", "the default; init does not ask it")
     lines.append(f"entry direct_pushes: {pushes} ({source})")
+    if repo.stamped:
+        given = "the entry" if repo.template_ref else "the default"
+        source = sources.get("template_ref", given)
+        lines.append(f"entry template_ref: {repo.stamp_ref} ({source})")
     return lines
 
 
@@ -167,9 +171,10 @@ def _siblings(conf: OrgConf, member: Member) -> list[str]:
     return lines
 
 
-def _template(repo: Repo, run: Run, ref: str) -> list[str]:
+def _template(repo: Repo, run: Run) -> list[str]:
     if not repo.stamped:
         return ["template: none; a plain entry is created with the forge's README"]
+    ref = repo.stamp_ref
     commit = resolve_template_ref(ref, run)
     lines = [f"template at {ref}, commit {commit} ({TEMPLATE_URL})"]
     lines += [
