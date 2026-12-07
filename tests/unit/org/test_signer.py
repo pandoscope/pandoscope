@@ -69,7 +69,7 @@ OTHER_SIGNER = "/opt/other-signer"
 @pytest.mark.parametrize("where", ["agent's config", "global config"])
 @pytest.mark.parametrize("holds", [True, False], ids=["holds the key", "lacks it"])
 def test_the_trial_signs_with_the_program_git_signs_the_stamp_with(
-    tmp_path: Path, where: str, *, holds: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, where: str, *, holds: bool
 ) -> None:
     """
     Finding 2 of the second mythos review of #86: the trial ran ssh-keygen.
@@ -80,7 +80,11 @@ def test_the_trial_signs_with_the_program_git_signs_the_stamp_with(
     meta = make_meta(tmp_path)
     named = meta / ".secrets" / "agent.gitconfig"
     if where == "global config":
-        named = Path(os.environ["GIT_CONFIG_GLOBAL"])
+        # A global config of this test's own: the tests' one is shared.
+        named = tmp_path / "global.gitconfig"
+        shared = Path(os.environ["GIT_CONFIG_GLOBAL"])
+        named.write_text(shared.read_text())
+        monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(named))
     named.write_text(f'{named.read_text()}[gpg "ssh"]\n\tprogram = {OTHER_SIGNER}\n')
     forge = FakeForge()
     if holds:
