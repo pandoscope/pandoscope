@@ -46,10 +46,17 @@ def test_readme_keeps_one_short_org_section_that_links_the_guide() -> None:
     text = "\n".join(section)
     non_blank = [line for line in section if line.strip()]
     assert len(non_blank) <= 12, f"the org section has {len(non_blank)} lines"
-    for command in ORG_COMMANDS:
-        lines_naming = [line for line in section if f"`{command}" in line]
-        assert len(lines_naming) == 1, f"{command!r} on {len(lines_naming)} lines"
     assert "(docs/org/README.md)" in text
+    assert "(docs/org/commands/README.md)" in text
+
+
+def test_the_org_commands_are_listed_once_in_the_overview_not_in_the_readme() -> None:
+    readme = README.read_text()
+    overview = OVERVIEW.read_text().splitlines()
+    for command in ORG_COMMANDS:
+        assert f"`{command}" not in readme, f"README.md names {command!r}"
+        lines_naming = [line for line in overview if f"[`{command} " in line]
+        assert len(lines_naming) == 1, f"{command!r} on {len(lines_naming)} lines"
 
 
 def test_readme_holds_no_org_command_section() -> None:
