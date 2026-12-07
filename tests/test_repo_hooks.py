@@ -79,8 +79,22 @@ def test_the_repo_hooks_run_mypy_on_the_files_pyproject_names() -> None:
     assert command("mypy") == ["mypy"]
 
 
-def test_the_repo_hooks_run_the_test_suite() -> None:
-    assert command("pytest") == ["pytest", "-q"]
+def test_the_repo_hooks_run_the_test_suite_with_a_worker_per_core() -> None:
+    assert command("pytest") == ["pytest", "-q", "-n", "auto"]
+
+
+def test_the_plugin_that_runs_the_tests_in_parallel_is_in_uv_lock() -> None:
+    assert "pytest-xdist" in locked_packages()
+
+
+def test_a_plain_pytest_run_stays_serial() -> None:
+    """Only the hook asks for workers: one test or a debugger runs in one process."""
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    addopts = pyproject["tool"]["pytest"]["ini_options"].get("addopts", "")
+    if isinstance(addopts, list):
+        addopts = " ".join(addopts)
+    words = shlex.split(addopts)
+    assert not [word for word in words if word.startswith(("-n", "--numprocesses"))]
 
 
 def test_every_repo_hook_takes_its_tool_from_uv_lock() -> None:
