@@ -39,6 +39,7 @@ scripts.pandoscope = "pandoscope.cli:main"
 dev = [
   "mypy>=1.8,<2",
   "pytest==9.*",
+  "pytest-xdist>=3.8.0",
   "ruff>=0.6",
   "types-jsonschema>=4.26.0.20260518",
   "types-pyyaml>=6.0.12.20260815",

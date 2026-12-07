@@ -12,7 +12,10 @@
 #
 # Each hook takes its tool from uv.lock and runs once over the whole
 # tree, whatever files the commit touches (#87): mypy and pytest judge
-# the tree as a whole, so they run serially and never in batches.
+# the tree as a whole, so prek never splits them into batches
+# (`require_serial`). Within its one run, pytest spreads the tests over
+# a worker per core (`-n auto`, #108); a plain `uv run pytest` runs
+# them in one process.
 repos:
   - repo: local
     hooks:
@@ -34,7 +37,7 @@ repos:
         require_serial: true
       - id: pytest
         name: pytest
-        entry: uv run --locked pytest -q
+        entry: uv run --locked pytest -q -n auto
         language: system
         pass_filenames: false
         require_serial: true
