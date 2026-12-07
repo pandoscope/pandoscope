@@ -54,6 +54,7 @@ and keep each of its repositories as the **org**'s config declares it.
 - [`pandoscope init repo --meta META`](docs/org/commands.md#pandoscope-init-repo---meta-meta) writes the entry of a new member repository into the config.
 - [`pandoscope status repo NAME --meta META`](docs/org/commands.md#pandoscope-status-repo-name---meta-meta) shows how a member repository stands against the config, and changes nothing.
 - [`pandoscope apply repo NAME --meta META`](docs/org/commands.md#pandoscope-apply-repo-name---meta-meta) writes a member repository's config to the forge.
+- [`pandoscope status snapshot --meta META`](docs/org/commands.md#pandoscope-status-snapshot---meta-meta) checks that a config pull request carries the snapshot of each entry it adds or changes, and reads git only.
 
 [The guide](docs/org/README.md) explains the model and walks the flow end to end.
 

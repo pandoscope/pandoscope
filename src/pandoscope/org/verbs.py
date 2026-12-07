@@ -1,5 +1,7 @@
 """
-The verb-first repo commands: ``init repo``, ``status repo``, ``apply repo`` (#77).
+The verb-first commands: ``init``, ``status`` and ``apply repo``, ``status snapshot``.
+
+``status snapshot`` is the config pull request's check (#88); the rest is #77.
 
 Parsed arguments in, printed records out, the exit code back
 (``records`` names the codes).
@@ -8,9 +10,10 @@ Parsed arguments in, printed records out, the exit code back
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -23,6 +26,7 @@ from pandoscope.org.member import ORG_FILE, Member, resolve
 from pandoscope.org.orgconf import read_org_conf
 from pandoscope.org.records import Record, render_json, render_text
 from pandoscope.org.seed import Stamp
+from pandoscope.org.snapshotgate import default_base, snapshot_gate
 from pandoscope.org.status import status_repo
 from pandoscope.org.wizard import (
     Ask,
@@ -92,6 +96,48 @@ def run_status_repo(
         )
     printer(member, as_json=args.json)(report.head, [])
     print_records(report.records, as_json=args.json)
+    return report.code
+
+
+def add_snapshot_parser(
+    verb_sub: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """Add ``status snapshot``: the config pull request's check for its snapshots."""
+    gate = verb_sub.add_parser(
+        "snapshot",
+        help="a config pull request's check: every entry it adds or changes carries"
+        " the snapshot of a finished apply of its newest config; reads git only",
+    )
+    gate.add_argument(
+        "--meta",
+        required=True,
+        help="checkout of the org's config repository, at the pull request's head",
+    )
+    gate.add_argument(
+        "--base",
+        default=None,
+        help="the ref the pull request merges into (default: origin/$GITHUB_BASE_REF"
+        " when GitHub Actions sets it, else origin/HEAD)",
+    )
+
+
+def run_status_snapshot(
+    args: argparse.Namespace,
+    *,
+    git: forge.Run = forge.run,
+    environ: Mapping[str, str] = os.environ,
+) -> int:
+    """
+    Run ``status snapshot`` for parsed ``args``; print its first line and records.
+
+    ``--base`` defaults as ``snapshotgate.default_base`` says, from ``environ``.
+    Returns the check's exit code.
+    Raises ValueError for refused input, as ``snapshotgate.snapshot_gate``.
+    """
+    base = args.base or default_base(environ)
+    report = snapshot_gate(Path(args.meta), base, git=git)
+    print(report.head)
+    print_records(report.records, as_json=False)
     return report.code
 
 

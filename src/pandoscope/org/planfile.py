@@ -149,6 +149,21 @@ def read_plan(path: Path, org: str) -> list[Repo]:
     return [_repo(org, entry, gate) for entry in entries]
 
 
+def read_own_entries(path: Path, org: str) -> dict[str, Repo]:
+    """
+    Return each entry of the org file at ``path`` by name, as it reads by itself.
+
+    Each is read as ``read_plan`` reads it, but without the merge-gate answers
+    that the file's approvers give every gated entry: a change of the approvers
+    changes no entry's own fields.
+    Raises what ``read_plan`` raises.
+    """
+    read_plan(path, org)
+    data = _load(path)
+    assert isinstance(data, dict)  # noqa: S101 - checked by read_plan
+    return {entry["name"]: _repo(org, entry, {}) for entry in data["repos"]}
+
+
 def read_entry(path: Path) -> tuple[str, Repo]:
     """
     Return the owner and the repo that the repo-mode file at ``path`` declares.

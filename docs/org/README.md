@@ -193,6 +193,12 @@ A new member repository goes from an entry to the forge in these steps:
 6. Merge the pull request that `apply` names on its last line.
    The default branch then holds the config and the snapshot that matches it.
 
+The check `pandoscope snapshot` holds the pull request until step 5:
+it passes once the pull request carries the snapshot that `apply` took of its newest config,
+for each entry it adds or changes.
+So the pull request does not merge before `apply` has run, even once approved.
+[commands.md](commands.md#pandoscope-status-snapshot---meta-meta) says what it checks.
+
 A rerun from the same config pull request's branch resumes where the last run stopped.
 
 A snapshot can come without a config change:
