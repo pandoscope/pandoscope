@@ -1,0 +1,46 @@
+# `pandoscope status repo NAME --meta META`
+
+```text
+pandoscope status repo NAME --meta META [--json] [--workdir DIR]
+```
+
+How a member repository stands against its config.
+It never changes anything, neither on the forge nor in local files.
+
+## What `status` prints
+
+Its first line names the [org](../../glossary/org.md), the config commit and the grade.
+The first line also says when the entry is not committed yet.
+[output.md](../output.md#grades) defines the grades.
+
+Then it prints one line per record:
+
+- what `apply` would do, step by step;
+- the [drift](../README.md#drift) of the forge from the committed snapshot;
+- a `NOTE` per secret, with its update time.
+
+It compares the forge with the committed snapshot.
+It says when the working tree holds a newer snapshot that waits to be committed.
+
+A repository that the caller does not see is reported as
+`absent in the snapshot; not visible to <caller> (absent, or private and unreadable); config declares it`,
+followed by what `apply` would do.
+An owner of the **org** sees every repository of it,
+so for an owner such a repository is reported as absent.
+
+Where a **stamp** is due and the token that `gh` uses lacks the `workflow` scope that its push needs,
+the first commit step is a `MANUAL` line for the owner.
+That line names `gh auth refresh -h github.com -s workflow`.
+
+## What `status` and `apply` refuse
+
+`status` and `apply` refuse the same input:
+
+- a config checkout without `org.yml`,
+  as on the default branch before the first config pull request merges;
+  the refusal names the branch of each open pull request that adds it;
+- a config whose `scripts/lib/scope.sh` does not declare `SYNC_REPOS_CONTRACT=2`;
+- the flags `--secrets`, `--release-bot-app`, `--release-bot-client-id` and `--board-url`,
+  because the **org**'s own settings files name all of that;
+- a standalone repository, one with a config file of its own (`pandoscope.yml`);
+  these commands manage only the member repositories of an **org**.

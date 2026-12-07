@@ -7,7 +7,7 @@ An approver approves that pull request.
 The owner then applies the config, and only then does the forge change.
 
 This guide explains the model and walks the flow end to end.
-[commands.md](commands.md) describes each command,
+[The command pages](commands/README.md) describe each command,
 and [output.md](output.md) describes what `status` and `apply` print.
 
 ## The model
@@ -114,7 +114,7 @@ and a changed update time is a `NOTE` too.
 
 The [principal](../glossary/principal.md) may override the checks on the head with `--force`.
 No other gate has an override.
-[commands.md](commands.md#pandoscope-apply-repo-name---meta-meta) lists each refusal and what it prints.
+[apply-repo.md](commands/apply-repo.md) lists each refusal and what it prints.
 
 ### The agent that signs the stamp
 
@@ -157,7 +157,7 @@ A second **stamp** need not match the author, the committer, the dates or the si
 Every **stamped** workflow mints its token from the **org**'s release-bot GitHub App.
 `pandoscope org release-bot` creates it through GitHub's app-manifest flow,
 and keeps its private key in the **org**'s secrets directory.
-[commands.md](commands.md#pandoscope-org-release-bot-org) describes each step.
+[org-release-bot.md](commands/org-release-bot.md) describes each step.
 
 The flow's steps have these reasons:
 
@@ -197,7 +197,7 @@ The check `pandoscope snapshot` holds the pull request until step 5:
 it passes once the pull request carries the snapshot that `apply` took of its newest config,
 for each entry it adds or changes.
 So the pull request does not merge before `apply` has run, even once approved.
-[commands.md](commands.md#pandoscope-status-snapshot---meta-meta) says what it checks.
+[status-snapshot.md](commands/status-snapshot.md) says what it checks.
 
 A rerun from the same config pull request's branch resumes where the last run stopped.
 

@@ -45,18 +45,10 @@ pandoscope stamp my-app \
 
 ## Managing an org on GitHub
 
-These commands set up an [org](docs/glossary/org.md) on GitHub
-and keep each of its repositories as the **org**'s config declares it.
-
-- [`pandoscope org init ORG`](docs/org/commands.md#pandoscope-org-init-org) creates the **org**'s repositories, [stamps](docs/glossary/template-stamp.md) them and reconciles their settings.
-- [`pandoscope org sync ORG`](docs/org/commands.md#pandoscope-org-sync-org) brings an **org** that `org init` set up back to its `org.yml`.
-- [`pandoscope org release-bot ORG`](docs/org/commands.md#pandoscope-org-release-bot-org) creates the **org**'s release-bot GitHub App and keeps its key.
-- [`pandoscope init repo --meta META`](docs/org/commands.md#pandoscope-init-repo---meta-meta) writes the entry of a new member repository into the config.
-- [`pandoscope status repo NAME --meta META`](docs/org/commands.md#pandoscope-status-repo-name---meta-meta) shows how a member repository stands against the config, and changes nothing.
-- [`pandoscope apply repo NAME --meta META`](docs/org/commands.md#pandoscope-apply-repo-name---meta-meta) writes a member repository's config to the forge.
-- [`pandoscope status snapshot --meta META`](docs/org/commands.md#pandoscope-status-snapshot---meta-meta) checks that a config pull request carries the snapshot of each entry it adds or changes, and reads git only.
-
-[The guide](docs/org/README.md) explains the model and walks the flow end to end.
+Pandoscope sets up an [org](docs/glossary/org.md) on GitHub
+and keeps each of its repositories as the **org**'s config declares it.
+[The command pages](docs/org/commands/README.md) document every command for it,
+and [the guide](docs/org/README.md) explains the model and walks the flow end to end.
 
 ## Glossary
 
