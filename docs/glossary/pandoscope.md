@@ -1,3 +1,19 @@
 ## Pandoscope
 
-Agentic engineering instrument: high-level commands that let any AI agent run a Pandoscope-powered project as a self-improving software factory. It stamps templates, installs skills, orchestrates build, review, and memory, and hardens itself by turning every failure into a regression test.
+<!-- d10e: auto-prune -->
+<!-- Copier-vendored from the agentic-engineering-template — do NOT edit
+     here; change it in the template and pull via `copier update`. The
+     auto-prune marker above lets `disambiguate prune` remove this term
+     from a repo that never links it. -->
+
+**Pandoscope** is a software factory. It learns how the process of
+implementing the software product it helps build works. It builds its
+own tool (available as `pandoscope`) with its own process, so by nature
+it also improves itself.
+
+The `pandoscope` tool sets up a project as a forge [org](org.md) and
+orchestrates its [agent sessions](agent-session.md); the Pandoscope
+process is the way those sessions work, with its roles, hooks and
+[reinset](reinset.md).
+
+_Avoid_: the framework
