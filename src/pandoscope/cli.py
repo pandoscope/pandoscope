@@ -13,6 +13,7 @@ from pandoscope import __version__
 from pandoscope.org.command import (
     run_org_init,
     run_org_plan,
+    run_org_release_bot,
     run_org_sync,
 )
 from pandoscope.org.verbs import run_apply_repo, run_init_repo, run_status_repo
@@ -277,6 +278,37 @@ def add_org_parser(
         required=True,
         help="human login whose Approve satisfies the merge gate (repeatable)",
     )
+    add_org_release_bot_parser(org_sub)
+
+
+def add_org_release_bot_parser(
+    org_sub: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """Add ``org release-bot``: create the org's release-bot GitHub App."""
+    bot_parser = org_sub.add_parser(
+        "release-bot",
+        help="create the org's release-bot GitHub App and keep its key for org init",
+    )
+    bot_parser.add_argument("org", help="the GitHub organization")
+    bot_parser.add_argument(
+        "--meta",
+        required=True,
+        help="checkout of the meta repo whose secrets directory receives the key",
+    )
+    bot_parser.add_argument(
+        "--name", default=None, help="the app's name (default: <org>-release-bot)"
+    )
+    bot_parser.add_argument(
+        "--secrets",
+        default=None,
+        help="where the key and record go (default: <meta>/.secrets/orgs/<org>)",
+    )
+    bot_parser.add_argument(
+        "--drag",
+        action="store_true",
+        help="open no browser: show the manifest page in Finder to drag into the"
+        " browser window logged in as an org owner, and print the install link",
+    )
 
 
 def add_org_sync_parser(
@@ -413,6 +445,8 @@ def run_org(args: argparse.Namespace) -> int:
         return run_org_plan(args)
     if args.org_command == "sync":
         return run_org_sync(args)
+    if args.org_command == "release-bot":
+        return run_org_release_bot(args)
     if not args.plan:
         missing = [
             flag

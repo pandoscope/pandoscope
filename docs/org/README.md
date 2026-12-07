@@ -152,6 +152,27 @@ The commit's message lists every input of the **stamp**.
 It says what a second **stamp** of the same inputs is expected to match: the tree and the message.
 A second **stamp** need not match the author, the committer, the dates or the signature.
 
+### The release bot
+
+Every **stamped** workflow mints its token from the **org**'s release-bot GitHub App.
+`pandoscope org release-bot` creates it through GitHub's app-manifest flow,
+and keeps its private key in the **org**'s secrets directory.
+[commands.md](commands.md#pandoscope-org-release-bot-org) describes each step.
+
+The flow's steps have these reasons:
+
+- GitHub sends the browser back to the **org**'s own apps page, and you paste that address.
+  No local server listens, so no other local process can end the flow or take it over.
+- The command exchanges the code in one HTTPS request of its own,
+  so the code never shows in the process list that other local users can read.
+- The flow's state alone cannot prove that a code is this flow's,
+  so the command checks the app the code gives before it keeps anything.
+- The slug and client ID end up in a conf that the credentials sync sources,
+  so both must have GitHub's shapes before anything is written.
+
+Installing an app on an **org** has no API,
+so the command opens the app's install page as its last step.
+
 ## The flow
 
 A new member repository goes from an entry to the forge in these steps:
