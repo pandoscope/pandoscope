@@ -1,8 +1,11 @@
-# Source files allowed over the 800-line limit,
+# Source files allowed over a cap of scripts/check_file_length.py,
 # one per line, each with the ticket that will bring it back under:
 #
 #     path/to/big_file.py  # owner/repo#123
 #
+# The hook caps every file by estimated tokens, and shell, Python and
+# the JavaScript family by code lines as well; it holds the numbers.
+#
 # An entry without a ticket is refused, and an entry whose file came
-# back under the limit — or disappeared — has to leave the list. The
-# hook is scripts/check_file_length.py.
+# back under every cap that applies to it — or disappeared — has to
+# leave the list.
