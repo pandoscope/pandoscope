@@ -2,7 +2,7 @@
 
 `pandoscope status repo` and `pandoscope apply repo` print the same report,
 with the same grades, record states and exit codes.
-[commands.md](commands.md) says what each of them prints when,
+[The command pages](commands/README.md) say what each of them prints when,
 and [the guide](README.md) explains the model behind it.
 
 ## Records
