@@ -17,6 +17,7 @@ from pandoscope.org.command import (
     run_org_sync,
 )
 from pandoscope.org.verbs import (
+    add_snapshot_parser,
     run_apply_repo,
     run_init_repo,
     run_status_repo,
@@ -187,28 +188,6 @@ def add_verb_parsers(
                 help="the principal's override: write although a check on the config"
                 " pull request's head is not green; names each check it overrode",
             )
-
-
-def add_snapshot_parser(
-    verb_sub: argparse._SubParsersAction[argparse.ArgumentParser],
-) -> None:
-    """Add ``status snapshot``: the config pull request's check for its snapshots."""
-    gate = verb_sub.add_parser(
-        "snapshot",
-        help="a config pull request's check: every entry it adds or changes carries"
-        " the snapshot of a finished apply of its newest config; reads git only",
-    )
-    gate.add_argument(
-        "--meta",
-        required=True,
-        help="checkout of the org's config repository, at the pull request's head",
-    )
-    gate.add_argument(
-        "--base",
-        default=None,
-        help="the ref the pull request merges into (default: origin/$GITHUB_BASE_REF"
-        " when GitHub Actions sets it, else origin/HEAD)",
-    )
 
 
 def add_reconcile_options(parser: argparse.ArgumentParser, *, board_help: str) -> None:

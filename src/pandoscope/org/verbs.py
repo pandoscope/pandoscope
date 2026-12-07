@@ -99,6 +99,28 @@ def run_status_repo(
     return report.code
 
 
+def add_snapshot_parser(
+    verb_sub: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """Add ``status snapshot``: the config pull request's check for its snapshots."""
+    gate = verb_sub.add_parser(
+        "snapshot",
+        help="a config pull request's check: every entry it adds or changes carries"
+        " the snapshot of a finished apply of its newest config; reads git only",
+    )
+    gate.add_argument(
+        "--meta",
+        required=True,
+        help="checkout of the org's config repository, at the pull request's head",
+    )
+    gate.add_argument(
+        "--base",
+        default=None,
+        help="the ref the pull request merges into (default: origin/$GITHUB_BASE_REF"
+        " when GitHub Actions sets it, else origin/HEAD)",
+    )
+
+
 def run_status_snapshot(
     args: argparse.Namespace,
     *,
