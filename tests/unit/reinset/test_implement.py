@@ -142,15 +142,22 @@ def test_a_pass_file_whose_subject_the_composer_does_not_know_is_an_error(
         implementer_task(session_root, order)
 
 
+def test_every_pass_file_has_its_line_in_the_table_and_every_line_its_file() -> None:
+    # A pass file without a line fails only when an order names that pass,
+    # and nothing else catches a line without a file (#103).
+    pass_files = {path.name.removesuffix(".md.j2") for path in PASS_DIR.glob("*.md.j2")}
+    assert pass_files == set(implement.WORKS_ON_A_PULL_REQUEST)
+
+
 def test_the_compose_page_says_a_new_pass_needs_its_file_and_its_table_line() -> None:
-    # Decision 155, question 43: the table stays until pandoscope/pandoscope#66
-    # replaces it, and the compose page says so in one sentence.
+    # The page tells the reader what a new pass needs. That the table is to be
+    # replaced is a plan: it stands at the table in the code, not here (#103).
     page = (Path(__file__).parents[3] / "docs" / "compose.md").read_text()
     sentence = next(
         (s for s in re.split(r"\.\s", page) if "WORKS_ON_A_PULL_REQUEST" in s), ""
     )
     assert "pass file" in sentence, sentence
-    assert "pandoscope/pandoscope#66" in sentence, sentence
+    assert not re.search(r"#\d+", page), "the compose page names a ticket"
 
 
 def test_the_docstring_lists_each_case_that_raises() -> None:
