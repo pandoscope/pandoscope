@@ -66,4 +66,4 @@ Where the agent's signing setup is missing, that line is `MANUAL` and names the 
 
 Its last line is the `apply` command to run
 from the branch of the entry's config pull request,
-once an approver has approved it.
+once its checks are green.
