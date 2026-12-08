@@ -29,6 +29,8 @@ _PATTERN_SEPARATOR = re.compile(rf"{SEPARATOR}(?![^<]*>)")
 # The step counts from 1; a repeat run of a step takes b, c and so on.
 STEP = re.compile(r"[1-9][0-9]*[b-z]?")
 _SUBJECT = re.compile(r"^(?P<repo>[^#]+)#(?P<n>\d+)$")
+# The step's token in every pattern.
+_STEP_TOKEN = "<step>"  # noqa: S105 — a pattern token, not a secret
 
 
 def name_pattern(role: str) -> str:
@@ -73,15 +75,9 @@ def name_violations(
             f"{data['role']!r}"
         ]
     pattern = name_pattern(data["role"])
-    values = {
-        "pass": data["pass"],
-        "model_tier": data["model_tier"],
-        "subject": f"{code}{subject['n']}",
-    }
     parts = name.split(SEPARATOR)
-    tokens = _PATTERN_SEPARATOR.split(pattern)
-    for at, token in enumerate(tokens):
-        part, text = _part(token, values)
+    expected = _expected_parts(data, f"{code}{subject['n']}")
+    for at, (part, text) in enumerate(expected):
         # The name from this part on; an extra part, as the old `_r2`
         # (part D case 2), shows in the part it stands in.
         rest = SEPARATOR.join(parts[at:])
@@ -94,7 +90,7 @@ def name_violations(
                 f"and a hyphen follows the role part {text!r}"
             ]
         if part == "step":
-            if len(parts) == len(tokens) and STEP.fullmatch(rest):
+            if len(parts) == len(expected) and STEP.fullmatch(rest):
                 return []
             value = "a number from 1, with b, c and so on for a repeat run"
         elif at < len(parts) and parts[at] == text:
@@ -110,7 +106,7 @@ def name_violations(
 
 def _part(token: str, values: Mapping[str, Any]) -> tuple[str, str]:
     """Return the field a pattern token stands for, and the text it must read."""
-    if token == "<step>":  # noqa: S105 — a pattern token, not a secret
+    if token == _STEP_TOKEN:
         return "step", ""
     if token == "<code><n>":  # noqa: S105 — a pattern token
         return "subject", str(values["subject"])
@@ -133,9 +129,15 @@ def order_name(
     ``step`` is the text of the step part, as ``3`` or ``3b``.
     The name follows the role's pattern in ``PATTERNS``,
     part by part as ``name_violations`` reads it.
+    A subject off the form ``owner/repo#n`` stands in the name as written,
+    and a subject whose repository has no shortcode stands as its number alone:
+    the name is then one that ``name_violations`` refuses, and its message
+    names the subject.
     Raises KeyError when the role has no pattern.
     """
-    raise NotImplementedError
+    expected = _expected_parts(data, _subject_part(data["subject"], shortcodes))
+    texts = [step if part == "step" else text for part, text in expected]
+    return SEPARATOR.join(texts)
 
 
 def step_of(
@@ -147,4 +149,39 @@ def step_of(
     Returns None when ``name`` is not the name of an order
     with ``data``'s role, pass, model tier and subject at some step.
     """
-    raise NotImplementedError
+    before, _, after = order_name(data, shortcodes, _STEP_TOKEN).partition(_STEP_TOKEN)
+    if len(name) < len(before) + len(after):
+        return None
+    if not name.startswith(before) or not name.endswith(after):
+        return None
+    step = name[len(before) : len(name) - len(after)]
+    if not STEP.fullmatch(step):
+        return None
+    return int(step.rstrip("bcdefghijklmnopqrstuvwxyz"))
+
+
+def _subject_part(subject: str, shortcodes: Mapping[str, str]) -> str:
+    """Return the subject's part of a name, as ``order_name`` describes it."""
+    match = _SUBJECT.match(subject)
+    if match is None:
+        return subject
+    # DECISION: the name stays computable without the shortcode, so that
+    # `order place` reaches the order check and prints its message on the
+    # subject, rather than a message of its own.
+    return f"{shortcodes.get(match['repo'], '')}{match['n']}"
+
+
+def _expected_parts(data: Mapping[str, Any], subject: str) -> list[tuple[str, str]]:
+    """
+    Return the parts of ``data``'s name, by its role's pattern.
+
+    Each part is the field it stands for and the text it must read;
+    ``subject`` is the subject's part, and the step's text is empty.
+    """
+    values = {
+        "pass": data["pass"],
+        "model_tier": data["model_tier"],
+        "subject": subject,
+    }
+    tokens = _PATTERN_SEPARATOR.split(name_pattern(data["role"]))
+    return [_part(token, values) for token in tokens]
