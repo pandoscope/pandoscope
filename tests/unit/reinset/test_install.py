@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 import yaml
 
 from pandoscope.reinset.install import (
@@ -138,7 +137,6 @@ def test_take_over_sets_an_unmanaged_directory_aside_and_installs(
     assert (aside / "SKILL.md").read_text() == "hand-written\n"
 
 
-@pytest.mark.xfail(strict=True, reason="red: the refusal names no way out")
 def test_the_refusal_names_the_restore_and_the_switch(
     session_root: Path, home: Path
 ) -> None:

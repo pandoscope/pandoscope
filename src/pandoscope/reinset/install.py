@@ -145,7 +145,10 @@ def _install_skills(
         if target.exists() and not _managed(target):
             report.errors.append(
                 f"{target} exists and is not managed by pandoscope compose "
-                "— not overwriting"
+                "— not overwriting; restore its composed copy with "
+                "`pandoscope restore-skill <backup>`, "
+                "or the principal throws the safety switch "
+                "`pandoscope compose --force`"
             )
             continue
         _copy(source, target, profile)
