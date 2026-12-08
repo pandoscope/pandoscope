@@ -108,6 +108,14 @@ def build_parser() -> argparse.ArgumentParser:
         "check", help="validate order files against the order schema"
     )
     check_parser.add_argument("files", nargs="+", help="orders/<name>.yml files")
+    result_parser = subparsers.add_parser(
+        "result", help="the results of waybill orders (pandoscope#120)"
+    )
+    result_sub = result_parser.add_subparsers(dest="result_command", required=True)
+    result_check = result_sub.add_parser(
+        "check", help="validate result files against the result schema"
+    )
+    result_check.add_argument("files", nargs="+", help="results/<name>.json files")
     shortcodes_parser = subparsers.add_parser(
         "shortcodes", help="the waybill's shortcode map (pandoscope#59)"
     )
@@ -393,6 +401,8 @@ def main(argv: list[str] | None = None) -> int:
         print(composition.render_text, end="")
     if args.command == "order":
         return run_order_check(args.files)
+    if args.command == "result":
+        return run_result_check(args.files)
     if args.command in ("init", "status", "apply"):
         try:
             return run_verb(args)
@@ -509,6 +519,15 @@ def run_order_check(files: list[str]) -> int:
         else:
             print(f"{path}: ok")
     return 1 if failed else 0
+
+
+def run_result_check(files: list[str]) -> int:
+    """
+    Validate each result file. Print every violation. Return 1 when any file fails.
+
+    Each file is ``<waybill>/results/<order id>.json``.
+    """
+    raise NotImplementedError
 
 
 def run_compose(session_root: str | None) -> Composition:
