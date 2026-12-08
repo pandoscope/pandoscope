@@ -6,7 +6,8 @@ and this step puts them where the harness reads them (skills#179 §4).
 Each installed skill is a render, like CLAUDE.md.
 The step copies it whole from its source and marks the copy.
 The next pass replaces a marked copy whole.
-A directory without the marker is never touched.
+A directory without the marker is never touched,
+unless the principal's safety switch takes it over (pandoscope#127).
 A session without a role installs nothing
 and removes what an earlier role left (meta#195).
 """

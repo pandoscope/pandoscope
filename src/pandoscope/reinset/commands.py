@@ -39,6 +39,10 @@ def add_compose_parser(
             "when the line sets nothing"
         ),
     )
+    # DECISION:IFACE — pandoscope#127 adds `compose --force` and
+    # `restore-skill <backup>`. pandoscope/meta's hooks call them: the prompt
+    # hook throws the switch for the principal, the no-role gate opens the
+    # restore command and nothing else.
     compose_parser.add_argument(
         "--force",
         action="store_true",

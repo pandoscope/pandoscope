@@ -96,6 +96,9 @@ def _skill_name(backup: Path) -> str:
             f"its marker names {marker.get('managedBy')!r}"
         )
         raise RestoreError(msg)
+    # DECISION:SEC — the no-role gate opens this command to the model, so it
+    # trusts the marker no further than a plain directory name: a source
+    # ending in ".." or "/" names no skill and writes nothing.
     name = Path(str(marker.get("source") or "")).name
     if name in ("", ".", ".."):
         msg = (

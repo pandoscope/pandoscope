@@ -49,6 +49,10 @@ class Aside:
         if kept.exists():
             msg = f"{kept} exists already, so {path} stays where it is"
             raise FileExistsError(msg)
+        # DECISION:SCOPE — "takes over" (pandoscope#127) is read as move aside,
+        # never delete: the directory may hold hand-made work, as the
+        # forwarders of skills#318 did. Outside ~/.claude/skills, so the
+        # harness loads no second copy of the skill.
         kept.parent.mkdir(parents=True, exist_ok=True)
         shutil.move(path, kept)
         return kept

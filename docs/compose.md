@@ -90,7 +90,38 @@ It looks for a skill in this order:
 Each copy carries a marker file.
 Each run replaces a marked copy whole
 and removes the marked skills that the role does not name.
-The composer refuses a directory without the marker and leaves it untouched.
+The composer refuses a directory without the marker and leaves it untouched,
+and the session then has no role.
+[Recovering a session without a role](#recovering-a-session-without-a-role) shows the way out.
+
+### Recovering a session without a role
+
+A skill directory or a `~/.claude/CLAUDE.md` that the composer did not write
+makes the composer refuse the role.
+Two ways lead back without a new session:
+
+- **Restore from a backup.**
+  `pandoscope restore-skill <backup>` copies a backup of a composed skill directory
+  to `~/.claude/skills/<name>`.
+  The backup must carry the composer's marker,
+  and the marker's source names the skill.
+  The command composes nothing, so the session still has no role:
+  the principal sends the role line again, or the next SessionStart composes the role.
+- **The principal's safety switch.**
+  `pandoscope compose --force`, alone or with `--declare <role>`,
+  takes over every skill directory of the role and a `CLAUDE.md`
+  that the composer did not write, and composes the role over them.
+  It lifts no refusal of a role line.
+
+Neither deletes what it replaces:
+each moves it below `~/.claude/reinset/taken-over/<stamp>/`,
+where the harness reads no skill.
+The answers file lists the switch's moves under `taken_over`,
+and the role's render names them.
+
+pandoscope/meta's hooks decide who may run which:
+the no-role gate opens the restore command,
+and only the principal's prompt throws the switch.
 
 ### The role's hooks
 
@@ -112,6 +143,7 @@ The composer records what it found and what it did in the answers file at `$REIN
 | `errors` | the composer's errors |
 | `installed` | the skills that the role's bundle copied |
 | `hooks` | the hooks rendered to `$REINSET_HOOKS` |
+| `taken_over` | each move of the safety switch, as a target and the path it was set aside at |
 
 ## Memory stores
 

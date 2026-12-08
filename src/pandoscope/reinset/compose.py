@@ -185,6 +185,9 @@ def compose(
         "taken_over": taken_over,
     }
     render_path = home / ".claude" / "CLAUDE.md"
+    # DECISION:SCOPE — the ticket names skill directories; "recover in every
+    # case" also takes over an unmanaged render, the composer's only other
+    # refusal, or a hand-written CLAUDE.md would still block the role.
     if aside is not None and _unmanaged(render_path):
         kept = aside.keep(render_path)
         taken_over.append({"target": str(render_path), "aside": str(kept)})
