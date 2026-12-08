@@ -2,13 +2,14 @@
 The org's secrets as ``status org`` reports them: each file once, and the forge's copy.
 
 A secret's material is a file in the secrets directory, never in the org file.
-A file is looked at for its existence and size only, never read.
+A file is looked at for its existence, size and modification time only, never read.
 """
 
 from __future__ import annotations
 
 import os
 import stat
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,39 @@ def file_state(path: Path) -> str:
     return "filled" if info.st_size else "empty"
 
 
+def newer(path: Path, updated_at: Any) -> bool:
+    """
+    Whether the file ``path`` was changed after the forge's secret was updated.
+
+    The file's modification time is compared, in whole seconds as the forge
+    names them, with ``updated_at``, the forge's update time of its copy:
+    a file changed later holds material the forge has not had, and replaces it.
+    An equal time, a file that cannot be looked at, or an update time that
+    cannot be read is not newer: the forge's copy is left alone.
+    The file is never read.
+    """
+    try:
+        held = datetime.fromisoformat(str(updated_at))
+        info = os.stat(path, follow_symlinks=False)
+    except (ValueError, OSError):
+        return False
+    if held.tzinfo is None:
+        held = held.replace(tzinfo=UTC)
+    return int(info.st_mtime) > held.timestamp()
+
+
+def changed_at(path: Path) -> str:
+    """Return the file's modification time as the forge writes an update time."""
+    mtime = os.stat(path, follow_symlinks=False).st_mtime
+    return datetime.fromtimestamp(int(mtime), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def replace_text(path: Path, *, done: bool = False) -> str:
+    """The words of a secret replaced from ``path``, a newer file than its copy."""
+    verb = "replaced it" if done else "would replace it"
+    return f"the file is newer than the forge's secret: {verb} from {path}"
+
+
 def secret_records(
     org: str, meta: Path, section: OrgSection, live: Any
 ) -> list[Record]:
@@ -42,7 +76,8 @@ def secret_records(
     A secret whose file is empty or missing is MISSING, naming the file, its purpose
     and the secrets directory, and nothing else is said of it.
     A secret the org holds (scope ``all`` or ``except:``) is a NOTE of its update
-    time where the forge holds it, and a CHANGE where it does not.
+    time where the forge holds it, and a CHANGE where it does not, or where its
+    file is newer than the forge's copy (``newer``): apply replaces it then.
     A secret on the forge that the section does not declare is MANUAL.
     ``live`` is the org's secrets as ``orgsnapshot.take`` reads them.
     """
@@ -59,7 +94,17 @@ def secret_records(
         if secret.scope.startswith("only:") or not readable:
             continue
         held = live.get(secret.name)
-        if held:
+        if held and newer(path, held["updated_at"]):
+            records.append(
+                Record(
+                    what,
+                    "CHANGE",
+                    replace_text(path),
+                    changed_at(path),
+                    str(held["updated_at"]),
+                )
+            )
+        elif held:
             text = (
                 f"exists, updated {held['updated_at']}; its value cannot be read,"
                 " so it is checked for existence, not for the value"

@@ -18,7 +18,9 @@ accounted for by a declaration or reported, never deleted unasked.
 A secret's material is read only from its file in the secrets directory, by
 ``gh`` on stdin; its content never appears in a line. An empty file is no
 material: uploading it would replace a working credential with nothing.
-A secret that exists is left as it is: its content cannot be compared.
+A secret that exists cannot have its content compared: it is replaced when
+its file is newer than the forge's copy (``orgsecrets.newer``), and else left
+as it is.
 """
 
 from __future__ import annotations

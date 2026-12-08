@@ -11,6 +11,7 @@ from __future__ import annotations
 from pandoscope.org import syncgh
 from pandoscope.org.member import ORG_FILE, SECRETS_DIR
 from pandoscope.org.orgconf import Rule
+from pandoscope.org.orgsecrets import newer, replace_text
 from pandoscope.org.synccreds import Creds, org_scoped
 from pandoscope.org.syncscope import Listed, lists
 
@@ -32,7 +33,11 @@ def converge_repos(creds: Creds) -> None:
             f"repos/{creds.org}/{repo.name}/actions/secrets",
             "secrets",
         )
-        names = None if secrets is None else [item["name"] for item in secrets]
+        names = (
+            None
+            if secrets is None
+            else {item["name"]: item.get("updated_at") for item in secrets}
+        )
         for rule in creds.rules:
             if not creds.needs_copy(repo, rule):
                 continue
@@ -65,22 +70,35 @@ def _repo_var(creds: Creds, repo: Listed, rule: Rule, held: dict[str, str]) -> N
         creds.report.apply(text, fix)
 
 
-def _repo_secret(creds: Creds, repo: Listed, rule: Rule, names: list[str]) -> None:
-    """Converge ``repo``'s copy of a secret it needs: set one that is missing."""
+def _repo_secret(
+    creds: Creds, repo: Listed, rule: Rule, names: dict[str, object]
+) -> None:
+    """
+    Converge ``repo``'s copy of a secret it needs: set one that is missing.
+
+    ``names`` are the secrets ``repo`` holds, with the forge's update time of each.
+    One it holds is replaced when its file is newer (``orgsecrets.newer``),
+    and else left as it is.
+    """
+    file = creds.secret_file(rule)
+    full = f"{creds.org}/{repo.name}"
     if rule.name in names:
+        if file is not None and newer(file, names[rule.name]):
+            fix = syncgh.secret_set(creds.ctx.run, rule.name, file, "--repo", full)
+            text = replace_text(file, done=not creds.report.dry_run)
+            creds.report.apply(f"{repo.name} secret {rule.name}: {text}", fix)
+            return
         creds.report.ok(
             f"{repo.name} secret {rule.name} exists"
             " (content unverifiable, left as it is)"
         )
         return
-    file = creds.secret_file(rule)
     if file is None:
         creds.report.manual(
             f"{repo.name} secret {rule.name}: missing, and no file in {SECRETS_DIR}/"
             " to set it from"
         )
         return
-    full = f"{creds.org}/{repo.name}"
     fix = syncgh.secret_set(creds.ctx.run, rule.name, file, "--repo", full)
     creds.report.apply(f"{repo.name} secret {rule.name}: missing", fix)
 

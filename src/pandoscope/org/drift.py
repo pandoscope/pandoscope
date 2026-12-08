@@ -38,10 +38,11 @@ def managed(conf: OrgConf, member: Member, difference: Difference) -> bool:
     every setting and secret the confs scope over it,
     every variable and ruleset the confs declare, whatever their scope,
     and its collaborators where the collaborators sync holds roles
-    (``ownreconcile.holds_roles``). Of a secret scoped over it, it writes
-    only one live lacks: a changed update time, or one the snapshot lacked,
-    is not managed. A whole section that changed, as from readable
-    to unreadable, is managed when any of those rules of its kind exists.
+    (``ownreconcile.holds_roles``). Of a secret scoped over it, the snapshot
+    tells only one live lacks: a changed update time, or one the snapshot lacked,
+    is not managed (a replacement from a newer file is the secrets directory's).
+    A whole section that changed, as from readable to unreadable, is managed
+    when any of those rules of its kind exists.
     """
     section, key = difference.section, difference.key
     if section == "present":
@@ -58,8 +59,10 @@ def managed(conf: OrgConf, member: Member, difference: Difference) -> bool:
         return bool(names)
     if section == "secrets":
         # DECISION:SEC — the credentials sync sets a secret live lacks and
-        # leaves one that exists alone (ownreconcile.py), so only a secret
-        # the snapshot holds and live lacks is what apply would write
+        # replaces one that exists only from a file newer than live's copy
+        # (orgsecrets.newer), which the secrets directory decides, not the
+        # snapshot; so only a secret the snapshot holds and live lacks is
+        # drift in what apply would write
         # (finding 1 of the fourth sonnet review of #86).
         missing = difference.before is not None and difference.after is None
         return key in names and missing

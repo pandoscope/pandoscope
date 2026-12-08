@@ -12,6 +12,7 @@ from collections.abc import Callable
 from pandoscope.org import syncgh
 from pandoscope.org.member import ORG_FILE, SECRETS_DIR
 from pandoscope.org.orgconf import Rule
+from pandoscope.org.orgsecrets import newer, replace_text
 from pandoscope.org.synccreds import ADOPT, Creds, org_scoped
 from pandoscope.org.syncscope import kind, listed
 
@@ -96,6 +97,7 @@ def converge_org(creds: Creds) -> None:
     secret_vis = {
         item["name"]: str(item.get("visibility") or "all") for item in secrets or []
     }
+    secret_at = {item["name"]: item.get("updated_at") for item in secrets or []}
     resolve_wanted(creds)
     if creds.org_vars_read:
         for rule in creds.rules:
@@ -106,7 +108,8 @@ def converge_org(creds: Creds) -> None:
     if secrets is not None:
         for rule in creds.rules:
             if rule.kind == "secret" and org_scoped(rule):
-                _org_secret(creds, rule, secret_vis.get(rule.name))
+                held = secret_vis.get(rule.name), secret_at.get(rule.name)
+                _org_secret(creds, rule, *held)
         for name in secret_vis:
             _extra(creds, "secret", name, "")
     creds.org_converged = report.drift == 0 and report.unread == 0
@@ -178,8 +181,15 @@ def _selection(
         creds.report.ok(_secret_ok(name, "content unverifiable, left as it is"))
 
 
-def _org_secret(creds: Creds, rule: Rule, havevis: str | None) -> None:
-    """Converge one org-scoped secret from its file; one that exists is left alone."""
+def _org_secret(
+    creds: Creds, rule: Rule, havevis: str | None, updated_at: object
+) -> None:
+    """
+    Converge one org-scoped secret from its file.
+
+    One that exists is replaced when its file is newer than the forge's copy,
+    updated at ``updated_at`` (``orgsecrets.newer``), and else left alone.
+    """
     report, name = creds.report, rule.name
     wantvis, selection, flags = _visibility(creds, rule)
     file = creds.secret_file(rule)
@@ -204,6 +214,9 @@ def _org_secret(creds: Creds, rule: Rule, havevis: str | None) -> None:
     elif havevis != wantvis:
         text = f"org secret {name}: visibility is '{havevis}', scope needs '{wantvis}'"
         report.apply(text, fix)
+    elif newer(file, updated_at):
+        text = replace_text(file, done=not report.dry_run)
+        report.apply(f"org secret {name}: {text}", fix)
     elif wantvis == "selected":
         _selection(creds, "secret", name, selection, fix)
     else:

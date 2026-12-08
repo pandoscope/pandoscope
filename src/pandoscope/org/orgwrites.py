@@ -7,6 +7,8 @@ secrets it holds at org level go to the forge with the commands meta's
 credentials sync uses (``scripts/lib/gh-credentials-org.sh``); each is read back,
 so a value the forge drops is never DONE.
 A secret whose file is empty is never written: its MISSING record says so, once.
+A secret the org holds is replaced only from a file newer than the forge's copy
+(``orgsecrets.newer``), through stdin as any secret.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from pandoscope.org import forge
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, SECRETS_DIR
 from pandoscope.org.orgconf import admits
-from pandoscope.org.orgsecrets import file_state
+from pandoscope.org.orgsecrets import file_state, newer, replace_text
 from pandoscope.org.orgsection import SECTION_KEY, OrgSection
 from pandoscope.org.plan import Repo
 from pandoscope.org.records import Record
@@ -27,6 +29,9 @@ from pandoscope.org.wizard import round_trip
 
 # Writes a secret's material from its file through stdin, never on a command line.
 SECRET_SET = 'exec gh secret set "$1" --org "$2" "${@:4}" < "$3"'  # noqa: S105
+# What a secret replaced from a newer file desires: its record observes the
+# forge's update time before the write.
+REPLACED = "replaced"
 
 
 def record_in_org_file(
@@ -83,8 +88,9 @@ def write_org_level(
 
     A variable scoped ``all`` is visible to every repository; ``except:`` to the
     public repositories of ``plan`` it admits; ``only:`` lives on its repositories
-    alone (their reconcile sets it). A secret the org holds already is left as it
-    is: its value cannot be compared, as the credentials sync leaves it.
+    alone (their reconcile sets it). A secret the org holds already is replaced
+    when its file is newer than the forge's copy (``orgsecrets.newer``), and else
+    left as it is: its value cannot be compared, as the credentials sync leaves it.
     Returns one DONE record per write; reading back is ``read_back``'s.
     Raises what ``run`` raises.
     """
@@ -102,15 +108,22 @@ def write_org_level(
     for secret in section.all_secrets():
         visibility = _visibility(secret.scope, plan)
         path = meta / SECRETS_DIR / secret.file
-        if visibility is None or secret.name in secrets:
+        if visibility is None or file_state(path) != "filled":
             continue
-        if file_state(path) != "filled":
+        held = secrets.get(secret.name)
+        what = f"{org} secrets {secret.name}"
+        if held is None:
+            record = Record(what, "DONE", f"set from {path}")
+        elif newer(path, held.get("updated_at")):
+            # The forge's update time before the write: read_back sees it move.
+            before = str(held["updated_at"])
+            text = replace_text(path, done=True)
+            record = Record(what, "DONE", text, REPLACED, before)
+        else:
             continue
         args = [secret.name, org, str(path), *visibility]
         run(["bash", "-c", SECRET_SET, "gh-secret-set", *args], None)
-        records.append(
-            Record(f"{org} secrets {secret.name}", "DONE", f"set from {path}")
-        )
+        records.append(record)
     return records
 
 
@@ -121,7 +134,8 @@ def read_back(
     Return ``written`` as the forge holds it ``after`` the run: DONE, or DRIFT.
 
     A variable whose value the forge does not hold, or a secret it does not list,
-    did not take (ruling 5 of #96): never DONE.
+    did not take (ruling 5 of #96): never DONE. Nor did a replaced secret whose
+    update time the forge still names as before the write.
     """
     variables = after.get("variables") or {}
     secrets = after.get("secrets") or {}
@@ -140,6 +154,16 @@ def read_back(
         elif kind == "secrets" and name not in secrets:
             text = f"{record.text}; the forge lists no {name} after the run"
             out.append(Record(record.what, "DRIFT", text, "present", "absent"))
+        elif (
+            kind == "secrets"
+            and record.desired == REPLACED
+            and (str(secrets[name].get("updated_at")) == record.observed)
+        ):
+            text = (
+                f"{record.text}; the forge's secret is still updated"
+                f" {record.observed} after the run: not taken"
+            )
+            out.append(Record(record.what, "DRIFT", text, REPLACED, record.observed))
         else:
             out.append(record)
     return out
