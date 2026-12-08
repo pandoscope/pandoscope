@@ -34,6 +34,9 @@ Then it prints one line per record, the **org** first:
   a variable on the forge that `org.yml` does not declare is `MANUAL`;
 - each secret once: a file that is empty or missing is `MISSING`,
   naming the file, its purpose and the secrets directory, and nothing else is said of that secret;
+  a secret the **org** holds is a `NOTE` with its update time,
+  and a `CHANGE` where its file is newer than the forge's secret:
+  `apply` would replace it from that file;
 - the [drift](../README.md#drift) of the **org** from `snapshot/org.yml`;
   before the first one is committed, one line says that `apply` writes the first.
 - the forge plan's limits, once for the **org**, with the repositories they hold for:
@@ -46,6 +49,7 @@ Before the **org**'s first snapshot, a repository on the forge says once that it
 instead of drift.
 A repository whose `main` has commits is not **stamped** again;
 where its first commit is not the agent's, verified by the forge, a `NOTE` says who made it.
+A repository's copy of a secret whose file is newer than the copy is a `CHANGE` the same way.
 A reconciler's line about a secret whose file is empty is left out:
 the secret's own record says it once.
 A check's count of its points is left out where the one line below it says the same.

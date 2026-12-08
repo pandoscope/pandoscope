@@ -52,9 +52,11 @@ Creating the board needs the `project` scope as well.
    - the board, which it creates where the **org** has none, and records in `PROJECT_BOARD_URL`;
    - on the bootstrap, `meta` and its first config commit;
    - the **org**'s variables and secrets: each one the **org** lacks or holds otherwise is set,
-     and a secret the **org** holds already is left alone;
+     and a secret the **org** holds already is replaced where its file is newer than the forge's secret,
+     and else left alone;
    - every repository, in the order of `org.yml`, with the steps of `apply repo`.
-9. It reads back every write: a variable, secret or setting that the forge did not take is `DRIFT`, not `DONE`.
+9. It reads back every write: a variable, secret or setting that the forge did not take is `DRIFT`, not `DONE`;
+   so is a replaced secret whose update time the forge still names as before.
 10. A step that fails stops the run, and a `SKIPPED` line names the repositories it did not reach.
 11. It writes `snapshot/org.yml` and each `snapshot/<repo>.yml`.
     From a checkout, it prints the commands that commit them onto the config pull request's branch,
@@ -67,6 +69,15 @@ A secret whose file in `DIR/.secrets` is empty stops nothing.
 The run writes everything else, says once that the secret's file is `MISSING`,
 naming the file and its purpose, and exits 1.
 Put the material into the file, and run `apply org` again to set it.
+
+A secret's value cannot be read, so a secret that exists is compared by time:
+where its file was changed after the forge's secret was last updated,
+the plan has a `CHANGE` line for it, and `apply org` replaces it from the file after the approval,
+at **org** level and on each repository that carries a copy.
+A file not newer leaves the secret alone.
+To rotate a secret, put the new material into its file and run `apply org`.
+The material goes to the forge on standard input, never on a command line or into a line.
+A secret on a repository outside its scope is reported, never deleted: delete it on the forge by hand.
 
 ## The release bot
 

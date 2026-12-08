@@ -98,6 +98,9 @@ The reconcile step of `status` and `apply` brings each repository to what the co
 Each prints one line per subject: `OK`, `NOTE`, `FIXED`, `DRIFT`, `MANUAL` or `UNREAD`
 ([output.md](output.md) says how `status` and `apply` show them).
 A secret's material goes from its file under `.secrets/` to the forge, never into a line.
+A secret that exists is replaced where its file is newer than the forge's secret, and left alone otherwise:
+its value cannot be read, so its file's modification time is compared with the forge's update time.
+A secret outside its scope is reported, never deleted.
 The defaults' authority is [`src/pandoscope/org/syncdecl.py`](../../src/pandoscope/org/syncdecl.py).
 
 A config repository with its own reconcilers, `scripts/sync-gh-*.sh` and their confs under `scripts/`,
@@ -128,11 +131,13 @@ Drift is a `DRIFT` record where `apply` writes, and a `NOTE` elsewhere.
 - every variable and ruleset that the config declares,
   also on a repository that their scope leaves out,
   where the reconcilers delete them;
-- a secret, only when the forge lacks it.
+- a secret, when the forge lacks it.
 
 Nobody can read a secret's value.
 A secret therefore gets a `NOTE` with its update time,
 and a changed update time is a `NOTE` too.
+Where a secret's file is newer than the forge's secret, `apply` replaces it:
+the secrets directory decides that, not the snapshot.
 
 ### The gates before `apply` writes
 

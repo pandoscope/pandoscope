@@ -17,7 +17,9 @@ Then it prints one line per record:
 
 - what `apply` would do, step by step;
 - the [drift](../README.md#drift) of the forge from the committed snapshot;
-- a `NOTE` per secret, with its update time.
+- a `NOTE` per secret, with its update time;
+  with `pandoscope`'s own reconcilers, a secret whose file is newer than the forge's secret
+  is also a `CHANGE`: `apply` would replace it from that file.
 
 It compares the forge with the committed snapshot.
 It says when the working tree holds a newer snapshot that waits to be committed.

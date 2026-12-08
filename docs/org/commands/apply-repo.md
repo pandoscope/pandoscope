@@ -60,7 +60,10 @@ A terminal is a standard input that is one; the output may go through a pipe suc
     with `pandoscope`'s own reconcilers on what `org.yml` declares, or, for a config without `org_settings`,
     with its own scripts and confs, narrowed with `SYNC_REPOS=only:<name>`.
     Either reads secret material from the config's secrets directory.
-    It sets a secret that is missing, and leaves one that exists alone.
+    It sets a secret that is missing.
+    With `pandoscope`'s own reconcilers, it replaces one that exists where its file is newer than the forge's secret,
+    as the plan's `CHANGE` line said, and leaves it alone otherwise;
+    a config's own scripts leave every secret that exists alone.
 13. After the reconcile, it compares the forge with every setting that a reconciler reported fixed.
     A setting that the forge did not take is `DRIFT`, not done.
 14. It checks the repository.
