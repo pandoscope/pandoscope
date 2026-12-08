@@ -119,3 +119,32 @@ def _part(token: str, values: Mapping[str, Any]) -> tuple[str, str]:
         return field, str(values[field])
     # The literal word that opens the name stands for the role.
     return "role", token
+
+
+def order_name(
+    data: Mapping[str, Any], shortcodes: Mapping[str, str], step: str
+) -> str:
+    """
+    Return the name of an order with ``data``'s fields at ``step``.
+
+    ``data`` holds the role, the pass, the model tier and the subject;
+    its ``id`` is not read.
+    ``shortcodes`` maps a repository to its shortcode.
+    ``step`` is the text of the step part, as ``3`` or ``3b``.
+    The name follows the role's pattern in ``PATTERNS``,
+    part by part as ``name_violations`` reads it.
+    Raises KeyError when the role has no pattern.
+    """
+    raise NotImplementedError
+
+
+def step_of(
+    name: str, data: Mapping[str, Any], shortcodes: Mapping[str, str]
+) -> int | None:
+    """
+    Return the step number of the order name ``name``, without its letter.
+
+    Returns None when ``name`` is not the name of an order
+    with ``data``'s role, pass, model tier and subject at some step.
+    """
+    raise NotImplementedError
