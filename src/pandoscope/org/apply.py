@@ -15,6 +15,7 @@ ready to commit onto the same branch before the pull request merges.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -345,10 +346,25 @@ def untaken(records: list[Record], after: dict[str, Any], name: str) -> list[Rec
 
 
 def snapshot_message(subject: str, records: list[Record]) -> str:
-    """The snapshot commit's message: its subject, then one line per record."""
-    lines = [f"  {record.state} {record.what}: {record.text}" for record in records]
+    """
+    The snapshot commit's message: its subject, its records counted, their subjects.
+
+    The records are counted by state, then each record's state and subject
+    stands on a line, once.
+
+    No record's text: a text may name a local path (the secrets directory,
+    a key's path), and a commit message holds nothing of the owner's machine;
+    the template's commit hook refused the first real run's snapshot message
+    for it (finding 4 of the second real run of #96).
+    """
+    head = f"chore(snapshot): {subject}\n"
+    if not records:
+        return head
+    counts = Counter(record.state for record in records)
+    counted = ", ".join(f"{count} {state}" for state, count in counts.items())
+    lines = dict.fromkeys(f"  {record.state} {record.what}" for record in records)
     body = "\n".join(lines)
-    return f"chore(snapshot): {subject}\n\n{body}\n"
+    return f"{head}\n{counted}\n\n{body}\n"
 
 
 def require_committed(meta: Path, git: Run) -> None:

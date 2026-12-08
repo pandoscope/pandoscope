@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from pandoscope.org import orgsnapshot, snapshot
@@ -25,6 +26,7 @@ from pandoscope.org.orgstatus import (
 )
 from pandoscope.org.records import Record
 from pandoscope.org.reposync import StepReport
+from pandoscope.org.seed import failed_hooks
 from pandoscope.org.signer import agent_signer
 
 
@@ -145,21 +147,37 @@ def _bootstrap_snapshots(
             run=account.run,
         )
     except (RuntimeError, ValueError) as error:
-        text = f"the first snapshots are not committed: {error}"
-        return [Record(f"{org}/{CONFIG} snapshot", "FAILED", text)]
+        failed = Record(f"{org}/{CONFIG} snapshot", "FAILED", _not_committed(error))
+        return [failed, _next(org, meta, "; that apply writes the first snapshots")]
+    done = Record(
+        f"{org}/{CONFIG} snapshot",
+        "DONE",
+        f"committed the first snapshots into {url_of(org)} as {signer.login},"
+        " signed, and pushed them to main",
+    )
+    return [done, _next(org, meta, "")]
+
+
+def _next(org: str, meta: Path, then: str) -> Record:
+    """Where the config lives after the bootstrap, and how to go on from there."""
     clone = f"{meta}-clone"
-    return [
-        Record(
-            f"{org}/{CONFIG} snapshot",
-            "DONE",
-            f"committed the first snapshots into {url_of(org)} as {signer.login},"
-            " signed, and pushed them to main",
-        ),
-        Record(
-            org,
-            "INFO",
-            f"next: the config lives in {url_of(org)}: `git clone {url_of(org)} {clone}"
-            f" && mv {meta / SECRETS_DIR} {clone}/`, then run status org and"
-            " apply org from that clone",
-        ),
-    ]
+    return Record(
+        org,
+        "INFO",
+        f"next: the config lives in {url_of(org)}: `git clone {url_of(org)} {clone}"
+        f" && mv {meta / SECRETS_DIR} {clone}/`, then run status org and"
+        f" apply org from that clone{then}",
+    )
+
+
+def _not_committed(error: Exception) -> str:
+    """
+    Say in a line why the first snapshots' commit failed: the hooks that refused it.
+
+    Not the whole output, which echoes the commit's command and message
+    (finding 4 of the second real run of #96); without a hook's report,
+    the output's last lines (``seed.failed_hooks``).
+    """
+    return (
+        f"the first snapshots are not committed: {'; '.join(failed_hooks(str(error)))}"
+    )

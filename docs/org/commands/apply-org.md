@@ -112,6 +112,10 @@ as the agent's signed commit, and pushes it to `main`.
 Then the **org**'s variables and secrets, and every other repository.
 At the end it commits the first snapshots into `meta` the same way.
 Nothing under `DIR/.secrets` is ever committed.
+A snapshot commit's message counts the run's lines by state and names what each is about,
+never their texts, which may name paths on the owner's device.
+When that commit fails, one line names the hooks that refused it,
+and the next `apply org` from the clone writes the snapshots.
 
 Its last line names the clone to make:
 move `DIR/.secrets` into a clone of `meta`, and run every later command from that clone.

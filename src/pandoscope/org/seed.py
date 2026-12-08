@@ -193,14 +193,14 @@ def check_hooks(checkout: Path, run: Run) -> list[str]:
         ]
     except RuntimeError as error:
         return [
-            *_failed_hooks(str(error)),
+            *failed_hooks(str(error)),
             "not committed: the stamp fails its own hooks"
             " (prek run --all-files, as the template's CI runs them)",
         ]
     return []
 
 
-def _failed_hooks(output: str) -> list[str]:
+def failed_hooks(output: str) -> list[str]:
     """
     The hooks prek's ``output`` reports as failed, one line each with its hook id.
 
