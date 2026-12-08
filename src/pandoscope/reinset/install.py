@@ -24,6 +24,7 @@ from pandoscope.reinset.profiles import Profile
 from pandoscope.reinset.takeover import Aside
 
 MARKER_FILE = ".pandoscope-compose"
+MANAGED_BY = "pandoscope compose"
 META_OVERRIDE = Path("meta") / "reinset" / "skills"
 SKILLS_SLUG = "skills"
 SKILLS_LAYERS = ("original", "derived")
@@ -74,7 +75,7 @@ def _copy(source: Path, target: Path, profile: Profile) -> None:
     for script in target.rglob("*.sh"):
         script.chmod(script.stat().st_mode | 0o111)
     marker = {
-        "managedBy": "pandoscope compose",
+        "managedBy": MANAGED_BY,
         "role": profile.role,
         "layer": profile.layer,
         "source": str(source),

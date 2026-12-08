@@ -14,8 +14,6 @@ from pandoscope.reinset.takeover import TAKEN_OVER
 
 from .conftest import PRINCIPAL_ENV, bundle_sources, swap_by_hand
 
-RED = pytest.mark.xfail(strict=True, reason="red: restore_skill is a stub")
-
 
 def _state(home: Path) -> dict[str, bytes]:
     claude = home / ".claude"
@@ -44,7 +42,6 @@ def failed(
     return backup
 
 
-@RED
 def test_a_restored_backup_lets_the_role_line_set_the_role_again(
     failed: Path, session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -54,7 +51,6 @@ def test_a_restored_backup_lets_the_role_line_set_the_role_again(
     assert result.role == "orchestrator"
 
 
-@RED
 def test_restore_puts_the_backup_back_and_sets_the_unmanaged_directory_aside(
     failed: Path, home: Path
 ) -> None:
@@ -70,7 +66,6 @@ def test_restore_puts_the_backup_back_and_sets_the_unmanaged_directory_aside(
     assert (failed / MARKER_FILE).is_file()
 
 
-@RED
 def test_restore_sets_no_role(failed: Path, home: Path, tmp_path: Path) -> None:
     # The command that the no-role gate opens composes nothing:
     # the gate stays closed until the principal's role line or switch.
@@ -80,7 +75,6 @@ def test_restore_sets_no_role(failed: Path, home: Path, tmp_path: Path) -> None:
     assert (home / ".claude" / "CLAUDE.md").read_text() == render
 
 
-@RED
 def test_restore_without_a_target_copies_the_backup(failed: Path, home: Path) -> None:
     shutil.rmtree(home / ".claude" / "skills" / "handing-off")
     restored = restore_skill(failed, home)
@@ -88,7 +82,6 @@ def test_restore_without_a_target_copies_the_backup(failed: Path, home: Path) ->
     assert (restored.target / MARKER_FILE).is_file()
 
 
-@RED
 def test_restore_over_a_composed_directory_replaces_it(
     failed: Path, home: Path
 ) -> None:
@@ -135,7 +128,6 @@ def _forge_marker(backup: Path, text: str) -> None:
         "source-missing",
     ],
 )
-@RED
 def test_restore_refuses_what_is_no_composed_skill_and_changes_nothing(
     failed: Path, home: Path, spoil: Callable[[Path], object], reason: str
 ) -> None:
@@ -148,7 +140,6 @@ def test_restore_refuses_what_is_no_composed_skill_and_changes_nothing(
     assert _state(home) == before
 
 
-@RED
 def test_restore_refuses_the_target_itself(failed: Path, home: Path) -> None:
     restore_skill(failed, home)
     target = home / ".claude" / "skills" / "handing-off"

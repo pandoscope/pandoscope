@@ -14,8 +14,15 @@ which only the principal throws.
 
 from __future__ import annotations
 
+import shutil
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
+
+import yaml
+
+from pandoscope.reinset.install import MANAGED_BY, MARKER_FILE
+from pandoscope.reinset.takeover import Aside
 
 
 class RestoreError(ValueError):
@@ -42,4 +49,58 @@ def restore_skill(backup: Path, home: Path) -> Restored:
     names no skill in its marker,
     or is the target or lies inside it.
     """
-    raise NotImplementedError
+    if not backup.is_dir():
+        msg = f"the backup {backup} is no directory"
+        raise RestoreError(msg)
+    name = _skill_name(backup)
+    target = home / ".claude" / "skills" / name
+    if backup.resolve().is_relative_to(target.resolve()):
+        msg = f"the backup {backup} is the target or lies inside it: {target}"
+        raise RestoreError(msg)
+    aside: Path | None = None
+    if target.exists() and not (target / MARKER_FILE).is_file():
+        aside = Aside(home).keep(target)
+    if target.exists():
+        shutil.rmtree(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(backup, target)
+    return Restored(target, aside)
+
+
+def _skill_name(backup: Path) -> str:
+    """
+    Return the skill that the marker of ``backup`` names.
+
+    Raises RestoreError when the marker is missing, does not parse
+    as a mapping, names another writer, or names no skill in its source.
+    """
+    marker_path = backup / MARKER_FILE
+    if not marker_path.is_file():
+        msg = (
+            f"the backup {backup} carries no marker {MARKER_FILE}, "
+            "so the composer did not write it"
+        )
+        raise RestoreError(msg)
+    text = marker_path.read_text()
+    try:
+        marker: Any = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        msg = f"the backup {backup} carries an unreadable marker: {error}"
+        raise RestoreError(msg) from error
+    if not isinstance(marker, dict):
+        msg = f"the backup {backup} carries an unreadable marker: {text!r}"
+        raise RestoreError(msg)
+    if marker.get("managedBy") != MANAGED_BY:
+        msg = (
+            f"the backup {backup} is not managed by {MANAGED_BY}: "
+            f"its marker names {marker.get('managedBy')!r}"
+        )
+        raise RestoreError(msg)
+    name = Path(str(marker.get("source") or "")).name
+    if name in ("", ".", ".."):
+        msg = (
+            f"the marker of the backup {backup} names no skill: "
+            f"source {marker.get('source')!r}"
+        )
+        raise RestoreError(msg)
+    return name
