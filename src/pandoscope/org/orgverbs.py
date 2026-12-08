@@ -53,6 +53,7 @@ from pandoscope.org.orgstatus import read_config, status_org
 from pandoscope.org.planfile import LOGIN
 from pandoscope.org.records import Record, render_json
 from pandoscope.org.seed import Stamp
+from pandoscope.org.signer import AGENT_GITCONFIG
 from pandoscope.org.verbs import print_records, terminal_ask, terminal_confirm
 from pandoscope.org.wizard import no_terminal
 from pandoscope.stamp import stamp
@@ -98,6 +99,13 @@ def add_init_org_parser(
     )
     parser.add_argument(
         "--board-url", default=None, help="the org's board, when it has one"
+    )
+    parser.add_argument(
+        "--agent-signing-key",
+        default=None,
+        metavar="PATH",
+        help="the agent's public SSH signing key, which DIR/.secrets/agent.gitconfig"
+        " names for the stamps' and config commits' signatures",
     )
     add_as(parser)
 
@@ -188,13 +196,14 @@ def run_init_org(
         protection=args.protection,
         bot_name=args.release_bot,
         board_url=args.board_url,
+        signing_key=args.agent_signing_key,
     )
     confirm = confirm or terminal_confirm(
         f"Write {meta / ORG_FILE} and lay out its secrets directory? Type yes: "
     )
     ask = ask or terminal_ask() or input
     if confirm is None:
-        lacking = unanswered(given)
+        lacking = unanswered(given, meta)
         if lacking:
             print(
                 "not written: without a terminal init asks nothing, and this run"
@@ -208,7 +217,9 @@ def run_init_org(
     require_scopes(account, INIT_SCOPES, "init org")
     try:
         plan_read = forge_plan_of(org, account.run)
-        draft = draft_org(org, given, run=account.run, ask=ask, plan_read=plan_read)
+        draft = draft_org(
+            org, given, run=account.run, ask=ask, plan_read=plan_read, meta=meta
+        )
     except RuntimeError as error:
         raise RuntimeError(one_line(error, f"act as an owner of {org}")) from None
     with tempfile.TemporaryDirectory(prefix="pandoscope-init-org-") as scratch:
@@ -226,6 +237,9 @@ def run_init_org(
         return 1
     files = write_org(meta, draft)
     print(f"wrote {meta / ORG_FILE}")
+    if draft.signing_key is not None:
+        config = meta / AGENT_GITCONFIG
+        print(f"wrote {config}: {draft.agent} signs with {draft.signing_key}")
     print(f"laid out {len(files)} empty secret files; fill each before apply:")
     for path, purpose in files:
         print(f"  {path}: {purpose}")

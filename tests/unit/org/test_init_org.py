@@ -30,6 +30,8 @@ FLAGS = [
     "free",
     "--protection",
     "merge-bot",
+    "--agent-signing-key",
+    "~/.ssh/helper-bot-signing.pub",
 ]
 
 

@@ -174,7 +174,8 @@ The agent authors it, commits it and signs it:
 the commit carries the agent's login and its noreply address on the forge,
 and an SSH signature with a key that the forge holds as one of the agent's signing keys.
 
-The owner's device names that key in the git config file `.secrets/agent.gitconfig` of the config checkout:
+The owner's device names that key in the git config file `.secrets/agent.gitconfig` of the config checkout,
+which [`init org`](commands/init-org.md) writes from `--agent-signing-key`:
 
 ```ini
 [gpg]
