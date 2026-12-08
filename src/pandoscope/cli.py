@@ -37,7 +37,7 @@ from pandoscope.reinset.order import (
     load_shortcodes,
     validate_order,
 )
-from pandoscope.reinset.result import run_result_check
+from pandoscope.reinset.result import add_result_parser, run_result_check
 from pandoscope.reinset.role import RoleRefused
 from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp
 
@@ -109,14 +109,7 @@ def build_parser() -> argparse.ArgumentParser:
         "check", help="validate order files against the order schema"
     )
     check_parser.add_argument("files", nargs="+", help="orders/<name>.yml files")
-    result_parser = subparsers.add_parser(
-        "result", help="the results of waybill orders (pandoscope#120)"
-    )
-    result_sub = result_parser.add_subparsers(dest="result_command", required=True)
-    result_check = result_sub.add_parser(
-        "check", help="validate result files against the result schema"
-    )
-    result_check.add_argument("files", nargs="+", help="results/<name>.json files")
+    add_result_parser(subparsers)
     shortcodes_parser = subparsers.add_parser(
         "shortcodes", help="the waybill's shortcode map (pandoscope#59)"
     )

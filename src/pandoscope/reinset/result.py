@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 from typing import Any
@@ -58,6 +59,25 @@ def _field_of(error: jsonschema.ValidationError) -> str:
     if error.validator == "required":
         parts.append(error.message.split("'")[1])
     return "/".join(parts) or "result"
+
+
+def add_result_parser(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """
+    Add ``pandoscope result check`` to the CLI's ``subparsers``.
+
+    The command takes one or more result files, ``results/<name>.json``;
+    ``run_result_check`` runs it.
+    """
+    result_parser = subparsers.add_parser(
+        "result", help="the results of waybill orders (pandoscope#120)"
+    )
+    result_sub = result_parser.add_subparsers(dest="result_command", required=True)
+    result_check = result_sub.add_parser(
+        "check", help="validate result files against the result schema"
+    )
+    result_check.add_argument("files", nargs="+", help="results/<name>.json files")
 
 
 def run_result_check(files: list[str]) -> int:
