@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 from pandoscope.reinset.install import (
@@ -135,6 +136,22 @@ def test_take_over_sets_an_unmanaged_directory_aside_and_installs(
     aside = Path(entry["aside"])
     assert aside.is_relative_to(home / TAKEN_OVER)
     assert (aside / "SKILL.md").read_text() == "hand-written\n"
+
+
+@pytest.mark.xfail(strict=True, reason="red: the refusal names no way out")
+def test_the_refusal_names_the_restore_and_the_switch(
+    session_root: Path, home: Path
+) -> None:
+    # pandoscope#127: the no-role render prints this error to the session.
+    make_skill(session_root / "skills" / "original" / "handing-off", "handing-off")
+    (home / ".claude" / "skills" / "handing-off").mkdir(parents=True)
+    report = install_bundle(
+        profile("handing-off"), session_root, home, repos_in(session_root), prune=True
+    )
+    (error,) = report.errors
+    assert "pandoscope restore-skill <backup>" in error
+    assert "pandoscope compose --force" in error
+    assert "the principal" in error
 
 
 def test_missing_skill_is_an_error_naming_the_layers(
