@@ -158,13 +158,14 @@ def run_init_org(
     args: argparse.Namespace,
     *,
     run: forge.Run = forge.run,
-    ask: Ask = input,
+    ask: Ask | None = None,
     confirm: Confirm | None = None,
     as_token: TokenRun = token_run,
 ) -> int:
     """
     Run the ``init org`` wizard for parsed ``args``; print its screen.
 
+    ``ask`` None asks each question at this terminal (``terminal_ask``).
     Without a terminal it asks nothing: a run that lacks a flag ends with a
     ``not written`` line naming each such flag, and returns 2.
     The screen is shown before anything is written; ``confirm`` asks for one
@@ -191,6 +192,7 @@ def run_init_org(
     confirm = confirm or terminal_confirm(
         f"Write {meta / ORG_FILE} and lay out its secrets directory? Type yes: "
     )
+    ask = ask or terminal_ask() or input
     if confirm is None:
         lacking = unanswered(given)
         if lacking:
@@ -249,8 +251,7 @@ def run_status_org(
     """
     meta = Path(args.meta)
     config = read_config(meta, git)
-    if ask is None and sys.stdin.isatty():
-        ask = input
+    ask = ask or terminal_ask()
     account = _account(args, run, ask, as_token)
     _show(config.org, first_line(account, config.agent), as_json=args.json)
     require_owner(config.org, account, "status org")
@@ -326,8 +327,19 @@ def _browser_bot(org: str, name: str, secrets: Path) -> dict[str, object]:
         secrets,
         fetch=releasebot.fetch,
         browse=webbrowser.open,
-        ask=getpass.getpass,
+        ask=_paste,
     )
+
+
+def _paste(prompt: str) -> str:
+    """
+    Ask for the pasted address, unshown, once the steps above it are on the screen.
+
+    ``getpass`` writes its prompt to the terminal itself; stdout, piped through
+    ``tee``, still holds the steps unless flushed first.
+    """
+    sys.stdout.flush()
+    return getpass.getpass(prompt)
 
 
 def _printer(org: str, *, as_json: bool) -> Callable[[str, list[Record]], None]:

@@ -74,11 +74,16 @@ def terminal_ask() -> Callable[[str], str] | None:
     Return how the owner answers at this terminal; None without one.
 
     The answer is read from stdin, a TTY; the prompt goes to stderr.
+    Stdout is flushed before the prompt is written, and the prompt is flushed
+    before the answer is read: piped through ``tee``, stdout is block-buffered,
+    and a report still in its buffer would land below the prompt and push it
+    out of sight (finding 3 of the second real run of #96).
     """
     if not sys.stdin.isatty():
         return None
 
     def ask(prompt: str) -> str:
+        sys.stdout.flush()
         print(prompt, end="", file=sys.stderr, flush=True)
         return input()
 
@@ -197,11 +202,13 @@ def run_init_repo(
     *,
     run: forge.Run = forge.run,
     git: forge.Run = forge.run,
-    ask: Ask = input,
+    ask: Ask | None = None,
     confirm: Confirm | None = None,
 ) -> int:
     """
     Run the ``init repo`` wizard for parsed ``args``; print its last screen.
+
+    ``ask`` None asks each question at this terminal (``terminal_ask``).
 
     Without a terminal it asks nothing: a run that lacks a flag the wizard
     would ask for ends with its "not written" line naming each such flag.
@@ -234,6 +241,7 @@ def run_init_repo(
     confirm = confirm or terminal_confirm(
         f"Write this entry into {meta / ORG_FILE}? Type yes to write: "
     )
+    ask = ask or terminal_ask() or input
     if confirm is None:
         lacking = unanswered(meta, given)
         if lacking:

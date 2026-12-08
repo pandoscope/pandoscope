@@ -292,7 +292,8 @@ def test_before_the_browser_opens_the_owner_learns_what_github_must_show(
 
 
 def test_the_paste_is_read_without_echo() -> None:
-    assert "ask=getpass.getpass" in inspect.getsource(orgverbs._browser_bot)
+    assert "ask=_paste" in inspect.getsource(orgverbs._browser_bot)
+    assert "return getpass.getpass(prompt)" in inspect.getsource(orgverbs._paste)
 
 
 def test_a_stray_file_in_the_page_directory_does_not_lose_the_code(
