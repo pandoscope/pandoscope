@@ -11,6 +11,7 @@ from pandoscope.reinset.install import (
     remove_bundle,
 )
 from pandoscope.reinset.profiles import Profile
+from pandoscope.reinset.takeover import TAKEN_OVER, Aside
 
 REPOS = [
     {"path": "", "slug": "skills", "kind": "skills", "forge": "github"},
@@ -108,6 +109,47 @@ def test_install_refuses_an_unmanaged_directory(session_root: Path, home: Path) 
     assert len(report.errors) == 1
     assert "not managed" in report.errors[0]
     assert (target / "SKILL.md").read_text() == "hand-written\n"
+
+
+def test_take_over_sets_an_unmanaged_directory_aside_and_installs(
+    session_root: Path, home: Path
+) -> None:
+    # pandoscope#127: the safety switch takes over what the composer did not write.
+    make_skill(session_root / "skills" / "original" / "handing-off", "handing-off")
+    target = home / ".claude" / "skills" / "handing-off"
+    target.mkdir(parents=True)
+    (target / "SKILL.md").write_text("hand-written\n")
+    report = install_bundle(
+        profile("handing-off"),
+        session_root,
+        home,
+        repos_in(session_root),
+        prune=True,
+        take_over=Aside(home),
+    )
+    assert report.errors == []
+    assert report.installed == ["handing-off"]
+    assert (target / MARKER_FILE).is_file()
+    (entry,) = report.taken_over
+    assert entry["target"] == str(target)
+    aside = Path(entry["aside"])
+    assert aside.is_relative_to(home / TAKEN_OVER)
+    assert (aside / "SKILL.md").read_text() == "hand-written\n"
+
+
+def test_the_refusal_names_the_restore_and_the_switch(
+    session_root: Path, home: Path
+) -> None:
+    # pandoscope#127: the no-role render prints this error to the session.
+    make_skill(session_root / "skills" / "original" / "handing-off", "handing-off")
+    (home / ".claude" / "skills" / "handing-off").mkdir(parents=True)
+    report = install_bundle(
+        profile("handing-off"), session_root, home, repos_in(session_root), prune=True
+    )
+    (error,) = report.errors
+    assert "pandoscope restore-skill <backup>" in error
+    assert "pandoscope compose --force" in error
+    assert "the principal" in error
 
 
 def test_missing_skill_is_an_error_naming_the_layers(

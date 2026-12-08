@@ -27,3 +27,5 @@ These rules shape both:
 - **An installed skill is a render.**
   The composer copies it whole from its source and marks the copy,
   so the next run can replace it whole and never touches a directory it did not write.
+  Only the principal's safety switch takes such a directory over,
+  and it sets the directory aside rather than deleting it ([compose.md](compose.md)).

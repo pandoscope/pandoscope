@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
@@ -29,7 +28,11 @@ from pandoscope.org.verbs import (
     run_status_repo,
     run_status_snapshot,
 )
-from pandoscope.reinset.compose import Composition, compose, declare
+from pandoscope.reinset.commands import (
+    add_compose_parser,
+    run_compose_command,
+    run_restore,
+)
 from pandoscope.reinset.order import (
     ShortcodeError,
     find_shortcodes,
@@ -37,12 +40,7 @@ from pandoscope.reinset.order import (
     load_shortcodes,
     validate_order,
 )
-from pandoscope.reinset.role import RoleRefused
 from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp
-
-# `pandoscope compose --declare` exits with this code when the role line
-# sets nothing. meta's prompt hook reads it (environment/hooks/role-gate-prompt.sh).
-DECLARATION_REFUSED = 3
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -81,25 +79,7 @@ def build_parser() -> argparse.ArgumentParser:
     stamp_parser.add_argument(
         "--vcs-ref", default=None, help="template branch, tag, or commit"
     )
-    compose_parser = subparsers.add_parser(
-        "compose",
-        help="compose the session reinset from a SessionStart hook (skills#179)",
-    )
-    compose_parser.add_argument(
-        "--session-root",
-        default=None,
-        help="directory holding the session's clones (default: $SESSION_ROOT, else .)",
-    )
-    compose_parser.add_argument(
-        "--declare",
-        default=None,
-        metavar="ROLE",
-        help=(
-            "compose ROLE for a role line in a prompt (meta#194); "
-            f"exit {DECLARATION_REFUSED} and print the reason "
-            "when the line sets nothing"
-        ),
-    )
+    add_compose_parser(subparsers)
     order_parser = subparsers.add_parser(
         "order", help="waybill orders (pandoscope/waybill#1)"
     )
@@ -382,15 +362,9 @@ def main(argv: list[str] | None = None) -> int:
             vcs_ref=args.vcs_ref,
         )
     if args.command == "compose":
-        if args.declare is None:
-            print(run_compose(args.session_root).render_text, end="")
-            return 0
-        try:
-            composition = run_declare(args.declare, args.session_root)
-        except RoleRefused as refusal:
-            print(f"ROLE LINE REFUSED: {refusal}")
-            return DECLARATION_REFUSED
-        print(composition.render_text, end="")
+        return run_compose_command(args)
+    if args.command == "restore-skill":
+        return run_restore(args.backup, args.session_root)
     if args.command == "order":
         return run_order_check(args.files)
     if args.command in ("init", "status", "apply"):
@@ -509,31 +483,3 @@ def run_order_check(files: list[str]) -> int:
         else:
             print(f"{path}: ok")
     return 1 if failed else 0
-
-
-def run_compose(session_root: str | None) -> Composition:
-    """
-    Compose from the process environment.
-
-    ``session_root`` falls back to ``$SESSION_ROOT``, then the working
-    directory. Returns the composition. Raises what the composer raises.
-    """
-    root, path_dirs = _session(session_root)
-    return compose(os.environ, root, Path.home(), path_dirs)
-
-
-def run_declare(role: str, session_root: str | None) -> Composition:
-    """
-    Compose ``role`` for a role line, from the process environment.
-
-    ``session_root`` resolves as in ``run_compose``. Returns the composition.
-    Raises RoleRefused, with nothing changed, when the line sets nothing.
-    """
-    root, path_dirs = _session(session_root)
-    return declare(role, os.environ, root, Path.home(), path_dirs)
-
-
-def _session(session_root: str | None) -> tuple[Path, list[Path]]:
-    root = Path(session_root or os.environ.get("SESSION_ROOT") or ".").resolve()
-    path_dirs = [Path(entry) for entry in os.environ.get("PATH", "").split(os.pathsep)]
-    return root, path_dirs

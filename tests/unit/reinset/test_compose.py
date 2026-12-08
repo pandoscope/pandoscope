@@ -182,6 +182,7 @@ def test_no_order_writes_a_null_order(
         "errors",
         "installed",
         "hooks",
+        "taken_over",
     ]
 
 

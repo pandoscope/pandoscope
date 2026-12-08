@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
+
+from pandoscope.reinset.compose import compose, declare
 
 # Measured 2026-09-03 (skills#179 §3.1).
 # Values that are ids, emails or URLs are stand-ins: the dumps record
@@ -168,3 +171,64 @@ def fire(name: str) -> dict[str, str]:
         "CCR_TRIGGER_BASE_REF": "main",
         "CCR_TRIGGER_HEAD_SHA": "3cb001e",
     }
+
+
+# The session that pandoscope#127 reports: one the principal started.
+PRINCIPAL_ENV = {**ENV_RUN5_UI, "CLAUDE_CODE_ENTRYPOINT": "remote_desktop"}
+
+
+def bundle_sources(session_root: Path) -> None:
+    """Every skill and hook script that the implementer and orchestrator name."""
+    for name, scripts in (
+        ("thread-ledger", ()),
+        ("grilling", ()),
+        ("handing-off", ("guard.sh", "verify.sh")),
+    ):
+        skill = session_root / "skills" / "original" / name
+        skill.mkdir(parents=True, exist_ok=True)
+        (skill / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
+        for script in scripts:
+            (skill / script).write_text("#!/bin/bash\n")
+
+
+def swap_by_hand(home: Path, name: str, backup: Path) -> Path:
+    """
+    Back up the composed skill ``name`` to ``backup``, then replace it by hand.
+
+    This is what the orchestrator session of pandoscope#127 did.
+    Returns the replaced directory, which now carries no marker.
+    """
+    target = home / ".claude" / "skills" / name
+    shutil.copytree(target, backup)
+    shutil.rmtree(target)
+    target.mkdir()
+    (target / "SKILL.md").write_text("---\nname: forwarder\n---\n")
+    return target
+
+
+def claude_state(home: Path) -> dict[str, bytes]:
+    """Every file under ``home/.claude``, byte for byte."""
+    claude = home / ".claude"
+    return {
+        str(path.relative_to(claude)): path.read_bytes()
+        for path in sorted(claude.rglob("*"))
+        if path.is_file()
+    }
+
+
+@pytest.fixture
+def failed(
+    session_root: Path, home: Path, path_dirs: list[Path], tmp_path: Path
+) -> Path:
+    """
+    The session of pandoscope#127 after its compaction; returns the backup.
+
+    The orchestrator's handing-off was backed up and replaced by hand,
+    and the composition after the compaction left the session without a role.
+    """
+    bundle_sources(session_root)
+    declare("orchestrator", PRINCIPAL_ENV, session_root, home, path_dirs)
+    backup = tmp_path / "backup" / "handing-off"
+    swap_by_hand(home, "handing-off", backup)
+    assert compose(PRINCIPAL_ENV, session_root, home, path_dirs).role is None
+    return backup
