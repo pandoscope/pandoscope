@@ -247,6 +247,16 @@ def _board(org: str, section: OrgSection, variables: Any) -> Record:
 
 def _release_bot(org: str, section: OrgSection, apps: Any) -> Record:
     what, bot = f"{org} release bot", section.release_bot
+    if bot.slug is None and isinstance(apps, list) and bot.name.lower() in apps:
+        # The trial of #96 (2026-12-08): the app the old `org release-bot` made
+        # was there, and status said apply would create it.
+        text = (
+            f"the GitHub App {bot.name.lower()} is installed on {org}, but"
+            f" {ORG_FILE} does not record it: record its slug and client ID in"
+            " org_settings.release_bot and put its key into the secrets directory,"
+            " or delete the app on the org's apps page so that apply creates it"
+        )
+        return Record(what, "MANUAL", text, "recorded", "installed, not recorded")
     if bot.slug is None:
         text = (
             f"would create the GitHub App {bot.name} through the app-manifest flow,"

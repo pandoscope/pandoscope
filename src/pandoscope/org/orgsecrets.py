@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from pandoscope.org.member import ORG_FILE
-from pandoscope.org.orgsection import OrgSection, Secret
+from pandoscope.org.orgsection import KEY_SECRET, OrgSection, Secret
 from pandoscope.org.ownreconcile import SECRETS_DIR
 from pandoscope.org.records import Record
 
@@ -74,7 +74,9 @@ def secret_records(
         text = f"not read: {reason}"
         records.append(Record(f"{org} secrets", "UNREAD", text, grade="unknown"))
         return records
-    declared = {secret.name for secret in section.all_secrets()}
+    # The bot's key is the section's own (KEY_SECRET), recorded or not yet:
+    # the release bot's record says what to do with an unrecorded app.
+    declared = {secret.name for secret in section.all_secrets()} | {KEY_SECRET}
     for name in sorted(set(live) - declared):
         text = (
             f"on the forge, not declared in {ORG_FILE}: declare it in"

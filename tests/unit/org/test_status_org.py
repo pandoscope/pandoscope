@@ -288,3 +288,21 @@ def test_an_org_file_without_its_org_section_points_at_init_org(tmp_path: Path) 
 
     with pytest.raises(ValueError, match="has no org_settings"):
         run_status_org(parsed(meta), run=OrgForge(), git=local_git)
+
+
+def test_an_installed_but_unrecorded_release_bot_is_manual_and_its_key_not_extra(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The trial of #96: the old `org release-bot` had made the app and its key."""
+    meta, forge = fresh(tmp_path)
+    forge.apps = ["o-release-bot"]
+    forge.org_secrets["RELEASE_BOT_PRIVATE_KEY"] = "2026-12-08T00:00:00Z"
+
+    _, lines, _ = status(meta, forge, capsys)
+
+    text = "\n".join(lines)
+    bot = [line for line in lines if " release bot:" in line]
+    assert len(bot) == 1, bot
+    assert bot[0].startswith("MANUAL   o release bot: the GitHub App o-release-bot")
+    assert "would create" not in bot[0]
+    assert "RELEASE_BOT_PRIVATE_KEY: on the forge, not declared" not in text

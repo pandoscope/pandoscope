@@ -28,6 +28,9 @@ Then it prints one line per record, the **org** first:
   such as `rulesets` on private repositories under the free plan;
   `none` is a `NOTE`;
 - the board, the release bot and the **org**'s variables, each with what `apply` would do;
+  a release-bot app that is installed on the **org** but not recorded in `org.yml` is `MANUAL`:
+  record it, or delete the app so that `apply` creates it;
+  its key on the forge is the release bot's, never an undeclared secret;
   a variable on the forge that `org.yml` does not declare is `MANUAL`;
 - each secret once: a file that is empty or missing is `MISSING`,
   naming the file, its purpose and the secrets directory, and nothing else is said of that secret;
