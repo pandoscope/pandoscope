@@ -10,7 +10,7 @@ from pandoscope.cli import main
 from pandoscope.reinset.commands import DECLARATION_REFUSED
 from pandoscope.reinset.stores import STORES, url_variable
 
-from .conftest import fire
+from .conftest import fire, swap_by_hand
 
 # The families of variables reinset reads: the Routine's trigger, reinset's
 # own, the harness's, the CI marker and the stores' URLs.
@@ -118,3 +118,66 @@ def test_the_hand_started_session_keeps_none_of_the_callers_session_variables(
 ) -> None:
     assert main(["compose", "--declare", "implementer"]) == 0
     assert capsys.readouterr().out.startswith("# Role: implementer")
+
+
+def _unmanaged(home: Path) -> Path:
+    target = home / ".claude" / "skills" / "handing-off"
+    target.mkdir(parents=True)
+    (target / "SKILL.md").write_text("hand-written\n")
+    return target
+
+
+def test_the_switch_with_a_role_line_composes_over_an_unmanaged_directory(
+    cli_env: Path, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _unmanaged(home)
+    assert main(["compose", "--declare", "implementer", "--force"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("# Role: implementer")
+    assert "## Taken over" in out
+
+
+def test_the_switch_alone_composes_the_session_s_own_role(
+    cli_env: Path,
+    home: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    monkeypatch.setenv("REINSET_ROLE", "implementer")
+    _unmanaged(home)
+    assert main(["compose", "--force"]) == 0
+    assert capsys.readouterr().out.startswith("# Role: implementer")
+
+
+@pytest.mark.xfail(strict=True, reason="red: run_restore is a stub")
+def test_restore_skill_prints_what_it_did_and_exits_0(
+    cli_env: Path, home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["compose", "--declare", "implementer"]) == 0
+    backup = tmp_path / "backup" / "handing-off"
+    target = swap_by_hand(home, "handing-off", backup)
+    capsys.readouterr()
+    assert main(["restore-skill", str(backup)]) == 0
+    out = capsys.readouterr().out
+    assert f"restored {target} from {backup}" in out
+    assert "set aside at" in out
+    assert "role line" in out
+
+
+@pytest.mark.xfail(strict=True, reason="red: run_restore is a stub")
+def test_restore_skill_refuses_a_directory_the_composer_did_not_write(
+    cli_env: Path, home: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    target = _unmanaged(home)
+    assert main(["restore-skill", str(target)]) == 2
+    captured = capsys.readouterr()
+    assert captured.err.startswith("error: ")
+    assert "carries no marker" in captured.err
+    assert (target / "SKILL.md").read_text() == "hand-written\n"
+
+
+def test_restore_skill_has_no_switch(cli_env: Path, tmp_path: Path) -> None:
+    # The command that the no-role gate opens cannot throw the safety switch.
+    with pytest.raises(SystemExit) as exit_info:
+        main(["restore-skill", "--force", str(tmp_path)])
+    assert exit_info.value.code == 2
