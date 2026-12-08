@@ -5,6 +5,7 @@ It names the role, the pass, the model tier, the subject and the tickets of one 
 [`pandoscope compose`](compose.md) reads it when that session starts.
 Two commands check orders and the shortcode map on their own:
 [`order check`](#pandoscope-order-check-file) and [`shortcodes check`](#pandoscope-shortcodes-check-file).
+A third, [`result check`](#pandoscope-result-check-file), checks the [result file](#the-result-file) of an order.
 
 ## The order file
 
@@ -61,6 +62,57 @@ how a shortcode and a repository are written,
 where the map stands, and which keys are comments.
 The loader in `src/pandoscope/reinset/order.py` adds the two rules that a schema cannot state:
 two shortcodes for one repository are an error, and so is a key written twice.
+
+## The result file
+
+A session that an order fired leaves its result in the waybill as `results/<name>.json`,
+beside `orders/<name>.yml` on the order's branch.
+The file is JSON.
+It must fit one schema, whatever role the order names: `src/pandoscope/reinset/schemas/result.json`.
+The schema allows a top-level field it does not name, so the result can grow.
+It takes the order's id, its role and the form of a ticket from the order schema.
+
+Every result holds the fields that the driver writes at session start:
+
+| Field | Rule |
+| --- | --- |
+| `order_id` | the order's `id` |
+| `role` | the order's `role` |
+| `session_id` | the session's id, as `session_…` |
+| `checkouts` | a list: per checkout, its `repository` as `owner/repo` and the `commit` it stands on |
+| `state` | `incomplete`, `complete`, `failed` or `blocked` |
+
+A result holds no link to its session, because the link repeats `session_id`.
+The schema allows other top-level fields it does not name, but a result that holds `session_url` fails.
+
+A result whose `state` is not `incomplete` adds two fields:
+
+| Field | Rule |
+| --- | --- |
+| `tickets_read` | the tickets the session read, as `owner/repo#n` |
+| `discoveries` | work outside the task: a ticket as `owner/repo#n`, or text; an empty list when there is none |
+
+A complete reviewer result adds the fields that the review driver's schema requires,
+in that schema's form: `pr`, `head`, `pass`, `model_tier` and `findings`.
+Each finding has the review driver's fields:
+`file`, `line`, `rule`, `input`, `finding_basis`, `confidence` and `finding`, and no other.
+
+A complete implementer result whose `pass` is `fix` adds `dispositions`,
+one entry for each finding the session was given:
+
+| Field | Rule |
+| --- | --- |
+| `finding` | the finding's position in the findings, counted from 0 |
+| `disposition` | `addressed` or `declined` |
+| `commit` | the commit that fixes the finding; required when `addressed` |
+| `reason` | why the finding is declined; required when `declined` |
+
+## `pandoscope result check FILE...`
+
+Validate result files against the result schema.
+The command prints every violation with its field,
+and a file it cannot read or parse as JSON fails.
+It exits 1 when any file fails.
 
 ## `pandoscope order check FILE...`
 

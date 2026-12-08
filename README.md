@@ -41,6 +41,11 @@ pandoscope stamp my-app \
 - [`pandoscope stamp [DIRECTORY]`](https://github.com/pandoscope/agentic-engineering-template) renders the template's scaffold into a project directory (it wraps `copier copy`).
 - [`pandoscope compose`](docs/compose.md) gives an agent session its role when the session starts.
 - [`pandoscope order check FILE...`](docs/orders.md#pandoscope-order-check-file) validates waybill order files.
+- [`pandoscope result check FILE...`](docs/orders.md#pandoscope-result-check-file) validates the result files of waybill orders
+  against the result schema, `src/pandoscope/reinset/schemas/result.json`.
+  The schema covers the result of every role an order names:
+  the fields the driver writes at session start, the tickets read and the discoveries of a result that has ended,
+  a review's findings, and a fix's answer to each finding.
 - [`pandoscope shortcodes check FILE`](docs/orders.md#pandoscope-shortcodes-check-file) checks a shortcode map alone, without an order.
 
 ## Managing an org on GitHub

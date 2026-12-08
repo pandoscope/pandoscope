@@ -107,15 +107,13 @@ def test_the_start_file_of_the_driver_passes() -> None:
     assert validate_result(START) == []
 
 
-def test_a_start_file_with_the_sessions_link_passes() -> None:
-    # pandoscope/skills#319 names the link among the start fields;
-    # the driver it merged writes none.
-    start = {**START, "session_url": f"https://claude.ai/code/{SESSION_ID}"}
-    assert validate_result(start) == []
-
-
-def test_a_sessions_link_that_is_no_link_to_the_session_fails() -> None:
-    start = {**START, "session_url": "https://example.com/x"}
+@pytest.mark.parametrize(
+    "link", [f"https://claude.ai/code/{SESSION_ID}", "https://example.com/x"]
+)
+def test_a_result_that_holds_the_sessions_link_fails_naming_it(link: str) -> None:
+    # The principal's ruling of 2026-12-08: the result holds no link to the
+    # session, because the link repeats `session_id`.
+    start = {**START, "session_url": link}
     assert fields(validate_result(start)) == ["session_url"]
 
 
@@ -311,7 +309,6 @@ def test_every_failure_is_named() -> None:
 ROOT = Path(__file__).parents[3]
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_readme_names_the_schema_and_the_command() -> None:
     readme = (ROOT / "README.md").read_text()
     line = next(
@@ -321,7 +318,6 @@ def test_the_readme_names_the_schema_and_the_command() -> None:
     assert "`src/pandoscope/reinset/schemas/result.json`" in readme
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_orders_page_names_every_field_of_the_schema() -> None:
     page = (ROOT / "docs" / "orders.md").read_text()
     schema = json.loads(SCHEMA_PATH.read_text())

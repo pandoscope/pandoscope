@@ -13,10 +13,6 @@ from pandoscope.reinset.order import SCHEMA_PATH as ORDER_SCHEMA_PATH
 
 SCHEMA_PATH = Path(__file__).parent / "schemas" / "result.json"
 
-# DECISION:SCOPE — `session_url` is optional. #120 lists the session's link
-# among the start fields, but the driver that pandoscope/skills#319 merged
-# writes none (pandoscope/skills@a371bcf), and #120 has the schema take the
-# driver's names. A link that is present must be the session's.
 # DECISION:SCOPE — the schema learns that an order is a fix from the result's
 # own `pass`: a complete implementer result with `pass: fix` requires
 # `dispositions`. The driver writes no `pass` for an implementer today, so a
