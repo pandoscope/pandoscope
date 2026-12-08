@@ -10,12 +10,6 @@ from pathlib import Path
 import yaml
 
 from pandoscope import __version__
-from pandoscope.org.command import (
-    run_org_init,
-    run_org_plan,
-    run_org_release_bot,
-    run_org_sync,
-)
 from pandoscope.org.orgverbs import (
     add_apply_org_parser,
     add_init_org_parser,
@@ -120,7 +114,6 @@ def build_parser() -> argparse.ArgumentParser:
         "check", help="check a shortcodes.json alone, without an order"
     )
     shortcodes_check.add_argument("file", help="the waybill's shortcodes.json")
-    add_org_parser(subparsers)
     add_verb_parsers(subparsers)
     return parser
 
@@ -202,172 +195,24 @@ def add_verb_parsers(
 
 
 def add_reconcile_options(parser: argparse.ArgumentParser, *, board_help: str) -> None:
-    """Add the options the reconcile step reads besides ``--meta``."""
+    """Add the options a member's reconcile refuses: its org's own files hold them."""
     parser.add_argument(
         "--secrets",
         default=None,
-        help="the org's secret material and reconciler state "
-        "(default: <meta>/.secrets/orgs/<org>)",
+        help="refused: a member repository's reconcile reads its org's own"
+        " secrets directory",
     )
     parser.add_argument(
         "--release-bot-app",
         default=None,
-        help="slug of the org's release-bot GitHub App; without it, "
-        "credentials are skipped",
+        help="refused: the org file records the release bot",
     )
     parser.add_argument(
-        "--release-bot-client-id", default=None, help="client ID of that app"
+        "--release-bot-client-id",
+        default=None,
+        help="refused: the org file records the release bot",
     )
     parser.add_argument("--board-url", default=None, help=board_help)
-
-
-def add_org_parser(
-    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
-) -> None:
-    """Add ``org init``: create an org's repos, stamp them, reconcile the org."""
-    org_parser = subparsers.add_parser("org", help="an org's repos and settings")
-    org_sub = org_parser.add_subparsers(dest="org_command", required=True)
-    init_parser = org_sub.add_parser(
-        "init",
-        help="create the org's repos, stamp them, seed them with meta's reconcilers",
-    )
-    init_parser.add_argument("org", help="the GitHub organization")
-    init_parser.add_argument(
-        "--project",
-        default=None,
-        help="name of the project's code repo (without --plan)",
-    )
-    init_parser.add_argument(
-        "--description",
-        default=None,
-        help="purpose of the project's code repo (without --plan)",
-    )
-    init_parser.add_argument(
-        "--approver",
-        action="append",
-        default=None,
-        help="human login whose Approve satisfies the merge gate "
-        "(repeatable; without --plan)",
-    )
-    init_parser.add_argument(
-        "--meta",
-        required=True,
-        help="checkout of a meta repo carrying scripts/sync-gh-*.sh",
-    )
-    add_reconcile_options(
-        init_parser,
-        board_help="use this board instead of the org's own (found or created)",
-    )
-    init_parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="create and stamp nothing; run every reconciler with --dry-run",
-    )
-    init_parser.add_argument(
-        "--workdir",
-        default=None,
-        help="where to clone the repos for stamping (default: a temporary directory)",
-    )
-    init_parser.add_argument(
-        "--plan",
-        default=None,
-        help="the org's repo plan file (org.yml in its meta repo)",
-    )
-    init_parser.add_argument(
-        "--template-ref",
-        default=TEMPLATE_REF,
-        help="the template ref to stamp at: a tag, branch or commit "
-        f"(default: {TEMPLATE_REF})",
-    )
-    add_org_sync_parser(org_sub)
-    plan_parser = org_sub.add_parser(
-        "plan",
-        help="print the default repo plan as a file to edit and pass to --plan",
-    )
-    plan_parser.add_argument("org", help="the GitHub organization")
-    plan_parser.add_argument(
-        "--project", required=True, help="name of the project's code repo"
-    )
-    plan_parser.add_argument(
-        "--description", required=True, help="purpose of the project's code repo"
-    )
-    plan_parser.add_argument(
-        "--approver",
-        action="append",
-        required=True,
-        help="human login whose Approve satisfies the merge gate (repeatable)",
-    )
-    add_org_release_bot_parser(org_sub)
-
-
-def add_org_release_bot_parser(
-    org_sub: argparse._SubParsersAction[argparse.ArgumentParser],
-) -> None:
-    """Add ``org release-bot``: create the org's release-bot GitHub App."""
-    bot_parser = org_sub.add_parser(
-        "release-bot",
-        help="create the org's release-bot GitHub App and keep its key for org init",
-    )
-    bot_parser.add_argument("org", help="the GitHub organization")
-    bot_parser.add_argument(
-        "--meta",
-        required=True,
-        help="checkout of the meta repo whose secrets directory receives the key",
-    )
-    bot_parser.add_argument(
-        "--name", default=None, help="the app's name (default: <org>-release-bot)"
-    )
-    bot_parser.add_argument(
-        "--secrets",
-        default=None,
-        help="where the key and record go (default: <meta>/.secrets/orgs/<org>)",
-    )
-    bot_parser.add_argument(
-        "--drag",
-        action="store_true",
-        help="open no browser: show the manifest page in Finder to drag into the"
-        " browser window logged in as an org owner, and print the install link",
-    )
-
-
-def add_org_sync_parser(
-    org_sub: argparse._SubParsersAction[argparse.ArgumentParser],
-) -> None:
-    """Add ``org sync``: the per-repo steps for every entry, then the org."""
-    sync_parser = org_sub.add_parser(
-        "sync",
-        help="create and stamp every repo the org file lists, "
-        "reconcile the org, check every repo",
-    )
-    sync_parser.add_argument("org", help="the GitHub organization")
-    sync_parser.add_argument(
-        "--meta",
-        required=True,
-        help="checkout of a meta repo carrying scripts/sync-gh-*.sh",
-    )
-    sync_parser.add_argument(
-        "--plan",
-        default=None,
-        help="the org file (default: <meta>/org.yml)",
-    )
-    add_reconcile_options(
-        sync_parser,
-        board_help="use this board instead of the org's recorded one",
-    )
-    sync_parser.add_argument(
-        "--dry-run", action="store_true", help="report every change and make none"
-    )
-    sync_parser.add_argument(
-        "--workdir",
-        default=None,
-        help="where to prepare the stamps (default: a temporary directory)",
-    )
-    sync_parser.add_argument(
-        "--template-ref",
-        default=TEMPLATE_REF,
-        help="the template ref to stamp new repos at: a tag, branch or commit "
-        f"(default: {TEMPLATE_REF})",
-    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -407,13 +252,6 @@ def main(argv: list[str] | None = None) -> int:
             # so the run could not check or finish (ruling 6 of #75: exit 3).
             print(f"error: {error}", file=sys.stderr)
             return 3
-    if args.command == "org":
-        try:
-            return run_org(args)
-        except ValueError as error:
-            # A refusal names what is wrong; a traceback would bury it (#71).
-            print(f"error: {error}", file=sys.stderr)
-            return 2
     if args.command == "shortcodes":
         return run_shortcodes_check(args.file)
     return 0
@@ -460,33 +298,6 @@ def run_verb(args: argparse.Namespace) -> int:
     if args.kind == "org":
         return run_apply_org(args)
     return run_apply_repo(args)
-
-
-def run_org(args: argparse.Namespace) -> int:
-    """
-    Run the ``org`` command ``args`` names; return its exit code.
-
-    Raises ValueError for a refusal, and what the command raises.
-    """
-    if args.org_command == "plan":
-        return run_org_plan(args)
-    if args.org_command == "sync":
-        return run_org_sync(args)
-    if args.org_command == "release-bot":
-        return run_org_release_bot(args)
-    if not args.plan:
-        missing = [
-            flag
-            for flag, value in (
-                ("--project", args.project),
-                ("--description", args.description),
-                ("--approver", args.approver),
-            )
-            if not value
-        ]
-        if missing:
-            build_parser().error(f"without --plan, org init needs {', '.join(missing)}")
-    return run_org_init(args)
 
 
 def run_order_check(files: list[str]) -> int:

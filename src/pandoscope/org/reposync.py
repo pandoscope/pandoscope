@@ -2,8 +2,8 @@
 The per-repo steps: bring one repository to its repo entry.
 
 In order: exists, first commit, reconcile, check.
-`org init` and `org sync` call `repo_steps` for every entry,
-and `status repo` and `apply repo` for one member repository (#77);
+`status org` and `apply org` call `repo_steps` for every entry,
+and `status repo` and `apply repo` for one member repository (#77, #96);
 no other code performs these steps (#71).
 """
 

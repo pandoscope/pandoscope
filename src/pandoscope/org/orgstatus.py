@@ -17,7 +17,7 @@ from typing import Any
 
 from pandoscope.org import orgsnapshot
 from pandoscope.org.account import Acting
-from pandoscope.org.forge import Run
+from pandoscope.org.forge import Run, org_repos
 from pandoscope.org.member import ORG_FILE, Member
 from pandoscope.org.orgconfs import render_confs, write_confs
 from pandoscope.org.orgfold import first_commit, fold
@@ -29,7 +29,6 @@ from pandoscope.org.orgsection import (
     OrgSection,
     holds_rulesets,
 )
-from pandoscope.org.orgsync import require_listed
 from pandoscope.org.ownreconcile import SCRIPTS
 from pandoscope.org.plan import Repo
 from pandoscope.org.planfile import read_agent, read_approvers, read_plan, read_section
@@ -433,3 +432,21 @@ def _readable(section: Any) -> bool:
 def _unread(what: str, section: Any) -> Record:
     reason = section.get("unreadable") if isinstance(section, dict) else section
     return Record(what, "UNREAD", f"not read: {reason}", grade="unknown")
+
+
+def require_listed(org: str, plan: list[Repo], path: Path, run: Run) -> None:
+    """
+    Refuse an org file that does not list every repository of ``org``'s live listing.
+
+    No command reads a partial org file as the whole org (#77).
+    Raises ValueError naming the file and every repository it lacks,
+    and what ``run`` raises.
+    """
+    planned = {repo.name.lower() for repo in plan}
+    unlisted = [name for name in org_repos(org, run) if name.lower() not in planned]
+    if unlisted:
+        msg = (
+            f"{path} does not list every repository of org={org!r}:"
+            f" it lacks {unlisted}; an org file is the whole org"
+        )
+        raise ValueError(msg)
