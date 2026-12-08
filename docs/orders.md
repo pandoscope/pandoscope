@@ -5,6 +5,7 @@ It names the role, the pass, the model tier, the subject and the tickets of one 
 [`pandoscope compose`](compose.md) reads it when that session starts.
 Two commands check orders and the shortcode map on their own:
 [`order check`](#pandoscope-order-check-file) and [`shortcodes check`](#pandoscope-shortcodes-check-file).
+Placing an order is [`order place`](#pandoscope-order-place).
 
 ## The order file
 
@@ -73,6 +74,42 @@ such as another `shortcodes.json` or a `repo-codes.json`.
 The command prints every violation with its field.
 It exits 1 when any file fails.
 Waybill's pull request checks run it.
+
+## `pandoscope order place`
+
+Place an order in the waybill: the command computes the order's name, checks the order, and opens its pull request.
+
+```bash
+pandoscope order place --waybill ../waybill \
+  --role implementer --pass build --model-tier opus \
+  --subject pandoscope/pandoscope#27 --tickets pandoscope/pandoscope#27
+```
+
+- **The flags are the fields.**
+  Each field of the order schema but `id` is a flag, with `_` written as `-`.
+  A list field, as `--tickets`, takes one or more values,
+  and a map field, as `--checkouts`, takes `owner/repo=ref` entries the same way.
+  A flag the schema does not know is refused.
+  `--waybill` names the clone of the waybill repository.
+- **The name is computed.**
+  The command builds the name by the rule that `order check` reads.
+  Its step is one more than the highest step among the remote's order branches
+  of the same role, pass, tier and subject, and 1 for the first.
+- **The check comes first.**
+  The command writes the order file in a scratch folder and runs `order check` on it.
+  When the check fails, the command prints the check's message, exits 1 and writes nothing to the waybill.
+- **Then the order is placed.**
+  The command creates the branch `order/<name>` from the remote's default branch,
+  commits `orders/<name>.yml`, pushes, and opens the pull request `order: <name>` with `gh api`.
+  The commit and the pull request name the subject and the tickets.
+  When `LEDGER_SESSION_URL` is set, they also name the placing session.
+
+With `--dry-run`, the command prints the name and the order file and stops after the check.
+
+The command refuses, exits 1 and says what to do,
+when the clone has uncommitted changes
+and when the clone holds a branch of the computed name already.
+A dry run skips the first refusal.
 
 ## `pandoscope shortcodes check FILE`
 
