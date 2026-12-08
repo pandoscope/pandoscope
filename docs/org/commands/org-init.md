@@ -46,7 +46,7 @@ It runs these phases in order:
    at the ref that `--template-ref` names,
    and push the **stamp** as the first commit on `main`.
    A **stamp** passes its own hooks first (`prek run --all-files`);
-   one without a hook configuration has none to pass.
+   one without a hook configuration has no hooks to pass.
    `--workdir` holds the clones; by default it is a temporary directory.
 3. **Reconcile** by running meta's `scripts/sync-gh-*.sh` against the **org**:
    settings, rulesets, Actions credentials, then collaborators.
