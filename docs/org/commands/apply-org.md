@@ -24,12 +24,11 @@ Creating the board needs the `project` scope as well.
 
 ## What `apply org` does, in order
 
-1. From a checkout, it refuses uncommitted changes, a branch that lacks the newest commit of the default branch,
-   and a config without reconcilers that narrow a run,
+1. From a checkout, it refuses uncommitted changes and a branch that lacks the newest commit of the default branch,
    then prints the config commit it applies, the branch and its pull request.
    On the bootstrap it says so on this line instead.
 2. It reads the **org** and each repository as [`status org`](status-org.md) does,
-   with the reconcilers' confs generated from `org.yml` and their state kept in `DIR/.secrets/state`.
+   reconciled dry by `pandoscope`'s own reconcilers on what `org.yml` declares.
 3. It refuses, before any write, on [drift](../README.md#drift) anywhere in the **org**:
    of the **org** from `snapshot/org.yml`, or of any repository from `snapshot/<repo>.yml`,
    whether or not this run would write it.
@@ -96,10 +95,8 @@ It applies when no config repository of the **org** holds `org.yml` yet,
 and is refused, naming the clone to make, once `meta` holds it.
 The approval at the terminal is its only gate: there is no pull request to check.
 
-It writes the reconcilers that the tool ships into `DIR/scripts`, with their confs retargeted at the **org**,
-and plans with them.
 After the release bot and the board, it creates `meta` and **stamps** it as the agent, signed.
-It then commits `org.yml`, the `.gitignore` line that keeps `.secrets/` out of git, and the reconcilers into `meta`,
+It then commits `org.yml` and the `.gitignore` line that keeps `.secrets/` out of git into `meta`,
 as the agent's signed commit, and pushes it to `main`.
 Then the **org**'s variables and secrets, and every other repository.
 At the end it commits the first snapshots into `meta` the same way.

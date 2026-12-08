@@ -55,8 +55,8 @@ Above the repositories, the org section `org_settings` holds:
 - `secrets`, each by name, scope and purpose, never its value.
 
 The format's authority is `parse_section` in [`src/pandoscope/org/orgsection.py`](../../../src/pandoscope/org/orgsection.py).
-The reconcilers' confs are generated from this section before each run;
-nobody edits them.
+`pandoscope`'s reconcilers read this section directly:
+`init org` writes no script and no conf ([The reconcilers](../README.md#the-reconcilers)).
 
 The secrets directory is `DIR/.secrets`, private to the account that runs the command,
 with one empty file per secret that the org section names.

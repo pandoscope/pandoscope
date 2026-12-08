@@ -40,7 +40,8 @@ Then it prints one line per record, the **org** first:
   rulesets and settings that the plan does not hold on a private repository.
 
 Then each repository of `org.yml`, in its order, as [`status repo`](status-repo.md) reports it,
-with the reconcilers' confs generated from `org.yml`.
+reconciled dry by `pandoscope`'s own reconcilers on what `org.yml` declares
+([The reconcilers](../README.md#the-reconcilers)).
 Before the **org**'s first snapshot, a repository on the forge says once that it has no snapshot yet,
 instead of drift.
 A repository whose `main` has commits is not **stamped** again;
@@ -48,10 +49,6 @@ where its first commit is not the agent's, verified by the forge, a `NOTE` says 
 A reconciler's line about a secret whose file is empty is left out:
 the secret's own record says it once.
 A check's count of its points is left out where the one line below it says the same.
-Where `DIR` holds no reconcilers, the confs that the tool ships stand in for the plan,
-and the reconcile of a repository that exists is `SKIPPED`.
-
-The generated confs go to a temporary directory and are removed after the run.
 
 ## What `status org` refuses
 

@@ -19,13 +19,13 @@ Every command takes a checkout of it as `--meta`.
 The checkout holds:
 
 - `org.yml`, the org file, at its root;
-- meta's reconcilers, `scripts/sync-gh-*.sh`, and their confs under `scripts/`;
 - the snapshot of each member repository, as `snapshot/<name>.yml`;
 - `.secrets/`, which git ignores there.
 
 Under `.secrets/` lie the **org**'s secret material, one file per secret,
-the reconcilers' state in `.secrets/state`,
 and the file that names the agent's signing key.
+The checkout holds no scripts: `pandoscope` reconciles the **org** itself
+([The reconcilers](#the-reconcilers)).
 
 ### The org file
 
@@ -72,12 +72,39 @@ Above the repositories, the org section `org_settings` holds what the **org** ho
 the forge plan and the protection of `main` chosen for it,
 the board, the release bot, the variables with their values and scopes,
 and the secrets by name and scope, never their values.
-The reconcilers' confs are generated from it before each run.
+`pandoscope`'s reconcilers read it directly.
 [init-org.md](commands/init-org.md#what-init-org-writes) describes each key.
 
 A repository with `direct_pushes: true` takes direct pushes,
 so branch protection and the merge bot leave it out.
 The format's authority is `read_plan` in [`src/pandoscope/org/planfile.py`](../../src/pandoscope/org/planfile.py).
+
+### The reconcilers
+
+The reconcile step of `status` and `apply` brings each repository to what the config declares.
+`pandoscope` runs four reconcilers of its own, narrowed to the repository, and reads `org.yml` for them:
+
+- the settings: the merge methods, branch deletion on merge, auto-merge,
+  and wiki, projects and issues, the same for every repository;
+- the rulesets: verified signatures on every branch and protected release tags everywhere,
+  and, where `org_settings.protection` is `rulesets`,
+  the protection of `main` and the `ci-ok` check on every repository but those with `direct_pushes`;
+- the credentials: each variable and secret of `org_settings`,
+  at **org** level and as a copy on each private repository its scope admits,
+  and the release bot's app on every repository;
+- the collaborators: on each private repository that carries `BOT_MERGE_ENABLED`,
+  every direct collaborator but the **org**'s owners is held at triage.
+
+Each prints one line per subject: `OK`, `NOTE`, `FIXED`, `DRIFT`, `MANUAL` or `UNREAD`
+([output.md](output.md) says how `status` and `apply` show them).
+A secret's material goes from its file under `.secrets/` to the forge, never into a line.
+The defaults' authority is [`src/pandoscope/org/syncdecl.py`](../../src/pandoscope/org/syncdecl.py).
+
+A config repository with its own reconcilers, `scripts/sync-gh-*.sh` and their confs under `scripts/`,
+and an `org.yml` without `org_settings`,
+keeps them: `status repo` and `apply repo` run its scripts, narrowed to the repository,
+with its confs and its secrets directory.
+`status org` and `apply org` need `org_settings`, so they always reconcile with `pandoscope`'s own.
 
 ### The snapshot
 
@@ -98,7 +125,7 @@ Drift is a `DRIFT` record where `apply` writes, and a `NOTE` elsewhere.
 
 - collaborators, only where the collaborators sync holds roles,
   on a private repository that carries the switch variable;
-- every variable and ruleset that the confs declare,
+- every variable and ruleset that the config declares,
   also on a repository that their scope leaves out,
   where the reconcilers delete them;
 - a secret, only when the forge lacks it.
@@ -246,7 +273,7 @@ The **org** exists on the forge, and its owner runs the first setup:
    This first run is the bootstrap: `DIR` is no git checkout,
    so it asks for the approval at the terminal and checks no pull request.
    It creates the release bot, the board and the config repository `meta` first,
-   commits `org.yml` and the reconcilers into `meta` as the agent's signed commit,
+   commits `org.yml` into `meta` as the agent's signed commit,
    then sets the **org**'s variables and secrets and creates, **stamps** and reconciles every other repository.
    It commits the first snapshots into `meta` the same way.
 5. Clone `meta`, move `DIR/.secrets` into the clone, and run every later `status org` and `apply org` from it.

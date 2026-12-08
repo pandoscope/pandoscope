@@ -56,8 +56,10 @@ A terminal is a standard input that is one; the output may go through a pipe suc
     The **stamp** passes its own hooks first.
     A **stamp** without a hook configuration has no hooks to pass.
     The commit is pushed only when it carries the agent's name and a signature.
-12. It reconciles the repository with meta's own scripts, confs and secrets directory,
-    narrowed with `SYNC_REPOS=only:<name>`.
+12. It reconciles the repository, narrowed to it ([The reconcilers](../README.md#the-reconcilers)):
+    with `pandoscope`'s own reconcilers on what `org.yml` declares, or, for a config without `org_settings`,
+    with its own scripts and confs, narrowed with `SYNC_REPOS=only:<name>`.
+    Either reads secret material from the config's secrets directory.
     It sets a secret that is missing, and leaves one that exists alone.
 13. After the reconcile, it compares the forge with every setting that a reconciler reported fixed.
     A setting that the forge did not take is `DRIFT`, not done.

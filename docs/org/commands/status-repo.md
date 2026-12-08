@@ -39,7 +39,8 @@ That line names `gh auth refresh -h github.com -s workflow`.
 - a config checkout without `org.yml`,
   as on the default branch before the first config pull request merges;
   the refusal names the branch of each open pull request that adds it;
-- a config whose `scripts/lib/scope.sh` does not declare `SYNC_REPOS_CONTRACT=2`;
+- a config that runs its own reconcilers ([The reconcilers](../README.md#the-reconcilers))
+  and whose `scripts/lib/scope.sh` does not declare `SYNC_REPOS_CONTRACT=2`;
 - the flags `--secrets`, `--release-bot-app`, `--release-bot-client-id` and `--board-url`,
   because the **org**'s own settings files name all of that;
 - a standalone repository, one with a config file of its own (`pandoscope.yml`);
