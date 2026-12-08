@@ -39,6 +39,7 @@ def sync_args(meta: Path, *extra: str) -> list[str]:
 
 def stamp_answers(directory: str, data: object = None, **_: object) -> None:
     answered(directory)
+    (Path(directory) / ".pre-commit-config.yaml").write_text("repos: []\n")
 
 
 def stamped_org() -> FakeRun:

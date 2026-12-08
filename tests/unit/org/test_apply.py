@@ -31,6 +31,7 @@ V510 = "ab" * 20
 def stamp_answers(directory: str, data: object = None, **_: object) -> None:
     Path(directory).mkdir(parents=True, exist_ok=True)
     (Path(directory) / ANSWERS_FILE).write_text("_commit: v5.1.0\n")
+    (Path(directory) / ".pre-commit-config.yaml").write_text("repos: []\n")
 
 
 class Run:

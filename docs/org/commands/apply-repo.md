@@ -41,6 +41,7 @@ The owner runs it at a terminal, from the branch of the config pull request, bef
 10. It creates the repository.
 11. It **stamps** `main`'s first commit at the full commit that the entry's template ref resolves to.
     The **stamp** passes its own hooks first.
+    A **stamp** without a hook configuration has none to pass.
     The commit is pushed only when it carries the agent's name and a signature.
 12. It reconciles the repository with meta's own scripts, confs and secrets directory,
     narrowed with `SYNC_REPOS=only:<name>`.
