@@ -30,6 +30,7 @@ from pandoscope.reinset.order import (
     load_shortcodes,
 )
 from pandoscope.reinset.order_check import run_order_check
+from pandoscope.reinset.place_args import add_place_parser
 from pandoscope.reinset.result import add_result_parser, run_result_check
 from pandoscope.reinset.role import RoleRefused
 from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp
@@ -102,6 +103,7 @@ def build_parser() -> argparse.ArgumentParser:
         "check", help="validate order files against the order schema"
     )
     check_parser.add_argument("files", nargs="+", help="orders/<name>.yml files")
+    add_place_parser(order_sub)
     add_result_parser(subparsers)
     shortcodes_parser = subparsers.add_parser(
         "shortcodes", help="the waybill's shortcode map (pandoscope#59)"
@@ -238,6 +240,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ROLE LINE REFUSED: {refusal}")
             return DECLARATION_REFUSED
         print(composition.render_text, end="")
+    if args.command == "order" and args.order_command == "place":
+        return run_order_place(args)
     if args.command == "order":
         return run_order_check(args.files)
     if args.command == "result":
@@ -310,6 +314,15 @@ def run_verb(args: argparse.Namespace) -> int:
     if args.kind == "org":
         return run_apply_org(args)
     return run_apply_repo(args)
+
+
+def run_order_place(args: argparse.Namespace) -> int:
+    """
+    Place the order that the flags of ``order place`` describe.
+
+    Returns the exit code of ``place_order``.
+    """
+    raise NotImplementedError
 
 
 def run_compose(session_root: str | None) -> Composition:
