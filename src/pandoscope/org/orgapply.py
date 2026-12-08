@@ -1,0 +1,226 @@
+"""
+``apply org``: the only org command that writes to live (#96).
+
+In order: the config pull request and its checks as ``apply repo`` reads them,
+or, on the bootstrap, none (``bootstrap``); the org-level records and every
+repository's, as ``status org`` makes them; a refusal before any write on any
+drift anywhere in the org, with the snapshots updated to review (ruling 6);
+the plan, org-level first, then each repository; the summary and the one
+approval (ruling 7); then the writes: the release bot first (ruling 3), the
+board, on the bootstrap meta and its first config commit, the org's variables
+and secrets, and every repository's steps, the same guarded steps as
+``apply repo`` (``apply.apply_steps``, #71); each read back (ruling 5);
+the snapshots last.
+"""
+
+from __future__ import annotations
+
+from pandoscope.org import orgsnapshot
+from pandoscope.org.account import Acting
+from pandoscope.org.agentcommit import as_agent
+from pandoscope.org.apply import require_committed
+from pandoscope.org.approval import approve, summary
+from pandoscope.org.bootstrap import (
+    CONFIG,
+    require_bootstrap,
+)
+from pandoscope.org.configpull import config_pull, unchecked
+from pandoscope.org.drift import unread_written
+from pandoscope.org.forge import Run
+from pandoscope.org.member import ORG_FILE, config_commit
+from pandoscope.org.orgconf import OrgConf
+from pandoscope.org.orgfold import fold
+from pandoscope.org.orgrun import (
+    RepoPlan,
+    Source,
+    Tools,
+    confs_of,
+    member_of,
+)
+from pandoscope.org.orgsnaps import refuse_drift, snapshots
+from pandoscope.org.orgstatus import (
+    OrgConfig,
+    about_missing,
+    first_run,
+    no_reconcilers,
+    org_drift,
+    org_records,
+    stamped_by,
+)
+from pandoscope.org.orgwritten import write_all
+from pandoscope.org.reconcile import require_narrowing
+from pandoscope.org.records import VERIFIED, Record, exit_code
+from pandoscope.org.reposync import WORKFLOW_SCOPE, scope_missing
+from pandoscope.org.signer import Signer, SignerSetup, agent_signer
+from pandoscope.org.status import plan, planned_records, repo_drift
+
+
+def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
+    """
+    Bring the org of ``config`` to it on the forge, acting as ``account``.
+
+    Returns the exit code (``records.exit_code``). ``tools.show`` receives each
+    phase as it is ready; ``tools.ask`` None means no terminal, and a plan with
+    a change stops before any write with an APPROVAL record.
+    Raises ValueError, before any forge write, for a config checkout with
+    uncommitted changes or without reconcilers, a stale branch, a bootstrap
+    whose org holds its config already; and what the steps raise.
+    """
+    org, run, meta = config.org, account.run, config.meta
+    source = _source(config, run, tools)
+    live = orgsnapshot.take(org, run)
+    org_recs = org_records(config, live, account.login)
+    drift = [] if source.commit is None else org_drift(config, live, tools.git)
+    conf, env = confs_of(config, account, tools.workdir)
+    missing = [
+        r.what.rsplit(" ", 1)[1]
+        for r in org_recs
+        if r.state == "MISSING" and r.what.startswith(f"{org} secrets ")
+    ]
+    first = first_run(config, tools.git)
+    repos = [
+        _repo_plan(config, repo.name, conf, env, account, tools, first, missing)
+        for repo in config.plan
+    ]
+    at = tools.now().strftime("%Y-%m-%dT%H:%M:%SZ")
+    found = [*drift, *(record for item in repos for record in item.drift)]
+    if any(record.state == "DRIFT" for record in found):
+        return refuse_drift(config, account, tools, source, live, repos, at)
+    for item in repos:
+        written = unread_written(conf, item.member, item.live)
+        if written:
+            text = (
+                f"refused before any write: this run writes what it could not read"
+                f" ({item.member.full}: {', '.join(written)});"
+                " run apply as a login that may read it"
+            )
+            tools.show("refused", [Record(org, "INFO", text)])
+            return 3
+    shown = fold(org, [*org_recs, *drift, *(r for item in repos for r in item.records)])
+    if any(record.state == "FAILED" for record in shown):
+        tools.show("plan", shown)
+        return 1
+    refusal = _refusal(config, repos, run, tools.git)
+    if isinstance(refusal, Record):
+        tools.show("refused", [*shown, refusal])
+        return 1
+    changes = any(record.state in ("CHANGE", "DELETE") for record in shown)
+    if changes and source.pull is not None and source.commit is not None:
+        why, _ = unchecked(source.pull, source.commit.sha, run=run)
+        if why:
+            tools.show("plan", [*shown, Record(org, "APPROVAL", why)])
+            return 1
+    if changes and tools.ask is None:
+        text = (
+            "approval needed: apply writes to live only after the owner approves"
+            " this plan at a terminal; run it there. An agent is never prompted"
+        )
+        tools.show("plan", [*shown, Record(org, "APPROVAL", text)])
+        return 1
+    tools.show("plan", shown)
+    if changes and tools.ask is not None:
+        tools.show("summary", summary(org, shown))
+        if not approve(tools.ask, shown):
+            text = "not approved: nothing written"
+            tools.show("not approved", [Record(org, "APPROVAL", text)])
+            return 1
+    if not changes and not first:
+        return exit_code(VERIFIED, shown)
+    agent = as_agent(meta, config.agent, run=run, git=tools.git)
+    result, steps = write_all(config, account, tools, source, org_recs, repos, refusal)
+    result += snapshots(config, account, tools, source, at, steps, result, agent)
+    tools.show("result", result)
+    # Ruling 4: a missing secret, said once on the plan, still exits 1.
+    kept = [r for r in org_recs if r.state == "MISSING"]
+    return exit_code(VERIFIED, [*kept, *result])
+
+
+def _source(config: OrgConfig, run: Run, tools: Tools) -> Source:
+    """Show the first line; return the config's commit and pull request, or neither."""
+    org, meta = config.org, config.meta
+    if not config.in_git:
+        require_bootstrap(org, config.plan, meta, run)
+        tools.show(
+            f"{org}: bootstrap from {meta}, which is no git checkout: no config"
+            f" repository of {org} holds {ORG_FILE} yet; apply creates {org}/{CONFIG}"
+            " first and commits the config into it as the org's agent, signed, then"
+            " the other repositories; approved at this terminal only,"
+            " with no pull-request checks",
+            [],
+        )
+        return Source(None, None)
+    require_committed(meta, tools.git)
+    require_narrowing(meta)
+    commit = config_commit(meta, tools.git)
+    member = member_of(config, CONFIG)
+    pull = config_pull(member, commit, run=run, git=tools.git)
+    head = f"{org}: applies config {commit.sha} of {meta}"
+    if pull.url:
+        head += f", branch {pull.branch} of pull request {pull.url}"
+    else:
+        head += f", branch {pull.branch}; no open pull request of {pull.repo} for it"
+    tools.show(head, [])
+    return Source(commit, pull)
+
+
+def _repo_plan(
+    config: OrgConfig,
+    name: str,
+    conf: OrgConf,
+    env: dict[str, str],
+    account: Acting,
+    tools: Tools,
+    first: bool,
+    missing: list[str],
+) -> RepoPlan:
+    """Read one repository and plan its steps, as ``status org`` reports them."""
+    member, run = member_of(config, name), account.run
+    live, drift = repo_drift(
+        member,
+        conf,
+        account.login,
+        run=run,
+        git=tools.git,
+        in_git=config.in_git,
+        first=first,
+    )
+    planned = plan(
+        member,
+        run=run,
+        exec_=tools.exec_,
+        workdir=tools.workdir / "plan" / name,
+        conf=conf,
+        env=env,
+        secrets_once=True,
+        reconcile=no_reconcilers(config.meta),
+    )
+    records = [*drift, *planned_records(member, planned, drift)]
+    records = [record for record in records if not about_missing(record, missing)]
+    records += stamped_by(member, records, run)
+    return RepoPlan(member, live, drift, planned, records)
+
+
+def _refusal(
+    config: OrgConfig, repos: list[RepoPlan], run: Run, git: Run
+) -> Record | Signer | None:
+    """
+    Return why the plan cannot be written, or the agent that signs its commits.
+
+    A stamp gh's token may not push, and a stamp or bootstrap commit the agent
+    cannot sign, are refused before any write, as ``apply repo`` refuses them.
+    """
+    org = config.org
+    planned = [report for item in repos for report in item.planned]
+    if any(r.step == "first commit" and scope_missing(r.lines) for r in planned):
+        text = (
+            "refused before any write: the token gh uses lacks the workflow scope"
+            f" the stamps' push needs; run {WORKFLOW_SCOPE}, then apply again"
+        )
+        return Record(org, "INFO", text)
+    stamps = any(report.state == "would stamp" for report in planned)
+    if not (stamps or not config.in_git):
+        return None
+    try:
+        return agent_signer(config.meta, config.agent, run=run, git=git)
+    except SignerSetup as setup:
+        return Record(org, "INFO", f"refused before any write: {setup}")

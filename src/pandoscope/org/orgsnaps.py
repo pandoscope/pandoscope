@@ -1,0 +1,166 @@
+"""The snapshots ``apply org`` writes: on a refusal for drift, and after its writes."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pandoscope.org import orgsnapshot, snapshot
+from pandoscope.org.account import Acting
+from pandoscope.org.agentcommit import AsAgent, as_agent, commit_command, commit_record
+from pandoscope.org.apply import (
+    ready,
+    ready_onto,
+    snapshot_message,
+)
+from pandoscope.org.bootstrap import (
+    CONFIG,
+    commit_into,
+    url_of,
+)
+from pandoscope.org.member import ORG_FILE
+from pandoscope.org.orgrun import RepoPlan, Source, Tools
+from pandoscope.org.orgstatus import (
+    OrgConfig,
+    org_drift,
+)
+from pandoscope.org.ownreconcile import SECRETS_DIR
+from pandoscope.org.records import Record
+from pandoscope.org.reposync import StepReport
+from pandoscope.org.signer import agent_signer
+
+
+def refuse_drift(
+    config: OrgConfig,
+    account: Acting,
+    tools: Tools,
+    source: Source,
+    live: dict[str, Any],
+    repos: list[RepoPlan],
+    at: str,
+) -> int:
+    """
+    Refuse on drift anywhere in the org; write the snapshots of live to review.
+
+    Ruling 6 of #96: strict, before any write, whatever this run would write.
+    """
+    org, meta = config.org, config.meta
+    taken = {"by": "refusal", "config": source.sha, "at": at, "login": account.login}
+    orgsnapshot.write(meta, org, live, {**taken, "steps": []})
+    for item in repos:
+        snapshot.write(meta, item.member.repo.name, item.live, {**taken, "steps": []})
+    found = [*org_drift(config, live, tools.git), *drift_of(repos)]
+    drifted = [r for r in found if r.state == "DRIFT"]
+    text = (
+        "refused before any write: live differs from the committed snapshots"
+        " (apply org refuses on drift anywhere in the org); the snapshots now hold"
+        " what live holds: review their diff and commit them as the next line says"
+    )
+    message = snapshot_message(f"{org} as found on live, which drifted", drifted)
+    agent = as_agent(meta, config.agent, run=account.run, git=tools.git)
+    assert source.commit is not None  # noqa: S101 - no drift without a snapshot
+    assert source.pull is not None  # noqa: S101 - set with the commit
+    done = ready(
+        meta,
+        meta / snapshot.SNAPSHOT_DIR,
+        message,
+        tools.git,
+        source.pull,
+        source.commit,
+        org,
+        at,
+        agent,
+        rerun=True,
+    )
+    tools.show("refused", [*drifted, Record(org, "INFO", text), done])
+    return 1
+
+
+def drift_of(repos: list[RepoPlan]) -> list[Record]:
+    """Return every repository's drift records."""
+    return [record for item in repos for record in item.drift]
+
+
+def snapshots(
+    config: OrgConfig,
+    account: Acting,
+    tools: Tools,
+    source: Source,
+    at: str,
+    done: dict[str, list[StepReport]],
+    result: list[Record],
+    agent: AsAgent,
+) -> list[Record]:
+    """
+    Write the snapshots of what the run acted on; return how they get committed.
+
+    On the bootstrap the tool commits and pushes them into meta itself, as the
+    agent, signed; later, a record names the commands that commit the org file
+    (where the run recorded the release bot or the board in it) and the
+    snapshots onto the config pull request's branch.
+    """
+    org, run, meta = config.org, account.run, config.meta
+    taken = {"by": "apply", "config": source.sha, "at": at, "login": account.login}
+    orgsnapshot.write(meta, org, orgsnapshot.take(org, run), {**taken, "steps": []})
+    for repo in config.plan:
+        steps = [f"{report.step} {report.state}" for report in done.get(repo.name, [])]
+        observed = snapshot.take(org, repo.name, run)
+        snapshot.write(meta, repo.name, observed, {**taken, "steps": steps})
+    message = snapshot_message(
+        f"{org} after apply org of config {source.sha[:12]}", result
+    )
+    if source.commit is None:
+        return _bootstrap_snapshots(config, account, tools, message)
+    assert source.pull is not None  # noqa: S101 - set with the commit
+    records = []
+    changed = tools.git(
+        ["git", "-C", str(meta), "status", "--porcelain", "--", ORG_FILE], None
+    )
+    if changed.strip():
+        lead = "the org file now records what apply created; commit it first"
+        msg = '-m "chore(org): record what apply org created"'
+        records.append(
+            commit_record(
+                ORG_FILE, lead, commit_command(meta, ORG_FILE, agent, msg), agent
+            )
+        )
+    path = meta / snapshot.SNAPSHOT_DIR
+    records.append(ready_onto(meta, path, message, tools.git, source.pull, agent))
+    return records
+
+
+def _bootstrap_snapshots(
+    config: OrgConfig, account: Acting, tools: Tools, message: str
+) -> list[Record]:
+    """Commit the first snapshots into meta and say where the config lives now."""
+    org, meta = config.org, config.meta
+    signer = agent_signer(meta, config.agent, run=account.run, git=tools.git)
+    paths = [snapshot.SNAPSHOT_DIR, ORG_FILE]
+    try:
+        commit_into(
+            org,
+            meta,
+            paths,
+            tools.workdir / "stamps" / CONFIG,
+            signer=signer,
+            message=message,
+            run=account.run,
+        )
+    except (RuntimeError, ValueError) as error:
+        text = f"the first snapshots are not committed: {error}"
+        return [Record(f"{org}/{CONFIG} snapshot", "FAILED", text)]
+    clone = f"{meta}-clone"
+    return [
+        Record(
+            f"{org}/{CONFIG} snapshot",
+            "DONE",
+            f"committed the first snapshots into {url_of(org)} as {signer.login},"
+            " signed, and pushed them to main",
+        ),
+        Record(
+            org,
+            "INFO",
+            f"next: the config lives in {url_of(org)}: `git clone {url_of(org)} {clone}"
+            f" && mv {meta / SECRETS_DIR} {clone}/`, then run status org and"
+            " apply org from that clone",
+        ),
+    ]

@@ -213,7 +213,11 @@ class FakeForge:
             return json.dumps({"content": encoded, "encoding": "base64"})
         parts = path.split("?")[0].split("/")
         owner, name = parts[1], parts[2]
-        if owner == self.owner and name == self.config and len(parts) > 3:
+        config = parts[3:4] in (["pulls"], ["commits"]) or parts[3:] == [
+            "branches",
+            "main",
+        ]
+        if owner == self.owner and name == self.config and config:
             return self._config(path, parts[3:])
         repo = self.repos.get(name) if owner == self.owner else None
         if repo is None:

@@ -17,8 +17,10 @@ from pandoscope.org.command import (
     run_org_sync,
 )
 from pandoscope.org.orgverbs import (
+    add_apply_org_parser,
     add_init_org_parser,
     add_status_org_parser,
+    run_apply_org,
     run_init_org,
     run_status_org,
 )
@@ -190,6 +192,7 @@ def add_verb_parsers(
             add_snapshot_parser(verb_sub)
             add_status_org_parser(verb_sub)
         if verb == "apply":
+            add_apply_org_parser(verb_sub)
             repo.add_argument(
                 "--force",
                 action="store_true",
@@ -454,6 +457,8 @@ def run_verb(args: argparse.Namespace) -> int:
         return run_status_snapshot(args)
     if args.command == "status":
         return run_status_repo(args)
+    if args.kind == "org":
+        return run_apply_org(args)
     return run_apply_repo(args)
 
 

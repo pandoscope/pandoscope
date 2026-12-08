@@ -1,0 +1,258 @@
+"""``apply org``: the only org command that writes to live (#96)."""
+
+from __future__ import annotations
+
+import argparse
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from pandoscope.cli import build_parser
+from pandoscope.org import orgsnapshot, snapshot
+from pandoscope.org.forge import run as local_git
+from pandoscope.org.orgverbs import run_apply_org
+
+from .forgefake import ForgeExec, LiveRepo
+from .metafixture import AGENT_KEY, ORG_YML, commit_all, make_meta, open_config_pull
+from .orgfake import ORG_SECTION, OrgForge
+from .test_apply import stamp_answers
+from .test_status_org import fresh
+
+NOW = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
+
+
+def parsed(meta: Path, *flags: str) -> argparse.Namespace:
+    return build_parser().parse_args(["apply", "org", "--meta", str(meta), *flags])
+
+
+class Bot:
+    """The release bot's flow, as the owner would run it in the browser."""
+
+    def __init__(self, forge: OrgForge) -> None:
+        self.forge = forge
+        self.writes_before: int | None = None
+
+    def __call__(self, org: str, name: str, secrets: Path) -> dict[str, Any]:
+        self.writes_before = len(self.forge.writes())
+        (secrets / "RELEASE_BOT_PRIVATE_KEY.pem").write_text("-----KEY-----\n")
+        return {"org": org, "slug": name.lower(), "app_id": 7, "client_id": "Iv1.ab"}
+
+
+def ready(meta: Path) -> None:
+    """Fill the secret files init org laid out, but PROJECT_BOARD_TOKEN, and sign."""
+    secrets = meta / ".secrets"
+    (secrets / "LABELS_TOKEN").write_text("t\n")
+    (secrets / "PUSH_BLOCKLIST").write_text("a|b\n")
+    key = secrets / "agent_signing.pub"
+    key.write_text(f"{AGENT_KEY}\n")
+    (secrets / "agent.gitconfig").write_text(
+        f"[gpg]\n\tformat = ssh\n[user]\n\tsigningkey = {key}\n"
+    )
+
+
+def apply(
+    meta: Path,
+    forge: OrgForge,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    answer: str | None = "yes",
+    bot: Bot | None = None,
+    fake_exec: ForgeExec | None = None,
+) -> tuple[int, list[str]]:
+    capsys.readouterr()
+    code = run_apply_org(
+        parsed(meta, "--workdir", str(meta.parent / "work")),
+        run=forge,
+        git=local_git,
+        exec_=fake_exec or ForgeExec(forge),
+        stamp_with=stamp_answers,
+        ask=None if answer is None else (lambda _: answer),
+        create_bot=bot or Bot(forge),
+        now=lambda: NOW,
+    )
+    return code, capsys.readouterr().out.splitlines()
+
+
+def test_the_cli_parses_apply_org() -> None:
+    args = parsed(Path("cfg"), "--as", "principal", "--json")
+    assert (args.command, args.kind, args.as_login, args.json) == (
+        "apply",
+        "org",
+        "principal",
+        True,
+    )
+
+
+def test_without_a_terminal_the_bootstrap_shows_its_plan_and_writes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, forge = fresh(tmp_path)
+    ready(meta)
+
+    code, lines = apply(meta, forge, capsys, answer=None)
+
+    assert code == 1
+    assert lines[1].startswith(f"o: bootstrap from {meta}, which is no git checkout")
+    assert "no pull-request checks" in lines[1]
+    assert lines[-1].startswith("APPROVAL o: approval needed")
+    assert forge.writes() == []
+
+
+def test_the_bootstrap_creates_meta_first_then_commits_the_config_as_the_agent(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, forge = fresh(tmp_path)
+    ready(meta)
+    bot = Bot(forge)
+
+    code, lines = apply(meta, forge, capsys, bot=bot)
+
+    text = "\n".join(lines)
+    # The release bot comes first among the writes (ruling 3).
+    assert bot.writes_before == 0
+    created = [cmd[3] for cmd in forge.writes() if cmd[:3] == ("gh", "repo", "create")]
+    assert created[0] == "o/meta"
+    assert set(created) == {f"o/{r}" for r in ORG_REPOS}
+    # Every commit is the agent's, signed; nothing under .secrets is committed.
+    assert forge.commits
+    assert all("user.name=helper-bot" in cmd and "-S" in cmd for cmd in forge.commits)
+    added = [cmd for cmd in forge.calls if cmd[:3] == ("git", "add", "--")]
+    assert any("org.yml" in cmd and ".gitignore" in cmd for cmd in added)
+    assert all(not any(arg.startswith(".secrets") for arg in cmd) for cmd in added)
+    stamp_dir = tmp_path / "work" / "stamps" / "meta"
+    assert (stamp_dir / "org.yml").is_file()
+    assert ".secrets/" in (stamp_dir / ".gitignore").read_text().splitlines()
+    assert (stamp_dir / "snapshot" / "org.yml").is_file()
+    # The release bot and the board are recorded in org.yml.
+    section = yaml.safe_load((meta / "org.yml").read_text())["org_settings"]
+    assert section["release_bot"]["slug"] == "o-release-bot"
+    assert section["release_bot"]["client_id"] == "Iv1.ab"
+    assert section["board"]["url"] == "https://github.com/orgs/o/projects/1"
+    assert forge.org_variables["PROJECT_BOARD_URL"] == section["board"]["url"]
+    assert forge.org_variables["RELEASE_BOT_CLIENT_ID"] == "Iv1.ab"
+    assert "LABELS_TOKEN" in forge.org_secrets
+    # Ruling 4: the empty secret file stops nothing, is said once, and exits 1.
+    said = [line for line in lines if "PROJECT_BOARD_TOKEN" in line]
+    assert len(said) == 1, said
+    assert said[0].startswith("MISSING  o secrets PROJECT_BOARD_TOKEN")
+    assert "PROJECT_BOARD_TOKEN" not in forge.org_secrets
+    assert code == 1
+    assert "this plan makes" in text
+    assert "DONE     o/meta config: committed org.yml, .gitignore" in text
+    assert "next: the config lives in https://github.com/o/meta.git" in text
+    assert (meta / "snapshot" / "lean.yml").is_file()
+
+
+ORG_REPOS = (
+    "meta",
+    "lean",
+    "session-memory",
+    "decision-memory",
+    "evidence-memory",
+    "waybill",
+)
+
+
+def test_a_bootstrap_whose_org_holds_its_config_already_is_refused(
+    tmp_path: Path,
+) -> None:
+    meta, forge = fresh(tmp_path)
+    forge.repos["meta"] = LiveRepo("meta", private=True, description="Org config.")
+    forge.files["o/meta/org.yml"] = "org: o\n"
+
+    with pytest.raises(ValueError, match=r"holds org\.yml already, so") as error:
+        run_apply_org(parsed(meta), run=forge, git=local_git, ask=lambda _: "yes")
+
+    assert "clone https://github.com/o/meta.git" in str(error.value)
+    assert forge.writes() == []
+
+
+def checkout(tmp_path: Path, forge: OrgForge) -> Path:
+    """A committed config of org o with its org section and a recorded board."""
+    section = ORG_SECTION.replace(
+        "    title: o\n",
+        "    title: o\n    url: https://github.com/orgs/o/projects/1\n",
+    )
+    meta = make_meta(tmp_path, ORG_YML.replace("repos:\n", section + "repos:\n"))
+    forge.org_variables.update(
+        {
+            "PROJECT_BOARD_URL": "https://github.com/orgs/o/projects/1",
+            "LABELS_SYNC_ENABLED": "true",
+        }
+    )
+    forge.org_secrets["LABELS_TOKEN"] = "2026-12-01T00:00:00Z"  # noqa: S105
+    forge.apps = ["o-release-bot"]
+    for name in ("meta", "waybill", "lean"):
+        forge.repos[name] = LiveRepo(name, private=True, description="x")
+        forge.repos[name].branches = ["main"]
+    return meta
+
+
+def test_drift_anywhere_in_the_org_refuses_before_any_write(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = checkout(tmp_path, forge)
+    taken = {"by": "apply", "at": "2026-12-08T10:00:00Z"}
+    orgsnapshot.write(meta, "o", orgsnapshot.take("o", forge), taken)
+    for name in ("meta", "waybill", "lean"):
+        forge.repos[name].variables["LABELS_SYNC_ENABLED"] = "true"
+        snapshot.write(meta, name, snapshot.take("o", name, forge), taken)
+    commit_all(meta, "chore(snapshot): org o")
+    open_config_pull(meta, forge)
+    forge.repos["waybill"].variables["LABELS_SYNC_ENABLED"] = "false"
+    forge.calls.clear()
+
+    code, lines = apply(meta, forge, capsys)
+
+    assert code == 1, lines
+    assert "refused:" in lines
+    assert any(
+        line.startswith("DRIFT    o/waybill variables LABELS_SYNC_ENABLED")
+        for line in lines
+    )
+    assert "refused before any write" in "\n".join(lines)
+    assert forge.writes() == []
+    held = yaml.safe_load((meta / "snapshot" / "waybill.yml").read_text())
+    assert held["variables"]["LABELS_SYNC_ENABLED"] == "false"
+
+
+def test_a_variable_the_forge_drops_is_never_done(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Ruling 5: every write is read back."""
+    forge = OrgForge()
+    meta = checkout(tmp_path, forge)
+    del forge.org_variables["LABELS_SYNC_ENABLED"]
+    forge.dropped = {"LABELS_SYNC_ENABLED"}
+    open_config_pull(meta, forge)
+
+    code, lines = apply(meta, forge, capsys)
+
+    said = [line for line in lines if "o variables LABELS_SYNC_ENABLED" in line]
+    assert said[-1].startswith("DRIFT    o variables LABELS_SYNC_ENABLED: set to true")
+    assert "not taken" in said[-1]
+    assert code == 1
+
+
+def test_a_run_from_a_config_pull_request_commits_its_snapshots_onto_it(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = checkout(tmp_path, forge)
+    open_config_pull(meta, forge)
+
+    code, lines = apply(meta, forge, capsys)
+
+    text = "\n".join(lines)
+    assert lines[1].startswith("o: applies config ")
+    assert (
+        "branch config-lean of pull request https://github.com/o/meta/pull/1"
+        in (lines[1])
+    )
+    assert "the snapshot is ready to commit onto config-lean" in text
+    assert (meta / "snapshot" / "org.yml").is_file()
+    assert code in (0, 1)

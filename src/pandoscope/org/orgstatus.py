@@ -131,7 +131,7 @@ def status_org(
         confs = render_confs(org, config.section, config.plan, config.meta)
         conf, env = write_confs(Path(scratch), confs, config.meta)
         env.update(account.env)
-        stand_in = _no_reconcilers(config.meta)
+        stand_in = no_reconcilers(config.meta)
         unread = [
             record.what.removeprefix(f"{org} ")
             for record in records
@@ -398,7 +398,7 @@ def _graded(
     return Report(VERIFIED, f"{head}; grade: {VERIFIED}", records)
 
 
-def _no_reconcilers(meta: Path) -> StepReport | None:
+def no_reconcilers(meta: Path) -> StepReport | None:
     """
     Return the stand-in of a reconcile that cannot run: ``meta`` lacks the reconcilers.
 

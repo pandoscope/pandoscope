@@ -51,6 +51,9 @@ class OrgForge(FakeForge):
         self.apps: list[str] = []
         # The org-level sections whose read the forge refuses.
         self.refused_org: set[str] = set()
+        # The org's projects, by URL; and the variables whose writes it drops.
+        self.projects: list[str] = []
+        self.dropped: set[str] = set()
 
     def __call__(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
         cmd = tuple(cmd)
@@ -61,14 +64,47 @@ class OrgForge(FakeForge):
         if cmd[:3] == ("gh", "auth", "token"):
             self.calls.append(cmd)
             return f"token-of-{cmd[-1]}\n"
+        if cmd[:3] in (("gh", "variable", "set"), ("gh", "project", "create")):
+            return self._org_write(cmd)
+        if cmd[:3] == ("gh", "project", "list"):
+            self.calls.append(cmd)
+            return "".join(f"{url}\to\n" for url in self.projects)
+        if cmd[:2] == ("bash", "-c") and "gh secret set" in cmd[2]:
+            self.calls.append((*cmd, "-X"))
+            self.tick += 1
+            self.org_secrets[cmd[4]] = f"2026-12-08T12:00:{self.tick:02}Z"
+            return ""
         if cmd[:2] == ("gh", "api"):
             args = [arg for arg in cmd[2:] if arg not in ("--paginate", "--slurp")]
             path = args[0].split("?")[0]
             section = path.removeprefix(f"orgs/{self.owner}/")
+            if section == "actions/variables" and "--jq" in args:
+                self.calls.append(cmd)
+                held = self.org_variables.get("PROJECT_BOARD_URL")
+                return f"{held}\n" if held else ""
+            if section == "actions/variables/PROJECT_BOARD_URL":
+                self.calls.append(cmd)
+                if "PROJECT_BOARD_URL" not in self.org_variables:
+                    msg = f"command failed (exit 1): gh api {path}\n{NOT_FOUND}"
+                    raise RuntimeError(msg)
+                return self.org_variables["PROJECT_BOARD_URL"] + "\n"
             if section in ("actions/variables", "actions/secrets", "installations"):
                 self.calls.append(cmd)
                 return self._org_level(section)
         return super().__call__(cmd, cwd)
+
+    def _org_write(self, cmd: tuple[str, ...]) -> str:
+        """A variable set on the org, or a new project; marked as writes."""
+        self.calls.append((*cmd, "-X"))
+        if cmd[:3] == ("gh", "project", "create"):
+            number = len(self.projects) + 1
+            url = f"https://github.com/orgs/{self.owner}/projects/{number}"
+            self.projects.append(url)
+            return f"{url}\n"
+        name, value = cmd[3], cmd[cmd.index("--body") + 1]
+        if name not in self.dropped:
+            self.org_variables[name] = value
+        return ""
 
     def _org_level(self, section: str) -> str:
         if self.offline:

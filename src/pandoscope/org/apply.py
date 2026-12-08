@@ -284,6 +284,7 @@ def apply_steps(
     conf: OrgConf | None = None,
     env: Mapping[str, str] | None = None,
     stamp_only: bool = False,
+    stand_in: StepReport | None = None,
 ) -> list[StepReport]:
     """
     Run the per-repo steps for ``member``, writing to live; return their reports.
@@ -293,6 +294,7 @@ def apply_steps(
     ``conf`` and ``env`` are the confs the reconcilers run with; None for both
     runs them with meta's own (``apply repo``). ``stamp_only`` stops after the
     first commit: the bootstrap commits the config into meta before its reconcile.
+    ``stand_in`` is reported in place of a reconcile that cannot run.
     """
     conf = conf or own_conf(member.meta, member.org)
     reconcile = reconcile_step(
@@ -311,7 +313,7 @@ def apply_steps(
         run=run,
         stamp=stamp,
         template_ref=member.repo.stamp_ref,
-        reconcile=None if stamp_only else reconcile,
+        reconcile=None if stamp_only else (stand_in or reconcile),
         check=None
         if stamp_only
         else lambda entry: check_repo(member.org, entry, member.agent, run),

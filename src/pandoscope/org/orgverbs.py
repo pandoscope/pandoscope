@@ -1,5 +1,5 @@
 """
-``init org`` and ``status org`` on the command line.
+``init org``, ``status org`` and ``apply org`` on the command line.
 
 Parsed arguments in, the exit code back.
 
@@ -10,12 +10,17 @@ and a forge call that fails raises RuntimeError worded as one line (exit 3).
 from __future__ import annotations
 
 import argparse
+import getpass
 import sys
 import tempfile
+import webbrowser
+from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
-from pandoscope.org import forge, reconcile
+from pandoscope.org import forge, reconcile, releasebot
 from pandoscope.org.account import (
+    APPLY_SCOPES,
     INIT_SCOPES,
     STATUS_SCOPES,
     Acting,
@@ -29,6 +34,7 @@ from pandoscope.org.account import (
     token_run,
 )
 from pandoscope.org.apply import Confirm
+from pandoscope.org.botflow import create_release_bot
 from pandoscope.org.initorg import (
     OrgGiven,
     check_draft,
@@ -40,12 +46,16 @@ from pandoscope.org.initorg import (
     write_org,
 )
 from pandoscope.org.member import ORG_FILE
+from pandoscope.org.orgapply import apply_org
+from pandoscope.org.orgrun import CreateBot, Tools
 from pandoscope.org.orgsection import FORGE_PLANS, PROTECTIONS
 from pandoscope.org.orgstatus import read_config, status_org
 from pandoscope.org.planfile import LOGIN
 from pandoscope.org.records import Record, render_json
-from pandoscope.org.verbs import print_records, terminal_confirm
+from pandoscope.org.seed import Stamp
+from pandoscope.org.verbs import print_records, terminal_ask, terminal_confirm
 from pandoscope.org.wizard import no_terminal
+from pandoscope.stamp import stamp
 
 
 def add_init_org_parser(
@@ -103,6 +113,28 @@ def add_status_org_parser(
         "--meta",
         required=True,
         help="the org's config: a checkout, or init's directory",
+    )
+    parser.add_argument("--json", action="store_true", help="one JSON record per line")
+    parser.add_argument(
+        "--workdir", default=None, help="scratch space (default: a temporary directory)"
+    )
+    add_as(parser)
+
+
+def add_apply_org_parser(
+    apply_sub: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """Add ``apply org``: bring a whole org to its org file on the forge."""
+    parser = apply_sub.add_parser(
+        "org",
+        help="bring a whole org to its org file on the forge: the org-level part,"
+        " then every repository; the only org command that writes to live",
+    )
+    parser.add_argument(
+        "--meta",
+        required=True,
+        help="the org's config: a clone of its config repository on the branch of"
+        " a config pull request, or init's directory for the bootstrap",
     )
     parser.add_argument("--json", action="store_true", help="one JSON record per line")
     parser.add_argument(
@@ -239,6 +271,81 @@ def run_status_org(
     _show(config.org, report.head, as_json=args.json, grade=report.grade)
     print_records(report.records, as_json=args.json)
     return report.code
+
+
+def run_apply_org(
+    args: argparse.Namespace,
+    *,
+    run: forge.Run = forge.run,
+    git: forge.Run = forge.run,
+    exec_: reconcile.Exec = reconcile.run_script,
+    stamp_with: Stamp = stamp,
+    ask: Ask | None = None,
+    as_token: TokenRun = token_run,
+    create_bot: CreateBot | None = None,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> int:
+    """
+    Run ``apply org`` for parsed ``args``; print each phase as it is ready.
+
+    ``ask`` None asks at this terminal when there is one (``terminal_ask``),
+    the account too; without one, a plan with a change stops before any write.
+    ``create_bot`` None runs the release bot's app-manifest flow in the browser
+    (``botflow.create_release_bot``).
+    Returns the exit code ``orgapply.apply_org`` returns.
+    Raises ValueError for refused input and RuntimeError, as one line,
+    for a forge call that fails before the writes.
+    """
+    meta = Path(args.meta)
+    config = read_config(meta, git)
+    ask = ask or terminal_ask()
+    account = _account(args, run, ask, as_token)
+    _show(config.org, first_line(account, config.agent), as_json=args.json)
+    require_owner(config.org, account, "apply org")
+    require_scopes(account, APPLY_SCOPES, "apply org")
+    show = _printer(config.org, as_json=args.json)
+    with tempfile.TemporaryDirectory(prefix="pandoscope-apply-org-") as scratch:
+        tools = Tools(
+            git=git,
+            exec_=exec_,
+            stamp=stamp_with,
+            workdir=Path(args.workdir or scratch),
+            now=now,
+            show=show,
+            ask=ask,
+            create_bot=create_bot or _browser_bot,
+        )
+        try:
+            return apply_org(config, account, tools)
+        except RuntimeError as error:
+            remedy = f"act as an owner of {config.org} with a token that may write it"
+            raise RuntimeError(one_line(error, remedy)) from None
+
+
+def _browser_bot(org: str, name: str, secrets: Path) -> dict[str, object]:
+    """The release bot's flow in the owner's browser, the address pasted unshown."""
+    return create_release_bot(
+        org,
+        name,
+        secrets,
+        fetch=releasebot.fetch,
+        browse=webbrowser.open,
+        ask=getpass.getpass,
+    )
+
+
+def _printer(org: str, *, as_json: bool) -> Callable[[str, list[Record]], None]:
+    """Print a phase: its first line alone, or a heading line and its records."""
+
+    def show(head: str, records: list[Record]) -> None:
+        if not records:
+            _show(org, head, as_json=as_json)
+            return
+        if not as_json:
+            print(f"{head}:")
+        print_records(records, as_json=as_json)
+
+    return show
 
 
 def _account(
