@@ -197,23 +197,48 @@ def test_a_manual_line_beside_an_unread_line_exits_1_not_3() -> None:
     assert result.lines[-1] == "Drift remains — see DRIFT/MANUAL lines above."
 
 
-def test_a_token_that_names_no_scopes_at_all_lacks_repo_too() -> None:
+NO_SCOPES = (
+    "UNREAD  the private repositories (orgs/o/repos): gh's token lacks the repo"
+    " scope (it holds: none), so the listing shows none of them."
+    " Refresh it: gh auth refresh -s repo"
+)
+VAULT_MISSED = (
+    "UNREAD  vault (orgs/o/repos): org.yml declares it private, and the org's"
+    " repo listing lacks it. gh's token may not see it, or it is archived"
+    " or not created yet"
+)
+
+
+@EVERY
+def test_a_token_that_names_no_scopes_at_all_lacks_repo_too(sync: Sync) -> None:
     report, missed = check([], ["webapp", "vault"])
-    assert report.lines[0].startswith(
-        "UNREAD  the private repositories (orgs/o/repos): gh's token lacks the repo"
-        " scope (it holds: none)"
-    )
+    assert report.lines == [NO_SCOPES]
     assert missed == ["vault"]
+    forge = forge_of()
+    forge.scopes = []
+    result = sync(conf(), context(forge), True)
+    assert result.code == 3
+    assert [line for line in result.lines if line.startswith("UNREAD")] == [NO_SCOPES]
+    assert result.lines[-1] == NOT_VERIFIED
+    assert log(forge) == ""
 
 
-def test_scopes_that_cannot_be_read_judge_the_listing_against_the_org_file() -> None:
+@EVERY
+def test_scopes_that_cannot_be_read_judge_the_listing_against_the_org_file(
+    sync: Sync,
+) -> None:
     report, missed = check(None, ["webapp"])
-    assert report.lines == [
-        "UNREAD  vault (orgs/o/repos): org.yml declares it private, and the org's"
-        " repo listing lacks it. gh's token may not see it, or it is archived"
-        " or not created yet"
-    ]
+    assert report.lines == [VAULT_MISSED]
     assert missed == ["vault"]
+    forge = forge_of(("webapp", False, 101))
+    forge.scopes = None
+    result = sync(conf(), context(forge), True)
+    assert result.code == 3
+    assert [line for line in result.lines if line.startswith("UNREAD")] == [
+        VAULT_MISSED
+    ]
+    assert result.lines[-1] == NOT_VERIFIED
+    assert log(forge) == ""
 
 
 def test_a_refused_read_of_the_scopes_goes_on_to_the_org_file() -> None:
@@ -224,6 +249,43 @@ def test_a_refused_read_of_the_scopes_goes_on_to_the_org_file() -> None:
     missed = private_check(report, context(forge), "o", [])
     assert missed == ["vault"]
     assert report.lines[0].startswith("UNREAD  vault (orgs/o/repos): org.yml declares")
+
+
+@pytest.mark.parametrize("name", ["settings", "collaborators"])
+def test_a_reconciler_whose_scope_read_is_refused_judges_the_org_file_and_exits_3(
+    name: str,
+) -> None:
+    """The scopes, which lack repo, are never read: the org file decides."""
+    forge = forge_of(("webapp", False, 101))
+    forge.scopes = ["public_repo", "read:org"]
+    forge.refuse["user"] = "Resource not accessible by integration (HTTP 403)"
+    result = SYNCS[name](conf(), context(forge), True)
+    assert result.code == 3
+    assert [line for line in result.lines if line.startswith("UNREAD")] == [
+        VAULT_MISSED
+    ]
+    assert "repo scope" not in text(result)
+    assert result.lines[-1] == NOT_VERIFIED
+    assert log(forge) == ""
+    applied = SYNCS[name](conf(), context(forge), False)
+    assert applied.code == 3
+    assert forge.writes() == []
+
+
+def test_the_scope_judged_is_the_runs_own_narrowing() -> None:
+    """
+    No run judges more private repositories than it covers.
+
+    Meta's Bash check took the scope apart from SYNC_REPOS, and only its
+    environments reconciler, which pandoscope does not port, passed ``all``;
+    the four reconcilers passed their narrowing, as ``private_check`` takes it.
+    """
+    private = ("vault", "ledger")
+    assert check(None, ["webapp"], private=private)[1] == ["vault", "ledger"]
+    assert check(None, ["webapp"], private=private, narrowed="only:webapp")[1] == []
+    assert check(None, ["webapp"], private=private, narrowed="except:vault")[1] == [
+        "ledger"
+    ]
 
 
 def test_a_narrowed_check_judges_only_its_repos() -> None:
