@@ -7,39 +7,12 @@ from pathlib import Path
 import pytest
 import yaml
 
-from pandoscope.reinset.compose import compose, declare
+from pandoscope.reinset.compose import declare
 from pandoscope.reinset.install import MARKER_FILE
 from pandoscope.reinset.restore import RestoreError, restore_skill
 from pandoscope.reinset.takeover import TAKEN_OVER
 
-from .conftest import PRINCIPAL_ENV, bundle_sources, swap_by_hand
-
-
-def _state(home: Path) -> dict[str, bytes]:
-    claude = home / ".claude"
-    return {
-        str(path.relative_to(claude)): path.read_bytes()
-        for path in sorted(claude.rglob("*"))
-        if path.is_file()
-    }
-
-
-@pytest.fixture
-def failed(
-    session_root: Path, home: Path, path_dirs: list[Path], tmp_path: Path
-) -> Path:
-    """
-    The session of pandoscope#127 after its compaction; returns the backup.
-
-    The orchestrator's handing-off was backed up and replaced by hand,
-    and the composition after the compaction left the session without a role.
-    """
-    bundle_sources(session_root)
-    declare("orchestrator", PRINCIPAL_ENV, session_root, home, path_dirs)
-    backup = tmp_path / "backup" / "handing-off"
-    swap_by_hand(home, "handing-off", backup)
-    assert compose(PRINCIPAL_ENV, session_root, home, path_dirs).role is None
-    return backup
+from .conftest import PRINCIPAL_ENV, claude_state
 
 
 def test_a_restored_backup_lets_the_role_line_set_the_role_again(
@@ -134,22 +107,22 @@ def test_restore_refuses_what_is_no_composed_skill_and_changes_nothing(
     # The command takes over nothing without a backup that the composer wrote:
     # the switch that takes over any directory is the principal's.
     spoil(failed)
-    before = _state(home)
+    before = claude_state(home)
     with pytest.raises(RestoreError, match=reason):
         restore_skill(failed, home)
-    assert _state(home) == before
+    assert claude_state(home) == before
 
 
 def test_restore_refuses_the_target_itself(failed: Path, home: Path) -> None:
     restore_skill(failed, home)
     target = home / ".claude" / "skills" / "handing-off"
     shutil.copytree(failed, target / "kept")
-    before = _state(home)
+    before = claude_state(home)
     with pytest.raises(RestoreError, match="is the target"):
         restore_skill(target, home)
     with pytest.raises(RestoreError, match="is the target or lies inside it"):
         restore_skill(target / "kept", home)
-    assert _state(home) == before
+    assert claude_state(home) == before
 
 
 def test_the_backup_of_the_fixture_names_its_skill(failed: Path) -> None:

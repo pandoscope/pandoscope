@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from pandoscope.reinset.compose import compose, declare
+
 # Measured 2026-09-03 (skills#179 §3.1).
 # Values that are ids, emails or URLs are stand-ins: the dumps record
 # them as <set>. Run 7 is a Routine-fired session, run 5 a UI-created one.
@@ -202,3 +204,31 @@ def swap_by_hand(home: Path, name: str, backup: Path) -> Path:
     target.mkdir()
     (target / "SKILL.md").write_text("---\nname: forwarder\n---\n")
     return target
+
+
+def claude_state(home: Path) -> dict[str, bytes]:
+    """Every file under ``home/.claude``, byte for byte."""
+    claude = home / ".claude"
+    return {
+        str(path.relative_to(claude)): path.read_bytes()
+        for path in sorted(claude.rglob("*"))
+        if path.is_file()
+    }
+
+
+@pytest.fixture
+def failed(
+    session_root: Path, home: Path, path_dirs: list[Path], tmp_path: Path
+) -> Path:
+    """
+    The session of pandoscope#127 after its compaction; returns the backup.
+
+    The orchestrator's handing-off was backed up and replaced by hand,
+    and the composition after the compaction left the session without a role.
+    """
+    bundle_sources(session_root)
+    declare("orchestrator", PRINCIPAL_ENV, session_root, home, path_dirs)
+    backup = tmp_path / "backup" / "handing-off"
+    swap_by_hand(home, "handing-off", backup)
+    assert compose(PRINCIPAL_ENV, session_root, home, path_dirs).role is None
+    return backup
