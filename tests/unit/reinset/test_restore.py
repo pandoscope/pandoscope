@@ -55,14 +55,18 @@ def test_restore_without_a_target_copies_the_backup(failed: Path, home: Path) ->
     assert (restored.target / MARKER_FILE).is_file()
 
 
-def test_restore_over_a_composed_directory_replaces_it(
+def test_restore_over_a_composed_directory_sets_it_aside(
     failed: Path, home: Path
 ) -> None:
+    # The restore deletes nothing, a composed directory included.
     restore_skill(failed, home)
     (home / ".claude" / "skills" / "handing-off" / "stale.md").write_text("x\n")
     restored = restore_skill(failed, home)
-    assert restored.aside is None
     assert not (restored.target / "stale.md").exists()
+    assert restored.aside is not None
+    assert restored.aside.is_relative_to(home / TAKEN_OVER)
+    assert (restored.aside / "stale.md").read_text() == "x\n"
+    assert (restored.aside / MARKER_FILE).is_file()
 
 
 def _forge_marker(backup: Path, text: str) -> None:

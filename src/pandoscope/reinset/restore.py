@@ -42,8 +42,8 @@ def restore_skill(backup: Path, home: Path) -> Restored:
     Copy ``backup`` to ``home/.claude/skills/<name>``; return what changed.
 
     ``<name>`` is the last part of the source that the backup's marker names.
-    An unmanaged directory at the target moves aside first (``Aside.keep``);
-    a composed one is replaced.
+    Whatever stands at the target moves aside first (``Aside.keep``),
+    composed or not, so the restore deletes nothing.
     Raises RestoreError, with nothing changed, when ``backup`` is no directory,
     carries no readable marker of the composer,
     names no skill in its marker,
@@ -58,10 +58,8 @@ def restore_skill(backup: Path, home: Path) -> Restored:
         msg = f"the backup {backup} is the target or lies inside it: {target}"
         raise RestoreError(msg)
     aside: Path | None = None
-    if target.exists() and not (target / MARKER_FILE).is_file():
-        aside = Aside(home).keep(target)
     if target.exists():
-        shutil.rmtree(target)
+        aside = Aside(home).keep(target)
     target.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(backup, target)
     return Restored(target, aside)
