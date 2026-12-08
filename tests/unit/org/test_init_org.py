@@ -212,3 +212,21 @@ def test_a_refused_forge_read_is_one_error_line(tmp_path: Path) -> None:
 def test_no_terminal_refuses_a_question_instead_of_asking() -> None:
     with pytest.raises(ValueError, match="no terminal"):
         no_terminal("protection: ")
+
+
+def test_the_merge_bot_line_says_what_holds_main_on_the_free_plan(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 6 of the real run of #96: no promise that people hold no write."""
+    meta, forge = tmp_path / "meta", OrgForge()
+
+    run_init_org(parsed(meta, *FLAGS), run=forge, confirm=lambda: True)
+
+    line = next(
+        line
+        for line in capsys.readouterr().out.splitlines()
+        if line.startswith("protection of main:")
+    )
+    assert "nothing on the forge holds main" in line
+    assert "collaborator settings keep people at triage" in line
+    assert "people hold no write" not in line

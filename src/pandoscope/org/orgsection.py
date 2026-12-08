@@ -38,8 +38,10 @@ PROTECTIONS = (RULESETS, MERGE_BOT, NO_PROTECTION)
 # What each protection means, as init org explains it.
 PROTECTION_TEXT = {
     RULESETS: "rulesets protect main (a paid plan, or public repositories)",
-    MERGE_BOT: "the merge-bot workflow merges once checks pass; people hold no"
-    " write to main (works on the free plan with private repositories)",
+    MERGE_BOT: "the merge-bot workflow merges once checks pass; on the free plan"
+    " nothing on the forge holds main: the collaborator settings keep people"
+    " at triage on private repositories (repo-collaborators.conf), so only the"
+    " bot and the org's owners can write to it",
     NO_PROTECTION: "main is knowingly not protected",
 }
 # The release bot's key and the variables derived from the section itself;
