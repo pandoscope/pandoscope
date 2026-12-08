@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from pandoscope.cli import DECLARATION_REFUSED, main
+from pandoscope.cli import main
+from pandoscope.reinset.commands import DECLARATION_REFUSED
 from pandoscope.reinset.stores import STORES, url_variable
 
 from .conftest import fire
