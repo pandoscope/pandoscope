@@ -13,11 +13,17 @@ import json
 import re
 
 from pandoscope.org.forge import Run
+from pandoscope.org.orgagent import WAITS
 from pandoscope.org.records import Record
 
-# Where a NOTE of a limit of the forge's plan starts saying why (``checks``):
-# the org's plan, or the forge's.
-LIMITS = ("{org}'s plan", "the forge's plan")
+# Where a NOTE said once for the org starts saying why, and what it is about:
+# a limit of the forge's plan (``checks``), the org's plan or the forge's;
+# a repository's write that waits on the agent's membership (``orgagent``).
+FOLDED = (
+    ("{org}'s plan", "plan limits"),
+    ("the forge's plan", "plan limits"),
+    (WAITS, "agent access"),
+)
 # A step's own summary of its lines, as ``records`` words it.
 SUMMARY = re.compile(r"^\d+ of \d+ points (missing|for a person to do)$")
 LAST_PAGE = re.compile(r'[?&]page=(?P<page>\d+)>; rel="last"')
@@ -66,13 +72,14 @@ def fold(org: str, records: list[Record]) -> list[Record]:
     """
     Return ``records`` with the plan's limits said once, and no summary that restates.
 
-    Every NOTE of a repository that names a limit of the plan (``LIMITS``) is
-    left out, and one NOTE for ``org`` names each limit with the repositories it
-    holds for, placed before the first repository's records.
+    Every NOTE of a repository that names a limit of the plan, or a write that
+    waits on the agent's membership (``FOLDED``), is left out, and one NOTE for
+    ``org`` names each with the repositories it holds for, placed before the
+    first repository's records.
     A step's "n of m points" record is left out where exactly one record below it
     carries its state: that record says it.
     """
-    limits: dict[str, list[str]] = {}
+    limits: dict[tuple[str, str], list[str]] = {}
     kept: list[Record] = []
     for index, record in enumerate(records):
         why = _limit(org, record)
@@ -88,8 +95,8 @@ def fold(org: str, records: list[Record]) -> list[Record]:
     if not limits:
         return kept
     folded = [
-        Record(f"{org} plan limits", "NOTE", f"on {', '.join(repos)}: {why}")
-        for why, repos in limits.items()
+        Record(f"{org} {about}", "NOTE", f"on {', '.join(repos)}: {why}")
+        for (about, why), repos in limits.items()
     ]
     first = next(
         (i for i, record in enumerate(kept) if record.what.startswith(f"{org}/")),
@@ -98,14 +105,18 @@ def fold(org: str, records: list[Record]) -> list[Record]:
     return [*kept[:first], *folded, *kept[first:]]
 
 
-def _limit(org: str, record: Record) -> str | None:
-    """Return why ``record``, a NOTE of a repository of ``org``, is a plan's limit."""
+def _limit(org: str, record: Record) -> tuple[str, str] | None:
+    """
+    Return what ``record``, a NOTE of a repository of ``org``, is folded as, and why.
+
+    None for a record that is not folded (``FOLDED``).
+    """
     if record.state != "NOTE" or not record.what.startswith(f"{org}/"):
         return None
-    for start in (mark.format(org=org) for mark in LIMITS):
-        at = record.text.find(start)
+    for mark, about in FOLDED:
+        at = record.text.find(mark.format(org=org))
         if at >= 0:
-            return record.text[at:]
+            return about, record.text[at:]
     return None
 
 

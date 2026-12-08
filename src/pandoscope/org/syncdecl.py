@@ -11,7 +11,9 @@ from it. Settings, rulesets and the collaborators' ceiling are pandoscope's:
   repository but those that take direct pushes also gets ``protect-main`` and
   ``require-ci-ok`` (``GATED``);
 - on each private repository that carries ``SWITCH``, direct collaborators are
-  held at ``MANAGED_ROLE`` (``synccollab``).
+  held at ``MANAGED_ROLE`` (``synccollab``);
+- the org's agent gets write on every repository, once it is an active member
+  of the org (``synccollab``, ``orgagent``).
 
 Each declaration is a ``orgconf.Rule``, as the plan and the drift read them;
 its ``conf`` says where it comes from and its ``entry`` writes it in the
@@ -54,9 +56,13 @@ SWITCH = "BOT_MERGE_ENABLED"
 MANAGED_ROLE = "triage"
 
 
-def declared(org: str, section: OrgSection, plan: list[Repo]) -> OrgConf:
+def declared(
+    org: str, section: OrgSection, plan: list[Repo], *, agent: str | None = None
+) -> OrgConf:
     """
     Return what the reconcilers converge ``org`` on, from ``section`` and ``plan``.
+
+    ``agent`` is the org file's agent, which gets write on every repository.
 
     The rulesets that protect main leave out the repositories of ``plan`` that
     take direct pushes, and are declared only where ``section`` records
@@ -79,7 +85,7 @@ def declared(org: str, section: OrgSection, plan: list[Repo]) -> OrgConf:
         )
     rules += credentials(section)
     apps = [section.release_bot.slug] if section.release_bot.slug else []
-    return OrgConf(org, rules, apps, SWITCH, MANAGED_ROLE)
+    return OrgConf(org, rules, apps, SWITCH, MANAGED_ROLE, agent)
 
 
 def credentials(section: OrgSection) -> list[Rule]:

@@ -266,7 +266,7 @@ def needs(
     where ``holds_rulesets`` says the plan holds rulesets on the repository,
     where it holds none a NOTE for a setting of ``PLAN_SETTINGS``,
     and a secret file it reads, looked at for existence only;
-    then the trait lines.
+    the write the org's agent gets, where ``conf`` names one; then the trait lines.
     """
 
     def needed(repo: Repo) -> list[str]:
@@ -291,6 +291,11 @@ def needs(
                 lines.append(f"will set variable {rule.name} = {rule.value} {source}")
             elif rule.kind == "ruleset" and held:
                 lines.append(f"will place protection rule {rule.name} {source}")
+        if conf.agent is not None:
+            lines.append(
+                f"will grant {conf.agent} write, once it is an active member of"
+                f" {conf.org} (the org file's agent)"
+            )
         return [*lines, *undeclared_traits(conf, repo)]
 
     return needed

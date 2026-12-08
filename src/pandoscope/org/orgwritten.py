@@ -20,6 +20,7 @@ from pandoscope.org.bootstrap import (
 from pandoscope.org.drift import unread_records
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, SECRETS_DIR
+from pandoscope.org.orgagent import invite
 from pandoscope.org.orgrun import RepoPlan, Source, Tools, member_of, reconcilers_of
 from pandoscope.org.orgstatus import (
     OrgConfig,
@@ -70,6 +71,9 @@ def write_all(
         if config.section.board.url is None:
             record_in_org_file(meta / ORG_FILE, board_url=url)
         written.append(record)
+    if any(r.what == f"{org} agent" and r.state == "CHANGE" for r in org_recs):
+        # The agent joins the org before any repository grants it write.
+        written += invite(org, config.agent, run)
     config = read_config(meta, tools.git)
     reconcilers = reconcilers_of(config, account)
     results: list[Record] = []

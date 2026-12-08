@@ -164,7 +164,8 @@ def read_back(
             kind, name = "variables", "PROJECT_BOARD_URL"
             wanted[name] = str(record.desired)
         else:
-            kind, name = record.what.split()[1:3]
+            # The release bot's and the agent's records name no variable or secret.
+            kind, name = (*record.what.split()[1:3], "", "")[:2]
         if kind == "variables" and variables.get(name) != wanted.get(name):
             held = variables.get(name, "absent")
             text = f"{record.text}; the forge holds {held} after the run: not taken"

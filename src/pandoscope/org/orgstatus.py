@@ -18,6 +18,7 @@ from pandoscope.org import orgsnapshot
 from pandoscope.org.account import Acting
 from pandoscope.org.forge import Run, org_repos
 from pandoscope.org.member import ORG_FILE, Member
+from pandoscope.org.orgagent import membership, membership_state
 from pandoscope.org.orgfold import first_commit, fold
 from pandoscope.org.orgsecrets import secret_records
 from pandoscope.org.orgsection import (
@@ -103,7 +104,8 @@ def status_org(
     Report how the org of ``config`` stands, read as ``account``.
 
     Org-level records first: the plan, the protection, the board, the release bot,
-    the variables and the secrets, each secret file once; then the drift of the
+    the variables and the secrets, each secret file once, and the agent's
+    membership of the org (``orgagent``); then the drift of the
     org from ``snapshot/org.yml``; then each repository, in the org file's order.
     A reconcile line about a secret whose file is empty is left out:
     the secret's own record names it, once.
@@ -114,6 +116,8 @@ def status_org(
     require_listed(org, config.plan, config.meta / ORG_FILE, run)
     live = orgsnapshot.take(org, run)
     records = org_records(config, live, account.login)
+    state = membership_state(org, config.agent, run)
+    records.append(membership(org, config.agent, state))
     records += org_drift(config, live, git)
     first = first_run(config, git)
     missing = [
@@ -121,7 +125,9 @@ def status_org(
         for record in records
         if record.state == "MISSING" and record.what.startswith(f"{org} secrets ")
     ]
-    reconcilers = org_reconcilers(org, config.section, config.plan, config.meta, run)
+    reconcilers = org_reconcilers(
+        org, config.section, config.plan, config.meta, run, agent=config.agent
+    )
     unread = [
         record.what.removeprefix(f"{org} ")
         for record in records

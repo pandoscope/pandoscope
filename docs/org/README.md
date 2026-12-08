@@ -93,7 +93,9 @@ The reconcile step of `status` and `apply` brings each repository to what the co
   at **org** level and as a copy on each private repository its scope admits,
   and the release bot's app on every repository;
 - the collaborators: on each private repository that carries `BOT_MERGE_ENABLED`,
-  every direct collaborator but the **org**'s owners is held at triage.
+  every direct collaborator but the **org**'s owners and its agent is held at triage;
+  the agent gets write on every repository once it is an active member of the **org**
+  ([The agent's access](#the-agents-access)).
 
 Each prints one line per subject: `OK`, `NOTE`, `FIXED`, `DRIFT`, `MANUAL` or `UNREAD`
 ([output.md](output.md) says how `status` and `apply` show them).
@@ -201,6 +203,19 @@ The commit of a new entry is the agent's in the same way:
 The commit's message lists every input of the **stamp**.
 It says what a second **stamp** of the same inputs is expected to match: the tree and the message.
 A second **stamp** need not match the author, the committer, the dates or the signature.
+
+### The agent's access
+
+The agent the org file names works as a member of the **org** with write on each repository.
+`status org` reads its membership: `OK` when active;
+a `MANUAL` line, once for the **org**, while its invitation waits,
+naming the command the agent runs with its own account to accept it:
+`gh api -X PATCH user/memberships/orgs/<org> -f state=active`;
+a `CHANGE` when it is not invited, and `apply org` then invites it as a member.
+Once it is an active member, the collaborators reconciler grants it write on every repository.
+Until then, a repository's check reads the missing write as waiting on the membership,
+said once for the **org** instead of a `MISSING` line per repository.
+An invitation to a repository that the agent has not accepted is `MANUAL`, naming the command it runs.
 
 ### The release bot
 

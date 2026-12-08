@@ -20,6 +20,8 @@ STORE = Repo(
 META = ("gh", "api", "repos/o/app", "--jq", '"\\(.visibility) \\(.default_branch)"')
 RULESETS = ("gh", "api", "repos/o/app/rulesets", "--jq", ".[].name")
 AGENT = ("gh", "api", "repos/o/app/collaborators/bot/permission", "--jq", ".permission")
+MEMBERSHIP = ("gh", "api", "orgs/o/memberships/bot", "--jq", ".state")
+INVITATIONS = ("gh", "api", "repos/o/app/invitations")
 ALL_THREE = "verified-signatures\nprotect-main\nrequire-ci-ok\nprotect-release-tags\n"
 FREE_PLAN = (
     "gh: Upgrade to GitHub Pro or make this repository public"
@@ -48,7 +50,13 @@ def test_a_converged_repo_reports_ok_on_every_point() -> None:
 
 def test_every_gap_is_a_missing_line_that_names_it() -> None:
     fake = FakeRun(
-        {META: "private master\n", RULESETS: "verified-signatures\n", AGENT: "read\n"}
+        {
+            META: "private master\n",
+            RULESETS: "verified-signatures\n",
+            AGENT: "read\n",
+            MEMBERSHIP: "active\n",
+            INVITATIONS: "[[]]",
+        }
     )
     report = check_repo("o", APP, "bot", fake)
 
@@ -133,3 +141,34 @@ def test_the_requirements_are_the_check_s_points_read_from_the_entry() -> None:
         "o/ledger has ruleset verified-signatures",
         "an agent named in the file (agent: <login>) that can push to o/ledger",
     ]
+
+
+def test_a_missing_write_while_the_agent_has_not_joined_the_org_waits_on_it() -> None:
+    """The second real run of #96: the membership explains it, said once for the org."""
+    for state in ("pending\n", None):
+        answers = {**converged(), AGENT: "none\n"}
+        errors: dict[tuple[str, ...], str | Exception] = {}
+        if state is None:
+            errors[MEMBERSHIP] = "command failed (exit 1)\nstderr: Not Found (HTTP 404)"
+        else:
+            answers[MEMBERSHIP] = state
+        report = check_repo("o", APP, "bot", FakeRun(answers, errors))
+
+        assert report.state == "OK", report.lines
+        assert report.lines[-1] == (
+            "NOTE bot has none on o/app: the agent's write waits on its membership"
+            " of o, which it has not accepted"
+        )
+
+
+def test_an_invitation_to_the_repository_not_accepted_is_the_agent_s_step() -> None:
+    answers = {**converged(), AGENT: "none\n", MEMBERSHIP: "active\n"}
+    answers[INVITATIONS] = '[[{"id": 41, "invitee": {"login": "bot"}}]]'
+
+    report = check_repo("o", APP, "bot", FakeRun(answers))
+
+    assert report.state == "MANUAL"
+    assert report.lines[-1] == (
+        "MANUAL bot has none on o/app: it is invited with write and has not accepted:"
+        " a person's step, run as bot: `gh api -X PATCH user/repository_invitations/41`"
+    )

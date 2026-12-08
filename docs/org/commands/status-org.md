@@ -37,6 +37,7 @@ Then it prints one line per record, the **org** first:
   a secret the **org** holds is a `NOTE` with its update time,
   and a `CHANGE` where its file is newer than the forge's secret:
   `apply` would replace it from that file;
+- the agent's membership of the **org** ([The agent's access](../README.md#the-agents-access));
 - the [drift](../README.md#drift) of the **org** from `snapshot/org.yml`;
   before the first one is committed, one line says that `apply` writes the first.
 - the forge plan's limits, once for the **org**, with the repositories they hold for:

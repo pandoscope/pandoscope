@@ -10,6 +10,13 @@ from __future__ import annotations
 import json
 
 from pandoscope.org.forge import Run
+from pandoscope.org.orgagent import (
+    ACCEPT_REPO,
+    ACTIVE,
+    WAITS,
+    membership_state,
+    repo_invitation,
+)
 from pandoscope.org.plan import Repo
 from pandoscope.org.reposync import StepReport
 
@@ -157,27 +164,46 @@ def check_repo(owner: str, repo: Repo, agent: str | None, run: Run) -> StepRepor
     if agent is None:
         lines.append(f"MISSING {full}: no agent named; add agent: <login> to the file")
     else:
-        permission = run(
-            [
-                "gh",
-                "api",
-                f"repos/{full}/collaborators/{agent}/permission",
-                "--jq",
-                ".permission",
-            ],
-            None,
-        ).strip()
-        lines.append(
-            _line(
-                permission in PUSH,
-                f"{agent} has {permission} on {full}",
-                "it needs write",
-            )
-        )
+        lines.append(_agent_line(owner, full, agent, run))
     for state in ("MISSING", "MANUAL"):
         if any(line.startswith(state) for line in lines):
             return StepReport("check", state, lines)
     return StepReport("check", "OK", lines)
+
+
+def _agent_line(owner: str, full: str, agent: str, run: Run) -> str:
+    """
+    Say whether ``agent`` can push to ``full``, and what it waits on where not.
+
+    Write follows the agent's membership of ``owner``: while that is not active,
+    a missing write is a NOTE that waits on it (``orgagent.WAITS``), said once
+    for the org; an invitation to ``full`` not accepted yet is the agent's
+    step, MANUAL; any other missing write is MISSING.
+    Raises what ``run`` raises.
+    """
+    permission = run(
+        [
+            "gh",
+            "api",
+            f"repos/{full}/collaborators/{agent}/permission",
+            "--jq",
+            ".permission",
+        ],
+        None,
+    ).strip()
+    fact = f"{agent} has {permission} on {full}"
+    if permission in PUSH:
+        return f"OK {fact}"
+    if membership_state(owner, agent, run) != ACTIVE:
+        return f"NOTE {fact}: {WAITS.format(org=owner)}, which it has not accepted"
+    invitation = repo_invitation(full, agent, run)
+    if invitation is not None:
+        accept = ACCEPT_REPO.format(id=invitation)
+        return (
+            f"MANUAL {fact}: it is invited with write and has not accepted:"
+            f" a person's step, run as {agent}: `{accept}`"
+        )
+    return f"MISSING {fact}: it needs write"
 
 
 def _rulesets(full: str, repo: Repo, run: Run) -> list[str]:

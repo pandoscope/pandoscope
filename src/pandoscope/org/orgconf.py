@@ -52,7 +52,9 @@ class OrgConf:
 
     ``org`` is the org every conf names; ``rules`` the scoped entries;
     ``apps`` the apps the credentials conf manages;
-    ``switch`` and ``managed_role`` the collaborators conf's facts.
+    ``switch`` and ``managed_role`` the collaborators conf's facts;
+    ``agent`` the org's agent, which pandoscope's own collaborators reconciler
+    grants write on every repository (None: no such grant, as in meta's confs).
     """
 
     org: str
@@ -60,6 +62,7 @@ class OrgConf:
     apps: list[str]
     switch: str | None
     managed_role: str | None
+    agent: str | None = None
 
 
 def admits(scope: str, repo: str) -> bool:

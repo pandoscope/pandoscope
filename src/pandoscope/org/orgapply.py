@@ -28,6 +28,7 @@ from pandoscope.org.configpull import config_pull, unchecked
 from pandoscope.org.drift import unread_written
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, config_commit
+from pandoscope.org.orgagent import membership, membership_state
 from pandoscope.org.orgfold import fold
 from pandoscope.org.orgrun import (
     RepoPlan,
@@ -68,6 +69,8 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     source = _source(config, run, tools)
     live = orgsnapshot.take(org, run)
     org_recs = org_records(config, live, account.login)
+    state = membership_state(org, config.agent, run)
+    org_recs.append(membership(org, config.agent, state))
     drift = [] if source.commit is None else org_drift(config, live, tools.git)
     reconcilers = reconcilers_of(config, account)
     conf = reconcilers.conf
@@ -134,8 +137,13 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     # Finding 6 of the second real run of #96: the result says the plan's
     # limits once, as the plan does, not in every repository's reconcile and check.
     tools.show("result", fold(org, result))
-    # Ruling 4: a missing secret, said once on the plan, still exits 1.
-    kept = [r for r in org_recs if r.state == "MISSING"]
+    # Ruling 4: a missing secret, said once on the plan, still exits 1;
+    # so does the agent's step on its invitation to the org.
+    kept = [
+        r
+        for r in org_recs
+        if r.state == "MISSING" or (r.what == f"{org} agent" and r.state == "MANUAL")
+    ]
     return exit_code(VERIFIED, [*kept, *result])
 
 

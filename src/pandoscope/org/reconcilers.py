@@ -37,15 +37,21 @@ class Reconcilers:
 
 
 def org_reconcilers(
-    org: str, section: OrgSection, plan: list[Repo], meta: Path, run: Run
+    org: str,
+    section: OrgSection,
+    plan: list[Repo],
+    meta: Path,
+    run: Run,
+    *,
+    agent: str | None = None,
 ) -> Reconcilers:
     """
     Return pandoscope's own reconcilers for ``org``, as its org file declares it.
 
-    ``section`` and ``plan`` are the org file's; secret material is read from the
-    secrets directory of ``meta``; ``run`` acts on the forge.
+    ``section``, ``plan`` and ``agent`` are the org file's; secret material is
+    read from the secrets directory of ``meta``; ``run`` acts on the forge.
     """
-    conf = declared(org, section, plan)
+    conf = declared(org, section, plan, agent=agent)
     secrets = meta / SECRETS_DIR
 
     def reconcile(repo: Repo, dry_run: bool) -> list[Outcome]:
@@ -65,7 +71,7 @@ def member_conf(member: Member) -> OrgConf:
     section = _section(member.meta)
     if section is None:
         return own_conf(member.meta, member.org)
-    return declared(member.org, section, member.plan)
+    return declared(member.org, section, member.plan, agent=member.agent)
 
 
 def member_reconcilers(member: Member, run: Run, exec_: Exec) -> Reconcilers:
@@ -79,7 +85,9 @@ def member_reconcilers(member: Member, run: Run, exec_: Exec) -> Reconcilers:
     """
     section = _section(member.meta)
     if section is not None:
-        return org_reconcilers(member.org, section, member.plan, member.meta, run)
+        return org_reconcilers(
+            member.org, section, member.plan, member.meta, run, agent=member.agent
+        )
     conf = own_conf(member.meta, member.org)
     require_narrowing(member.meta)
 

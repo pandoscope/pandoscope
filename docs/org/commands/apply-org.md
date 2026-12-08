@@ -50,6 +50,7 @@ Creating the board needs the `project` scope as well.
 8. It writes, in this order:
    - [the release bot](#the-release-bot), where `org.yml` names one that does not exist yet;
    - the board, which it creates where the **org** has none, and records in `PROJECT_BOARD_URL`;
+   - the agent's invitation to the **org**, where it is not invited;
    - on the bootstrap, `meta` and its first config commit;
    - the **org**'s variables and secrets: each one the **org** lacks or holds otherwise is set,
      and a secret the **org** holds already is replaced where its file is newer than the forge's secret,

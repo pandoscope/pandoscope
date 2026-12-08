@@ -49,6 +49,8 @@ class LiveRepo:
     id: int = 7
     archived: bool = False
     rulesets: dict[int, dict[str, Any]] = field(default_factory=dict)
+    # The logins invited to the repository who have not accepted yet.
+    invited: list[str] = field(default_factory=list)
 
     def object(self, owner: str) -> dict[str, Any]:
         return {
@@ -85,6 +87,10 @@ class FakeForge:
         # File contents the forge answers: "<owner>/<repo>/<path>" to text.
         self.files: dict[str, str] = {}
         self.members = {"helper-bot": "member"}
+        # The members who have not accepted their invitation to the org yet,
+        # and whether an invitation the forge makes stays so.
+        self.pending: set[str] = set()
+        self.invitations_pending = True
         self.base_permission = "write"
         # The config repository o/meta: its open pull requests, the checks on
         # each commit (name to success, failure or pending), and the newest commit
@@ -262,8 +268,27 @@ class FakeForge:
         if tail[0] == "rulesets" and repo.private:
             raise RuntimeError(f"command failed (exit 1): gh api {path}\n{FREE_PLAN}")
         if tail[0] == "collaborators" and len(tail) == 3:
-            return "write\n"
+            held = self.permission(repo, tail[1])
+            if rest and rest[0] == "--jq":
+                return f"{held}\n"
+            return json.dumps({"permission": held})
         return json.dumps(self._listing(repo, tail))
+
+    def permission(self, repo: LiveRepo, login: str) -> str:
+        """
+        What ``login`` holds on ``repo``, as the forge's permission endpoint says.
+
+        An org owner admin; a direct collaborator its role; an active member
+        the org's base permission; anyone else none.
+        """
+        if self.members.get(login) == "admin":
+            return "admin"
+        if login in repo.collaborators:
+            role = repo.collaborators[login]
+            return {"push": "write", "pull": "read"}.get(role, role)
+        if login in self.members and login not in self.pending:
+            return self.base_permission
+        return "none"
 
     def _config(self, path: str, tail: list[str]) -> str:
         """Answer for the config repository's branches, pull requests and checks."""
@@ -331,9 +356,12 @@ class FakeForge:
             owners = [login for login, role in self.members.items() if role == "admin"]
             return json.dumps([[{"login": login} for login in owners]])
         if parts[1] == "memberships" and parts[2] in self.members:
+            state = "pending" if parts[2] in self.pending else "active"
             if rest == ["--jq", ".role"]:
                 return f"{self.members[parts[2]]}\n"
-            return json.dumps({"state": "active", "role": self.members[parts[2]]})
+            if rest == ["--jq", ".state"]:
+                return f"{state}\n"
+            return json.dumps({"state": state, "role": self.members[parts[2]]})
         raise RuntimeError(f"command failed (exit 1): gh api orgs\n{NOT_FOUND}")
 
     def _listing(self, repo: LiveRepo, tail: list[str]) -> Any:
@@ -346,6 +374,13 @@ class FakeForge:
         if tail == ["collaborators"]:
             return [
                 [{"login": k, "role_name": v} for k, v in repo.collaborators.items()]
+            ]
+        if tail == ["invitations"]:
+            return [
+                [
+                    {"id": 40 + n, "invitee": {"login": login}}
+                    for n, login in enumerate(repo.invited)
+                ]
             ]
         if tail == ["environments"]:
             return [{"total_count": 0, "environments": []}]

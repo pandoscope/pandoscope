@@ -87,6 +87,13 @@ def _api_write(forge: FakeForge, cmd: tuple[str, ...]) -> str:
     _mark(forge, cmd)
     method, path = cmd[cmd.index("-X") + 1], cmd[cmd.index("-X") + 2]
     parts = path.split("/")
+    if parts[:3] == ["orgs", forge.owner, "memberships"] and method == "PUT":
+        forge.members.setdefault(parts[3], "member")
+        if forge.invitations_pending:
+            forge.pending.add(parts[3])
+        return json.dumps(
+            {"state": "pending" if parts[3] in forge.pending else "active"}
+        )
     if parts[0] != "repos" or parts[1] != forge.owner:
         return ""
     repo = forge.repos[parts[2]]

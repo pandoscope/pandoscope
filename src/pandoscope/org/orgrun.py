@@ -73,5 +73,10 @@ def member_of(config: OrgConfig, name: str) -> Member:
 def reconcilers_of(config: OrgConfig, account: Acting) -> Reconcilers:
     """The org's own reconcilers on what its org file declares, as ``account``."""
     return org_reconcilers(
-        config.org, config.section, config.plan, config.meta, account.run
+        config.org,
+        config.section,
+        config.plan,
+        config.meta,
+        account.run,
+        agent=config.agent,
     )
