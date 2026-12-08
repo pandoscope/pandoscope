@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -168,3 +169,36 @@ def fire(name: str) -> dict[str, str]:
         "CCR_TRIGGER_BASE_REF": "main",
         "CCR_TRIGGER_HEAD_SHA": "3cb001e",
     }
+
+
+# The session that pandoscope#127 reports: one the principal started.
+PRINCIPAL_ENV = {**ENV_RUN5_UI, "CLAUDE_CODE_ENTRYPOINT": "remote_desktop"}
+
+
+def bundle_sources(session_root: Path) -> None:
+    """Every skill and hook script that the implementer and orchestrator name."""
+    for name, scripts in (
+        ("thread-ledger", ()),
+        ("grilling", ()),
+        ("handing-off", ("guard.sh", "verify.sh")),
+    ):
+        skill = session_root / "skills" / "original" / name
+        skill.mkdir(parents=True, exist_ok=True)
+        (skill / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
+        for script in scripts:
+            (skill / script).write_text("#!/bin/bash\n")
+
+
+def swap_by_hand(home: Path, name: str, backup: Path) -> Path:
+    """
+    Back up the composed skill ``name`` to ``backup``, then replace it by hand.
+
+    This is what the orchestrator session of pandoscope#127 did.
+    Returns the replaced directory, which now carries no marker.
+    """
+    target = home / ".claude" / "skills" / name
+    shutil.copytree(target, backup)
+    shutil.rmtree(target)
+    target.mkdir()
+    (target / "SKILL.md").write_text("---\nname: forwarder\n---\n")
+    return target
