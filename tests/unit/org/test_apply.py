@@ -273,7 +273,9 @@ def test_apply_runs_from_the_config_pull_request_s_branch_and_names_it_last(
     assert "not on the default branch" not in head
     last = run.records()[-1].text
     assert f"git -C {meta} push origin config-lean" in last
-    assert last.endswith(f"then merge pull request {PULL}")
+    assert last.endswith(
+        f"then have an approver approve pull request {PULL}, and merge it"
+    )
 
 
 @pytest.mark.parametrize("state", ["pending", "failure"])

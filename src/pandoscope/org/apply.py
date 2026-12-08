@@ -424,12 +424,12 @@ def _ready_onto(
     Return the record that commits the snapshot onto the config branch.
 
     It names the exact commands and, last, ``then``: by default the pull
-    request to merge, so the default branch gets the config and the snapshot
-    that matches it.
+    request to approve and merge, so the default branch gets the config and
+    the snapshot that matches it.
     """
     file, relative = _prepare(meta, path, message, git)
     if then is None and pull.url:
-        then = f"then merge pull request {pull.url}"
+        then = f"then have an approver approve pull request {pull.url}, and merge it"
     if then is None:
         then = f"then open a pull request for {pull.branch}, and merge it"
     commit = commit_command(meta, str(relative), agent, f"-F {file}")

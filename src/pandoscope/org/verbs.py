@@ -256,7 +256,7 @@ def run_init_repo(
         "commit the entry as the org's agent, on a branch for its config pull request"
     )
     print(render_text(commit_record(ORG_FILE, lead, commands, agent)))
-    print("next, from that branch once an approver has approved its pull request:")
+    print("next, from that branch once its pull request's checks are green:")
     print(lines[-1])
     return 0
 
