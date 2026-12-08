@@ -7,8 +7,6 @@ import os
 import sys
 from pathlib import Path
 
-import yaml
-
 from pandoscope import __version__
 from pandoscope.org.command import (
     run_org_init,
@@ -32,11 +30,10 @@ from pandoscope.org.verbs import (
 from pandoscope.reinset.compose import Composition, compose, declare
 from pandoscope.reinset.order import (
     ShortcodeError,
-    find_shortcodes,
     guard_one_map,
     load_shortcodes,
-    validate_order,
 )
+from pandoscope.reinset.order_check import run_order_check
 from pandoscope.reinset.role import RoleRefused
 from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp
 
@@ -482,33 +479,6 @@ def run_org(args: argparse.Namespace) -> int:
         if missing:
             build_parser().error(f"without --plan, org init needs {', '.join(missing)}")
     return run_org_init(args)
-
-
-def run_order_check(files: list[str]) -> int:
-    """
-    Validate each order file. Print every violation. Return 1 when any file fails.
-
-    Each file is ``<waybill>/orders/<name>.yml``; the subject's shortcode
-    comes from ``<waybill>/shortcodes.json``, and a file without it fails.
-    """
-    failed = 0
-    for name in files:
-        path = Path(name)
-        try:
-            data = yaml.safe_load(path.read_text())
-            shortcodes = load_shortcodes(find_shortcodes(path.resolve().parent.parent))
-        except (OSError, yaml.YAMLError, ShortcodeError) as error:
-            print(f"{path}: cannot check: {error}")
-            failed += 1
-            continue
-        violations = validate_order(data, path.stem, shortcodes)
-        if violations:
-            failed += 1
-            for violation in violations:
-                print(f"{path}: {violation}")
-        else:
-            print(f"{path}: ok")
-    return 1 if failed else 0
 
 
 def run_compose(session_root: str | None) -> Composition:
