@@ -1,4 +1,4 @@
-"""The composer's commands: ``pandoscope compose``."""
+"""The composer's commands: ``pandoscope compose`` and ``pandoscope restore-skill``."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ DECLARATION_REFUSED = 3
 def add_compose_parser(
     subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
 ) -> None:
-    """Add ``compose``, which a SessionStart hook and the prompt hook run."""
+    """Add ``compose``, which the session's hooks run, and ``restore-skill``."""
     compose_parser = subparsers.add_parser(
         "compose",
         help="compose the session reinset from a SessionStart hook (skills#179)",
@@ -37,6 +37,22 @@ def add_compose_parser(
             "when the line sets nothing"
         ),
     )
+    compose_parser.add_argument(
+        "--force",
+        action="store_true",
+        help=(
+            "the principal's safety switch (pandoscope#127): set aside every "
+            "target the composer does not manage and compose over it"
+        ),
+    )
+    restore_parser = subparsers.add_parser(
+        "restore-skill",
+        help=(
+            "restore a composed skill directory from a backup that carries the "
+            "composer's marker (pandoscope#127)"
+        ),
+    )
+    restore_parser.add_argument("backup", help="the backup of the composed directory")
 
 
 def run_compose_command(args: argparse.Namespace) -> int:
@@ -48,10 +64,10 @@ def run_compose_command(args: argparse.Namespace) -> int:
     when the role line of ``--declare`` sets nothing.
     """
     if args.declare is None:
-        print(run_compose(args.session_root).render_text, end="")
+        print(run_compose(args.session_root, force=args.force).render_text, end="")
         return 0
     try:
-        composition = run_declare(args.declare, args.session_root)
+        composition = run_declare(args.declare, args.session_root, force=args.force)
     except RoleRefused as refusal:
         print(f"ROLE LINE REFUSED: {refusal}")
         return DECLARATION_REFUSED
@@ -59,7 +75,7 @@ def run_compose_command(args: argparse.Namespace) -> int:
     return 0
 
 
-def run_compose(session_root: str | None) -> Composition:
+def run_compose(session_root: str | None, *, force: bool = False) -> Composition:
     """
     Compose from the process environment.
 
@@ -67,10 +83,12 @@ def run_compose(session_root: str | None) -> Composition:
     directory. Returns the composition. Raises what the composer raises.
     """
     root, path_dirs = _session(session_root)
-    return compose(os.environ, root, Path.home(), path_dirs)
+    return compose(os.environ, root, Path.home(), path_dirs, force=force)
 
 
-def run_declare(role: str, session_root: str | None) -> Composition:
+def run_declare(
+    role: str, session_root: str | None, *, force: bool = False
+) -> Composition:
     """
     Compose ``role`` for a role line, from the process environment.
 
@@ -78,7 +96,17 @@ def run_declare(role: str, session_root: str | None) -> Composition:
     Raises RoleRefused, with nothing changed, when the line sets nothing.
     """
     root, path_dirs = _session(session_root)
-    return declare(role, os.environ, root, Path.home(), path_dirs)
+    return declare(role, os.environ, root, Path.home(), path_dirs, force=force)
+
+
+def run_restore(backup: str) -> int:
+    """
+    Restore the composed skill directory ``backup`` under the home directory.
+
+    Prints what changed and returns 0.
+    Prints the refusal and returns 2 when ``backup`` is no composed directory.
+    """
+    raise NotImplementedError
 
 
 def _session(session_root: str | None) -> tuple[Path, list[Path]]:

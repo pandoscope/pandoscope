@@ -53,6 +53,8 @@ def declare(
     session_root: Path,
     home: Path,
     path_dirs: list[Path],
+    *,
+    force: bool = False,
 ) -> Composition:
     """
     Compose ``role`` for a role line in a prompt (meta#194).
@@ -71,6 +73,8 @@ def compose(
     home: Path,
     path_dirs: list[Path],
     declared: str | None = None,
+    *,
+    force: bool = False,
 ) -> Composition:
     """
     Run one composition and write the answers file and the render.

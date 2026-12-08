@@ -21,6 +21,7 @@ from typing import Any
 import yaml
 
 from pandoscope.reinset.profiles import Profile
+from pandoscope.reinset.takeover import Aside
 
 MARKER_FILE = ".pandoscope-compose"
 META_OVERRIDE = Path("meta") / "reinset" / "skills"
@@ -36,6 +37,7 @@ class InstallReport:
     installed: list[str] = field(default_factory=list)
     removed: list[str] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    taken_over: list[dict[str, str]] = field(default_factory=list)
 
 
 def _layers(name: str, session_root: Path, repos: list[dict[str, Any]]) -> list[Path]:
@@ -87,6 +89,7 @@ def install_bundle(
     repos: list[dict[str, Any]],
     *,
     prune: bool,
+    take_over: Aside | None = None,
 ) -> InstallReport:
     """
     Render the profile's skills into ``home/.claude/skills`` and return the report.

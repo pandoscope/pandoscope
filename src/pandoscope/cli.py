@@ -28,7 +28,11 @@ from pandoscope.org.verbs import (
     run_status_repo,
     run_status_snapshot,
 )
-from pandoscope.reinset.commands import add_compose_parser, run_compose_command
+from pandoscope.reinset.commands import (
+    add_compose_parser,
+    run_compose_command,
+    run_restore,
+)
 from pandoscope.reinset.order import (
     ShortcodeError,
     find_shortcodes,
@@ -359,6 +363,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     if args.command == "compose":
         return run_compose_command(args)
+    if args.command == "restore-skill":
+        return run_restore(args.backup)
     if args.command == "order":
         return run_order_check(args.files)
     if args.command in ("init", "status", "apply"):
