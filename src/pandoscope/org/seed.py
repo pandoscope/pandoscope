@@ -156,16 +156,24 @@ def stamp_first_commit(
     run(["git", *GH_CREDENTIAL, "push", url, "main"], checkout)
 
 
+# The files prek reads its hooks from; a stamp with neither has no hooks.
+HOOK_CONFIGS = ("prek.toml", ".pre-commit-config.yaml")
+
+
 def check_hooks(checkout: Path, run: Run) -> list[str]:
     """
     Run the stamp's own hooks over every file of ``checkout``, as the template CI does.
 
     Returns the summary of what failed, empty when every hook passed:
     one line per failing hook, then why the stamp is not committed.
+    A stamp without a hook configuration (``HOOK_CONFIGS``) has no hooks to pass:
+    prek is not run, which would refuse a directory without one.
     A host without prek fails too: the template installs no hooks without it,
     so ``git commit`` would check nothing.
     Raises what ``run`` raises for anything but a failing hook or a missing prek.
     """
+    if not any((checkout / name).is_file() for name in HOOK_CONFIGS):
+        return []
     try:
         run(["prek", "run", "--all-files"], checkout)
     except CommandNotFound:
