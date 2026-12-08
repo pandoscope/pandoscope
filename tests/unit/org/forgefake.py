@@ -13,6 +13,7 @@ import json
 import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -176,6 +177,18 @@ class FakeForge:
         name = given.get("user.name", "runner")
         email = given.get("user.email", "runner@example.com")
         return f"{name} <{email}>\n{name} <{email}>\n"
+
+    def stamp(self) -> str:
+        """
+        Return the update time of a secret written now, as the forge names it.
+
+        The forge stamps a write with its own time, so a secret file changed
+        before the write is never newer than the copy it made; each write is a
+        second later than the last, so two writes in one test are told apart.
+        """
+        self.tick += 1
+        now = datetime.now(UTC).replace(microsecond=0) + timedelta(seconds=self.tick)
+        return now.strftime("%Y-%m-%dT%H:%M:%SZ")
 
     def writes(self) -> list[tuple[str, ...]]:
         """Return the commands that change the forge."""

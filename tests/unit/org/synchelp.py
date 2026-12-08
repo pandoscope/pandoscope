@@ -8,7 +8,9 @@ so the private check judges the listing against the org file alone.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pandoscope.org.orgconf import OrgConf, Rule
@@ -26,6 +28,12 @@ from .syncfake import logged
 
 ORG = "o"
 Sync = Callable[[OrgConf, Context, bool], Result]
+# The forge's update time of the converged org's secrets; a file changed
+# before it, at it, and after it.
+UPDATED = "2026-12-01T00:00:00Z"
+BEFORE = datetime(2026, 11, 30, tzinfo=UTC)
+AT = datetime(2026, 12, 1, tzinfo=UTC)
+AFTER = datetime(2026, 12, 2, tzinfo=UTC)
 
 
 def forge_of(*repos: tuple[str, bool, int]) -> OrgForge:
@@ -39,6 +47,14 @@ def forge_of(*repos: tuple[str, bool, int]) -> OrgForge:
     ):
         forge.repos[name] = LiveRepo(name, private, "", id=number)
     return forge
+
+
+def material(path: Path, changed: datetime, text: str = "key material\n") -> Path:
+    """Write a secret's material into ``path``, its modification time ``changed``."""
+    path.write_text(text)
+    stamp = changed.timestamp()
+    os.utime(path, (stamp, stamp))
+    return path
 
 
 def context(
@@ -123,17 +139,18 @@ def credentials_org(secrets: Path) -> tuple[OrgForge, OrgConf]:
 
     The app ``the-bot`` is installed on all repositories; the variables ``BOT_ID``
     and ``STORE`` and the secret ``BOT_KEY`` live at org level and, as copies, on
-    the private ``vault``; ``BOT_KEY``'s material is in ``secrets``.
+    the private ``vault``, updated at ``UPDATED``; ``BOT_KEY``'s material is in
+    ``secrets``, its file changed ``BEFORE`` that.
     """
     forge = forge_of()
     forge.apps = ["the-bot"]
     forge.org_variables = {"BOT_ID": "id-123", "STORE": "o/store"}
-    forge.org_secrets = {"BOT_KEY": "2026-12-01T00:00:00Z"}
+    forge.org_secrets = {"BOT_KEY": UPDATED}
     vault = forge.repos["vault"]
     vault.variables = {"BOT_ID": "id-123", "STORE": "o/store"}
-    vault.secrets = {"BOT_KEY": "2026-12-01T00:00:00Z"}
+    vault.secrets = {"BOT_KEY": UPDATED}
     secrets.mkdir(parents=True, exist_ok=True)
-    (secrets / "BOT_KEY.pem").write_text("key material\n")
+    material(secrets / "BOT_KEY.pem", BEFORE)
     declared = conf(
         var("BOT_ID", "id-123"),
         var("STORE", "o/store"),

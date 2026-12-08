@@ -88,8 +88,7 @@ class OrgForge(FakeForge):
             return "".join(f"{url}\to\n" for url in self.projects)
         if cmd[:2] == ("bash", "-c") and "gh secret set" in cmd[2] and not repo_level:
             self.calls.append((*cmd, "-X"))
-            self.tick += 1
-            self.org_secrets[cmd[4]] = f"2026-12-08T12:00:{self.tick:02}Z"
+            self.org_secrets[cmd[4]] = self.stamp()
             self._visibility(cmd, self.org_secret_vis, self.org_secret_repos)
             return ""
         if cmd[:2] == ("gh", "api"):

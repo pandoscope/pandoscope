@@ -18,6 +18,7 @@ from pandoscope.org.orgverbs import run_apply_org
 from .forgefake import LiveRepo
 from .metafixture import AGENT_KEY, ORG_YML, commit_all, make_meta, open_config_pull
 from .orgfake import ORG_SECTION, OrgForge
+from .synchelp import BEFORE, UPDATED, material
 from .test_apply import stamp_answers
 from .test_status_org import fresh
 
@@ -188,7 +189,9 @@ def checkout(tmp_path: Path, forge: OrgForge) -> Path:
             "LABELS_SYNC_ENABLED": "true",
         }
     )
-    forge.org_secrets["LABELS_TOKEN"] = "2026-12-01T00:00:00Z"  # noqa: S105
+    forge.org_secrets["LABELS_TOKEN"] = UPDATED
+    # The file was changed before the forge's copy: nothing to replace.
+    material(meta / ".secrets" / "LABELS_TOKEN", BEFORE, "t\n")
     forge.apps = ["o-release-bot"]
     for name in ("meta", "waybill", "lean"):
         forge.repos[name] = LiveRepo(name, private=True, description="x")

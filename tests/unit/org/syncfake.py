@@ -75,8 +75,7 @@ def _repo_write(forge: FakeForge, cmd: tuple[str, ...]) -> str:
     elif cmd[1:3] == ("variable", "delete"):
         repo.variables.pop(name, None)
     elif cmd[1:3] == ("secret", "set"):
-        forge.tick += 1
-        repo.secrets[name] = f"2026-12-08T12:00:{forge.tick:02}Z"
+        repo.secrets[name] = forge.stamp()
     else:
         msg = f"the fake forge does not know {cmd}"
         raise AssertionError(msg)
