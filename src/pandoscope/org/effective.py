@@ -288,13 +288,15 @@ def _steps(conf: OrgConf, member: Member) -> list[str]:
         )
     lines += undeclared_traits(conf, repo)
     # Ruling 2 of #75 (2026-11-30): apply runs from the config pull request's
-    # branch once it is approved, and the pull request merges after it.
+    # branch, and the pull request merges after it. Ruling 10 of #96 (#113),
+    # approve last: an approver approves the head that holds the snapshot.
     approvers = ", ".join(member.approvers)
     lines += [
         f"owner's step: commit {ORG_FILE} on a branch,"
         f" open a pull request to {member.org}'s config repository,"
-        f" and have an approver ({approvers}) approve it",
+        " and wait for its checks",
         "owner's step: then run, from that branch at the owner's terminal,"
-        " and approve its plan; merge the pull request after it:",
+        " and approve its plan; after it, have an approver"
+        f" ({approvers}) approve the pull request with the snapshot, and merge it:",
     ]
     return lines

@@ -3,8 +3,8 @@
 [Pandoscope](../glossary/pandoscope.md) sets up an [org](../glossary/org.md) on GitHub.
 It then keeps each repository of the **org** as the **org**'s config declares it.
 A person changes the config in a pull request.
-An approver approves that pull request.
-The owner then applies the config, and only then does the forge change.
+Once its checks are green, the owner applies the config, and only then does the forge change.
+An approver then approves the pull request with the snapshot that `apply` took, and it merges.
 
 This guide explains the model and walks the flow end to end.
 [The command pages](commands/README.md) describe each command,
@@ -109,10 +109,18 @@ and a changed update time is a `NOTE` too.
 - The token that `gh` uses has the `workflow` scope, when a **stamp** is due.
 - The agent's signing key can sign the **stamp**, when a **stamp** is due.
 - The pull request's head is the config checked out.
-- Every check on that head is green, the merge-approval check among them.
+- Every check on that head is green,
+  except `pandoscope snapshot`, `merge approval` and `ci-ok`,
+  which turn green only after `apply`.
+- Every check suite of GitHub Actions on that head has completed.
 - The owner approves the plan at a terminal.
 
-The [principal](../glossary/principal.md) may override the checks on the head with `--force`.
+The owner's approval at the terminal is the go for writing to the forge.
+The pull request's approval comes last, on the head that holds the snapshot,
+and is the go for the merge.
+
+The [principal](../glossary/principal.md) may override the checks and the check suites on the head with `--force`.
+A head with no check but those three has no override.
 No other gate has an override.
 [apply-repo.md](commands/apply-repo.md) lists each refusal and what it prints.
 
@@ -183,20 +191,23 @@ A new member repository goes from an entry to the forge in these steps:
    Its last line is the `apply` command to run.
 2. Commit the entry on a branch with the command that `init repo` prints, and open the config pull request.
    The commit is the agent's, signed.
-   An approver approves it.
+   Wait until its checks are green.
 3. Run `pandoscope status repo NAME --meta META`.
    It shows what `apply` would do, and any drift, and changes nothing.
-4. From the config pull request's branch, the owner runs `pandoscope apply repo NAME --meta META`.
+4. From the config pull request's branch, the owner runs `pandoscope apply repo NAME --meta META`,
+   and approves its plan at the terminal.
    It creates the repository, **stamps** it, reconciles it and checks it.
 5. `apply` writes the snapshot and prints the commands that commit it onto the same branch, with a prepared message.
    Run them: the commit is the agent's, signed, as the **stamp** is.
-6. Merge the pull request that `apply` names on its last line.
+6. An approver approves the pull request that `apply` names on its last line,
+   now that its head holds the snapshot.
+   The pull request then merges.
    The default branch then holds the config and the snapshot that matches it.
 
 The check `pandoscope snapshot` holds the pull request until step 5:
 it passes once the pull request carries the snapshot that `apply` took of its newest config,
 for each entry it adds or changes.
-So the pull request does not merge before `apply` has run, even once approved.
+So the pull request does not merge before `apply` has run.
 [status-snapshot.md](commands/status-snapshot.md) says what it checks.
 
 A rerun from the same config pull request's branch resumes where the last run stopped.

@@ -15,14 +15,21 @@ import pytest
 import yaml
 
 from pandoscope.org.apply import Confirm, apply_repo
-from pandoscope.org.configpull import SNAPSHOT_GATE
+from pandoscope.org.configpull import AGGREGATE, MERGE_APPROVAL, SNAPSHOT_GATE
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.member import resolve, uncommitted
 from pandoscope.org.records import Record
 from pandoscope.org.seed import ANSWERS_FILE, Stamp
 
 from .forgefake import FakeForge, ForgeExec
-from .metafixture import ORG_YML, commit_all, git, make_meta, open_config_pull
+from .metafixture import (
+    BEFORE_APPROVAL,
+    ORG_YML,
+    commit_all,
+    git,
+    make_meta,
+    open_config_pull,
+)
 
 NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 V510 = "ab" * 20
@@ -266,7 +273,9 @@ def test_apply_runs_from_the_config_pull_request_s_branch_and_names_it_last(
     assert "not on the default branch" not in head
     last = run.records()[-1].text
     assert f"git -C {meta} push origin config-lean" in last
-    assert last.endswith(f"then merge pull request {PULL}")
+    assert last.endswith(
+        f"then have an approver approve pull request {PULL}, and merge it"
+    )
 
 
 @pytest.mark.parametrize("state", ["pending", "failure"])
@@ -275,7 +284,7 @@ def test_apply_refuses_to_write_until_every_check_on_the_head_is_green(
 ) -> None:
     """The principal's fourth ruling on #75: a pending check refuses as a failed one."""
     meta, forge = make_meta(tmp_path), FakeForge()
-    open_config_pull(meta, forge, checks={"merge approval": state, "lint": "success"})
+    open_config_pull(meta, forge, checks={**BEFORE_APPROVAL, "unit": state})
 
     run = Run(meta, forge, tmp_path / "w", pull=False)
 
@@ -283,31 +292,62 @@ def test_apply_refuses_to_write_until_every_check_on_the_head_is_green(
     last = run.records()[-1]
     assert last.state == "APPROVAL"
     assert f"pull request {PULL}" in last.text
-    assert f"merge approval ({state})" in last.text
+    assert f"unit ({state})" in last.text
     assert "lint" not in last.text
     assert "--force" in last.text
     assert forge.writes() == []
     assert not (meta / "snapshot").exists()
 
 
-def test_the_snapshot_gate_is_left_out_since_it_turns_green_only_after_apply(
+def test_the_checks_that_turn_green_only_after_apply_are_left_out(
     tmp_path: Path,
 ) -> None:
+    """Rulings 9 and 10 of #96: the snapshot gate, the merge approval and ci-ok."""
     meta, forge = make_meta(tmp_path), FakeForge()
-    checks = {"merge approval": "success", SNAPSHOT_GATE: "failure"}
-    open_config_pull(meta, forge, checks=checks)
+    left_out = {SNAPSHOT_GATE: "failure", MERGE_APPROVAL: "failure"}
+    open_config_pull(
+        meta, forge, checks={"lint": "success", **left_out, AGGREGATE: "failure"}
+    )
+
+    run = Run(meta, forge, tmp_path / "w", pull=False)
+
+    assert run.code == 0, run.states()
+    assert not any("overridden" in record.text for record in run.records())
+
+
+def test_a_head_without_a_merge_approval_check_is_not_refused(tmp_path: Path) -> None:
+    """Approve last: the pull request's approval comes after apply."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+    open_config_pull(meta, forge, checks={"lint": "success"})
 
     run = Run(meta, forge, tmp_path / "w", pull=False)
 
     assert run.code == 0, run.states()
 
 
-def test_a_head_without_any_check_is_refused(tmp_path: Path) -> None:
+def test_a_check_suite_in_progress_is_refused_and_named(tmp_path: Path) -> None:
+    """Ruling 9 of #96: what ci-ok waited for, apply reads from the head's suites."""
     meta, forge = make_meta(tmp_path), FakeForge()
-    open_config_pull(meta, forge, checks={})
+    open_config_pull(meta, forge, checks={**BEFORE_APPROVAL, AGGREGATE: "pending"})
 
     run = Run(meta, forge, tmp_path / "w", pull=False)
 
+    assert run.code == 1
+    last = run.records()[-1]
+    assert last.state == "APPROVAL"
+    assert "suite 7 of GitHub Actions (in_progress)" in last.text
+    assert forge.writes() == []
+
+
+@pytest.mark.parametrize("force", [False, True])
+def test_a_head_without_any_check_is_refused(tmp_path: Path, force: bool) -> None:
+    """Nothing has tested the config; --force overrides red checks, not missing ones."""
+    meta, forge = make_meta(tmp_path), FakeForge()
+    open_config_pull(meta, forge, checks={})
+
+    run = Run(meta, forge, tmp_path / "w", pull=False, force=force)
+
+    assert run.code == 1
     assert run.records()[-1].state == "APPROVAL"
     assert "no check" in run.records()[-1].text
     assert forge.writes() == []
@@ -334,14 +374,15 @@ def test_config_the_pull_request_s_head_does_not_hold_is_refused(
 def test_force_overrides_the_checks_and_names_each_it_overrode(tmp_path: Path) -> None:
     """The principal's override; it never reaches a reconciler."""
     meta, forge = make_meta(tmp_path), FakeForge()
-    open_config_pull(meta, forge, checks={"merge approval": "pending"})
+    open_config_pull(meta, forge, checks={**BEFORE_APPROVAL, "unit": "pending"})
 
     run = Run(meta, forge, tmp_path / "w", pull=False, force=True)
 
     assert run.code == 0, run.states()
     overridden = [r for r in run.records() if "overridden by --force" in r.text]
     assert [r.text for r in overridden] == [
-        "overridden by --force: check merge approval (pending)"
+        "overridden by --force: check unit (pending)",
+        "overridden by --force: check suite 7 of GitHub Actions (in_progress)",
     ]
     assert forge.repos["lean"].branches == ["main"]
     assert all("--force" not in cmd for cmd, _ in run.exec.calls)

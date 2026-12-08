@@ -30,14 +30,25 @@ The owner runs it at a terminal, from the branch of the config pull request, bef
 
    Each refusal names what to set up.
    The command shows the plan, then the refusal, and exits 1, with or without a terminal.
-8. It writes nothing until the pull request's head is the config checked out
-   and every check on that head is green, the merge-approval check among them.
+8. It writes nothing until the pull request's head is the config checked out,
+   every check on that head is green,
+   and every check suite of GitHub Actions on that head has completed.
    Each check run and each status counts, several of one name too.
-   The snapshot gate turns green only after `apply`, so it is left out.
-   The [principal](../../glossary/principal.md) may override the checks with `--force`.
-   `--force` names each check it overrode, and never reaches a reconciler.
+   Three checks turn green only after `apply`, so they are left out:
+   - `pandoscope snapshot`, the snapshot gate;
+   - `merge approval`, since an approver approves the pull request after `apply`;
+   - `ci-ok`, which is red while either of the other two is.
+
+   A check suite of GitHub Actions that is queued or in progress refuses, as a red check does.
+   Other apps' suites are not waited for: an installed app that runs no check leaves its suite queued for good.
+   A head with no check but these three refuses too, since nothing has tested the config.
+   The [principal](../../glossary/principal.md) may override the red checks and the suites with `--force`.
+   `--force` names each check and suite it overrode, and never reaches a reconciler.
 9. It asks for approval at a terminal.
    Without one it stops after the plan, and says approval is needed.
+   This approval is the go for writing to the forge.
+   The pull request's approval comes after `apply`, on the head that holds the snapshot,
+   and is the go for the merge.
 10. It creates the repository.
 11. It **stamps** `main`'s first commit at the full commit that the entry's template ref resolves to.
     The **stamp** passes its own hooks first.
@@ -54,7 +65,7 @@ The owner runs it at a terminal, from the branch of the config pull request, bef
     The commit command makes the commit the agent's, signed, as the **stamp** is:
     it names the agent's git config file, its login and its noreply address.
     Where that file is not set up, the line is `MANUAL` and names the setup first.
-    Its last line names the pull request to merge.
+    Its last line names the pull request for an approver to approve, and then to merge.
     When the read of the forge after the writes fails, the snapshot is a `FAILED` line instead,
     and the run exits 1.
 

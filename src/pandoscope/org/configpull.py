@@ -2,9 +2,13 @@
 The config pull request ``apply`` runs from (ruling 2 of #75, 2026-11-30).
 
 ``apply`` runs from the config pull request's branch, before the merge.
-It refuses until every check on that pull request's head is green
-(the principal's fourth ruling on #75, comment 7280321585: the merge-approval
-check is one of them), and when the branch lacks the default branch's newest commit.
+It refuses until every check on that pull request's head is green and every
+check suite there has completed, and when the branch lacks the default branch's
+newest commit. Three checks are left out, since each turns green only after
+``apply`` (rulings 9 and 10 of #96, #113): the snapshot gate, the merge approval
+and the aggregate ``ci-ok`` that fails while either is red. Approve last: the
+owner's approval at the terminal inside ``apply`` is the go for live, the pull
+request's approval of the head that holds the snapshot the go for the merge.
 The snapshot is committed onto the same branch, so the pull request merges
 with both; a snapshot without a config change goes onto it too while it is
 open, and in a pull request of its own once the config has merged.
@@ -30,6 +34,20 @@ FORGE_URL = re.compile(
 # its snapshot is in: it turns green only after apply, so apply leaves it out.
 # DECISION:IFACE — #88's workflow must name its check this way.
 SNAPSHOT_GATE = "pandoscope snapshot"
+# Ruling 10 of #96 (#113), approve last: the template's job that holds a pull
+# request until an approver approves its head. It replaces the principal's fourth
+# ruling on #75 (comment 7280321585), which counted it among the checks.
+# DECISION:IFACE — the template's ci-ok.yml names this job so.
+MERGE_APPROVAL = "merge approval"
+# Ruling 9 of #96 (#113): the template's aggregate, red while the snapshot gate
+# or the merge approval is. What it waited for, workflows that have not started,
+# apply reads from the head's check suites instead.
+# DECISION:IFACE — the template's ci-ok.yml names its aggregate job so.
+AGGREGATE = "ci-ok"
+# The checks apply leaves out: each turns green only after apply.
+# The app whose check suites apply waits for (``_running``).
+ACTIONS_APP = "github-actions"
+LEFT_OUT = (SNAPSHOT_GATE, MERGE_APPROVAL, AGGREGATE)
 # A check run's conclusions that count as green.
 GREEN = ("success", "neutral", "skipped")
 
@@ -171,14 +189,17 @@ def config_pull(
 
 def unchecked(pull: ConfigPull, sha: str, *, run: Run) -> tuple[str | None, list[str]]:
     """
-    Return why ``pull`` does not let apply write, and each check that is not green.
+    Return why ``pull`` does not let apply write, and each check that holds it.
 
     ``sha`` is the config commit checked out. The reason is None when the pull
-    request's head is ``sha`` and every check on it is green.
+    request's head is ``sha``, every check on it is green and every check suite
+    on it has completed.
     Every check run and every status counts, several of one name too:
     a name is green only when each of them is.
-    A pending check counts as one that failed; the snapshot gate is left out.
-    The checks are named, as ``<name> (<state>)``, only when they are the reason:
+    A pending check counts as one that failed; the checks of ``LEFT_OUT`` are
+    left out. A head with no other check is refused: nothing has tested it.
+    The checks are named, as ``<name> (<state>)``, and the suites, as
+    ``suite <id> of <app> (<status>)``, only when they are the reason:
     they alone can be overridden (``--force``).
     Raises what ``run`` raises.
     """
@@ -196,35 +217,66 @@ def unchecked(pull: ConfigPull, sha: str, *, run: Run) -> tuple[str | None, list
             f" push {pull.branch}, or pull it, then run apply again"
         )
         return why, []
-    pages = json.loads(
-        run(
-            [
-                "gh",
-                "api",
-                "--paginate",
-                "--slurp",
-                f"repos/{pull.repo}/commits/{sha}/check-runs?per_page=100",
-            ],
-            None,
+    states = _states(pull.repo, sha, run)
+    running = _running(pull.repo, sha, run)
+    if not states:
+        # DECISION:SCOPE — the intent of "no check at all is no approval" (#77)
+        # outlives ruling 10 of #96: approval is no longer read from a check,
+        # but a head that no counted check ran on has not been tested at all.
+        # No override: --force passes red checks, never missing ones.
+        then = (
+            f"wait for {', '.join(running)}, then run apply again"
+            if running
+            else "see that the pull request's workflows run on its head"
         )
-    )
-    runs = [item for page in pages for item in page["check_runs"]]
-    combined = json.loads(
-        run(
-            [
-                "gh",
-                "api",
-                "--paginate",
-                "--slurp",
-                f"repos/{pull.repo}/commits/{sha}/status?per_page=100",
-            ],
-            None,
+        why = (
+            f"no check ran on the head of pull request {pull.url}"
+            f" but those apply leaves out ({', '.join(LEFT_OUT)}):"
+            f" apply writes to live only config that its checks have tested; {then}"
         )
+        return why, []
+    red = [f"{name} ({state})" for name, state in sorted(states) if state not in GREEN]
+    reasons = []
+    if red:
+        reasons.append(
+            f"not every check on the head of pull request {pull.url} is green:"
+            f" {', '.join(red)}"
+        )
+    if running:
+        reasons.append(
+            f"not every check suite on the head of pull request {pull.url}"
+            f" has completed: {', '.join(running)}"
+        )
+    if not reasons:
+        return None, []
+    why = (
+        f"{'; '.join(reasons)}; apply writes to live only once they are"
+        " (the principal may override this with --force)"
     )
-    statuses = [item for page in combined for item in page["statuses"]]
+    return why, red + running
+
+
+def _pages(path: str, key: str, run: Run) -> list[dict[str, object]]:
+    """Return every item under ``key`` of each page the forge answers ``path`` with."""
+    pages = json.loads(run(["gh", "api", "--paginate", "--slurp", path], None))
+    return [item for page in pages for item in page[key]]
+
+
+def _states(repo: str, sha: str, run: Run) -> list[tuple[str, str]]:
+    """
+    Return each check run and status on ``sha`` as ``(name, state)``, but ``LEFT_OUT``.
+
+    A run that has not completed is ``pending``.
+    """
+    runs = _pages(
+        f"repos/{repo}/commits/{sha}/check-runs?per_page=100", "check_runs", run
+    )
     # Finding 3 of the mythos review of #86: every run and every status counts,
     # so one of a name never hides another of that name; finding 1 of the
     # second: a status past the first page counts too.
+    statuses = _pages(
+        f"repos/{repo}/commits/{sha}/status?per_page=100", "statuses", run
+    )
     states = [
         (
             str(item["name"]),
@@ -233,22 +285,30 @@ def unchecked(pull: ConfigPull, sha: str, *, run: Run) -> tuple[str | None, list
         for item in runs
     ]
     states += [(str(item["context"]), str(item["state"])) for item in statuses]
-    states = [(name, state) for name, state in states if name != SNAPSHOT_GATE]
-    if not states:
-        # DECISION:SCOPE — no check at all is no approval: the merge-approval
-        # check is one of the checks, so a head without any has none.
-        why = (
-            f"no check ran on the head of pull request {pull.url}:"
-            " apply writes to live only once every check there is green,"
-            " the merge-approval check among them"
-        )
-        return why, []
-    red = [f"{name} ({state})" for name, state in sorted(states) if state not in GREEN]
-    if not red:
-        return None, []
-    why = (
-        f"not every check on the head of pull request {pull.url} is green:"
-        f" {', '.join(red)}; apply writes to live only once they are"
-        " (the principal may override this with --force)"
+    return [(name, state) for name, state in states if name not in LEFT_OUT]
+
+
+def _running(repo: str, sha: str, run: Run) -> list[str]:
+    """
+    Return each check suite on ``sha`` that has not completed, as ``apply`` names it.
+
+    Ruling 9 of #96: this is what the aggregate ``ci-ok`` waited for, a workflow
+    queued or still running, whatever its checks are named.
+    Only GitHub Actions' suites count: the forge opens a suite on every push for
+    each installed app with checks access, and an app that never runs a check
+    leaves its suite queued for good (seen on pandoscope/meta: the Claude app's
+    and the runner provider's, each with no check run). Another app's check runs
+    still count one by one (``_states``).
+    """
+    suites = _pages(
+        f"repos/{repo}/commits/{sha}/check-suites?per_page=100", "check_suites", run
     )
-    return why, red
+    running = []
+    for suite in suites:
+        if suite["status"] == "completed":
+            continue
+        app = suite.get("app")
+        if not isinstance(app, dict) or app.get("slug") != ACTIONS_APP:
+            continue
+        running.append(f"suite {suite['id']} of {app.get('name')} ({suite['status']})")
+    return running

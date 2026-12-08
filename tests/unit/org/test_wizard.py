@@ -180,11 +180,12 @@ def test_the_last_screen_shows_what_the_repository_would_get(
     assert "NOTE" in out
     assert (
         "owner's step: commit org.yml on a branch, open a pull request to o's"
-        " config repository, and have an approver (human) approve it" in out
+        " config repository, and wait for its checks" in out
     )
     assert (
         "owner's step: then run, from that branch at the owner's terminal,"
-        " and approve its plan; merge the pull request after it" in out
+        " and approve its plan; after it, have an approver (human) approve"
+        " the pull request with the snapshot, and merge it" in out
     )
 
 
