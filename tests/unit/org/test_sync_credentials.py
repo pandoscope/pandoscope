@@ -117,6 +117,13 @@ def test_a_shadowing_secret_is_reported_and_never_deleted(tmp_path: Path) -> Non
         " (its content cannot be read: delete it by hand once nothing relies on it)"
     ) in result.lines
     assert log(forge) == ""
+    # A regression guard: no call deletes a secret, in any form.
+    assert not any(
+        "delete" in arg and "secret" in " ".join(cmd)
+        for cmd in forge.calls
+        for arg in cmd
+    )
+    assert "BOT_KEY" in forge.repos["webapp"].secrets
 
 
 def test_an_existing_secret_is_left_as_it_is(tmp_path: Path) -> None:
