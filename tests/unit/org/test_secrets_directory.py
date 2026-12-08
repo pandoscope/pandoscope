@@ -16,6 +16,9 @@ from pandoscope.org.releasebot import KEY_FILE, RECORD_FILE, recorded, store
 
 from .test_releasebot import CONVERSION
 
+# A uid that is not root's, for a file root's run hands to another user.
+NOT_ROOT = 65534
+
 
 def in_thread(
     work: Callable[[], object], seconds: float
@@ -223,6 +226,10 @@ def test_a_users_own_symlink_on_the_way_is_refused(tmp_path: Path) -> None:
     target = tmp_path / "t"
     target.mkdir(mode=0o700)
     (private / "link").symlink_to(target)
+    if os.getuid() == 0:
+        # Root's own symlink in a root-only directory is trusted; root's run
+        # hands the link to another user, as that user's own symlink would be.
+        os.lchown(private / "link", NOT_ROOT, NOT_ROOT)
     with pytest.raises(ValueError, match="symlink"):
         store(private / "link" / "s", CONVERSION, "o")
     assert list(target.iterdir()) == []
