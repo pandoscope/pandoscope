@@ -116,7 +116,6 @@ def place(
     )
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError)
 @pytest.mark.parametrize(
     "refused",
     [
@@ -140,7 +139,6 @@ def test_fields_the_check_refuses_place_nothing(
     assert next(iter(refused)) in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError)
 def test_the_step_is_one_more_than_the_highest_on_the_remote(
     clone: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -148,7 +146,6 @@ def test_the_step_is_one_more_than_the_highest_on_the_remote(
     assert f"{PREFIX}3" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError)
 def test_the_first_order_of_a_subject_is_step_1(
     clone: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -157,7 +154,6 @@ def test_the_first_order_of_a_subject_is_step_1(
     assert "implement_build_opus_sk9_1" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError)
 @pytest.mark.parametrize("role", ROLES)
 def test_the_computed_name_passes_the_order_check_for_every_role(
     clone: Path, role: str, capsys: pytest.CaptureFixture[str]
@@ -171,7 +167,6 @@ def test_the_computed_name_passes_the_order_check_for_every_role(
     assert main(["order", "check", str(path)]) == 0, capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError)
 def test_a_dry_run_writes_nothing_outside_the_scratch_place(
     tmp_path: Path,
     clone: Path,
@@ -200,7 +195,6 @@ def test_a_dry_run_writes_nothing_outside_the_scratch_place(
     assert "subject: pandoscope/pandoscope#27" in printed
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError)
 def test_an_existing_branch_of_the_same_name_is_refused(
     clone: Path, remote: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -213,7 +207,6 @@ def test_an_existing_branch_of_the_same_name_is_refused(
     assert f"order/{PREFIX}3" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError)
 def test_a_clone_with_uncommitted_changes_is_refused(
     clone: Path, remote: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -226,7 +219,6 @@ def test_a_clone_with_uncommitted_changes_is_refused(
     assert "uncommitted" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError)
 def test_placing_pushes_the_order_and_opens_its_pull_request(
     tmp_path: Path, clone: Path, remote: Path
 ) -> None:
@@ -256,7 +248,6 @@ def test_placing_pushes_the_order_and_opens_its_pull_request(
         assert text in body
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError)
 def test_without_a_session_url_the_order_names_no_session(
     tmp_path: Path, clone: Path, remote: Path
 ) -> None:
@@ -268,7 +259,6 @@ def test_without_a_session_url_the_order_names_no_session(
     assert "session" not in pulls.opened[0][4].lower()
 
 
-@pytest.mark.xfail(strict=True, raises=SystemExit)
 def test_order_place_takes_a_flag_for_each_field_of_the_schema_but_id(
     clone: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -300,7 +290,6 @@ def test_order_place_takes_a_flag_for_each_field_of_the_schema_but_id(
     assert order["id"] == f"{PREFIX}3"
 
 
-@pytest.mark.xfail(strict=True, raises=SystemExit)
 def test_order_place_reads_the_session_url_from_the_environment(
     clone: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -343,7 +332,6 @@ def test_order_place_refuses_a_flag_the_schema_does_not_know(
     assert exit_.value.code == 2
 
 
-@pytest.mark.xfail(strict=True, raises=NotImplementedError)
 def test_open_pull_request_posts_the_pull_request_with_gh_api(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

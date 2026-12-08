@@ -34,7 +34,8 @@ from pandoscope.reinset.order import (
     load_shortcodes,
 )
 from pandoscope.reinset.order_check import run_order_check
-from pandoscope.reinset.place_args import add_place_parser
+from pandoscope.reinset.place import open_pull_request, place_order
+from pandoscope.reinset.place_args import add_place_parser, fields_from_args
 from pandoscope.reinset.role import RoleRefused
 from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp
 
@@ -489,9 +490,25 @@ def run_order_place(args: argparse.Namespace) -> int:
     """
     Place the order that the flags of ``order place`` describe.
 
-    Returns the exit code of ``place_order``.
+    The placing session's URL comes from ``$LEDGER_SESSION_URL`` when it is set.
+    Returns the exit code of ``place_order``,
+    and 2 when a map flag's entry is not ``KEY=VALUE``.
     """
-    raise NotImplementedError
+    try:
+        fields = fields_from_args(args)
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    # DECISION: the session's URL is read from LEDGER_SESSION_URL, the variable
+    # the thread ledger and the handing-off skill read it from, so a session
+    # sets it once. Unset, the order names no session, as the spec allows.
+    return place_order(
+        fields,
+        Path(args.waybill),
+        dry_run=args.dry_run,
+        session_url=os.environ.get("LEDGER_SESSION_URL") or None,
+        open_pull=open_pull_request,
+    )
 
 
 def run_compose(session_root: str | None) -> Composition:

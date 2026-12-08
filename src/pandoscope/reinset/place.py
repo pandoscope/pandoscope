@@ -2,13 +2,36 @@
 
 from __future__ import annotations
 
+import json
+import re
+import shutil
+import tempfile
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
+import yaml
+
+from pandoscope.org.forge import run
+from pandoscope.reinset.order import (
+    SHORTCODES,
+    ShortcodeError,
+    find_shortcodes,
+    load_shortcodes,
+)
+from pandoscope.reinset.order_check import run_order_check
+from pandoscope.reinset.order_name import order_name, step_of
+
 # Opens the order's pull request: the waybill's `owner/repo`, the head branch,
 # the base branch, the title and the body. Returns the pull request's URL.
 OpenPull = Callable[[str, str, str, str, str], str]
+
+REMOTE = "origin"
+ORDERS = "orders"
+BRANCH = "order/"
+NOTHING_PLACED = "Nothing was placed."
+# The last two parts of a remote URL, as `owner/repo`, with or without `.git`.
+_REPO = re.compile(r"([^/:]+)/([^/:]+?)(?:\.git)?/?$")
 
 
 def place_order(
@@ -35,9 +58,60 @@ def place_order(
     Returns 0 when the order is placed or the dry run passes,
     and 1 when the check fails or a refusal stops the command,
     with nothing written to the waybill.
-    Raises RuntimeError with git's output when a git command fails.
+    Refusals: a clone with uncommitted changes (not on a dry run),
+    a waybill without its one shortcodes file,
+    and a branch ``order/<name>`` that exists already in the clone.
+    Raises RuntimeError with git's output when a git command fails,
+    and KeyError when the role has no name pattern.
     """
-    raise NotImplementedError
+    if not dry_run:
+        dirty = run(["git", "status", "--porcelain"], waybill)
+        if dirty:
+            print(
+                f"order place: the waybill clone {waybill} has uncommitted changes:\n"
+                f"{dirty}Commit or stash them, then place the order again. "
+                f"{NOTHING_PLACED}"
+            )
+            return 1
+    try:
+        source = find_shortcodes(waybill)
+        shortcodes = load_shortcodes(source)
+    except ShortcodeError as error:
+        print(f"order place: cannot place: {error}. {NOTHING_PLACED}")
+        return 1
+    remote_names = _remote_order_names(waybill)
+    steps = [step_of(name, fields, shortcodes) for name in remote_names]
+    step = max((found for found in steps if found is not None), default=0) + 1
+    name = order_name(fields, shortcodes, str(step))
+    text = yaml.safe_dump({"id": name, **fields}, sort_keys=False)
+    with tempfile.TemporaryDirectory(prefix="order-place-") as scratch:
+        if not _check(Path(scratch), source, name, text):
+            print(f"order place: the order check refused {name}. {NOTHING_PLACED}")
+            return 1
+    branch = f"{BRANCH}{name}"
+    taken = _taken(waybill, branch)
+    if taken:
+        print(f"order place: {taken} {NOTHING_PLACED}")
+        return 1
+    if dry_run:
+        print(f"order place: {name}")
+        print(text, end="")
+        return 0
+    repo = _repo_of(waybill)
+    default = _default_branch(waybill)
+    run(["git", "fetch", REMOTE, f"refs/heads/{default}"], waybill)
+    run(["git", "switch", "--no-track", "-c", branch, "FETCH_HEAD"], waybill)
+    order = Path(ORDERS) / f"{name}.yml"
+    (waybill / ORDERS).mkdir(exist_ok=True)
+    (waybill / order).write_text(text)
+    run(["git", "add", str(order)], waybill)
+    run(["git", "commit", "-m", _message(name, fields, session_url)], waybill)
+    run(["git", "push", "-u", REMOTE, branch], waybill)
+    url = open_pull(
+        repo, branch, default, f"order: {name}", _body(name, fields, session_url)
+    )
+    print(f"order place: placed {name}: {url}")
+    return 0
 
 
 def open_pull_request(repo: str, head: str, base: str, title: str, body: str) -> str:
@@ -47,4 +121,120 @@ def open_pull_request(repo: str, head: str, base: str, title: str, body: str) ->
     Returns the pull request's URL.
     Raises RuntimeError with gh's output when the call fails.
     """
-    raise NotImplementedError
+    out = run(
+        [
+            "gh",
+            "api",
+            "-X",
+            "POST",
+            f"repos/{repo}/pulls",
+            "-f",
+            f"title={title}",
+            "-f",
+            f"head={head}",
+            "-f",
+            f"base={base}",
+            "-f",
+            f"body={body}",
+        ]
+    )
+    return str(json.loads(out)["html_url"])
+
+
+def _check(scratch: Path, source: Path, name: str, text: str) -> bool:
+    """
+    Run the order check on ``text`` as ``orders/<name>.yml`` in ``scratch``.
+
+    The waybill's shortcodes file ``source`` is copied beside it,
+    where the check looks for it. Returns whether the check passes.
+    """
+    (scratch / ORDERS).mkdir()
+    path = scratch / ORDERS / f"{name}.yml"
+    path.write_text(text)
+    shutil.copyfile(source, scratch / SHORTCODES)
+    return run_order_check([str(path)]) == 0
+
+
+def _remote_order_names(waybill: Path) -> list[str]:
+    """Return the names of the remote's order branches, without ``order/``."""
+    out = run(["git", "ls-remote", "--heads", REMOTE, f"refs/heads/{BRANCH}*"], waybill)
+    prefix = f"refs/heads/{BRANCH}"
+    refs = [line.split("\t", 1)[1] for line in out.splitlines() if "\t" in line]
+    return [ref.removeprefix(prefix) for ref in refs if ref.startswith(prefix)]
+
+
+def _taken(waybill: Path, branch: str) -> str:
+    """
+    Return why ``branch`` cannot be placed, or an empty text when it can.
+
+    The remote holds no branch of the computed name, since its step is past
+    every step there; a branch left in the clone by an earlier run can.
+    """
+    if run(["git", "branch", "--list", branch], waybill):
+        return (
+            f"the branch {branch} exists already in the waybill clone {waybill}; "
+            f"delete it with `git -C {waybill} branch -D {branch}` "
+            "when it holds nothing to keep, then place the order again."
+        )
+    return ""
+
+
+def _default_branch(waybill: Path) -> str:
+    """
+    Return the remote's default branch, from its ``HEAD``.
+
+    Raises RuntimeError when the remote names none.
+    """
+    out = run(["git", "ls-remote", "--symref", REMOTE, "HEAD"], waybill)
+    for line in out.splitlines():
+        if line.startswith("ref: refs/heads/") and line.endswith("\tHEAD"):
+            return line.removeprefix("ref: refs/heads/").removesuffix("\tHEAD")
+    msg = f"the remote {REMOTE} of {waybill} names no default branch: {out!r}"
+    raise RuntimeError(msg)
+
+
+def _repo_of(waybill: Path) -> str:
+    """
+    Return the waybill's repository as ``owner/repo``, from the remote's URL.
+
+    Raises RuntimeError when the URL does not end in an owner and a repository.
+    """
+    url = run(["git", "remote", "get-url", REMOTE], waybill).strip()
+    match = _REPO.search(url)
+    if match is None:
+        msg = (
+            f"the remote {REMOTE} of {waybill} has the URL {url!r}, with no owner/repo"
+        )
+        raise RuntimeError(msg)
+    return f"{match[1]}/{match[2]}"
+
+
+def _tickets(fields: Mapping[str, Any]) -> str:
+    tickets = list(fields.get("tickets", []))
+    if not tickets:
+        return "no ticket"
+    return ", ".join(tickets)
+
+
+def _message(name: str, fields: Mapping[str, Any], session_url: str | None) -> str:
+    """Return the commit message that places the order ``name``."""
+    message = (
+        f"chore(orders): place {name}\n\n"
+        f"The order's subject is {fields['subject']}, "
+        f"and it names {_tickets(fields)}.\n"
+    )
+    if session_url:
+        message += f"\nClaude-Session: {session_url}\n"
+    return message
+
+
+def _body(name: str, fields: Mapping[str, Any], session_url: str | None) -> str:
+    """Return the body of the order's pull request."""
+    lines = [
+        f"Order `{name}` on {fields['subject']}.",
+        "",
+        f"Tickets: {_tickets(fields)}.",
+    ]
+    if session_url:
+        lines += ["", f"Placed by the session {session_url}"]
+    return "\n".join(lines) + "\n"
