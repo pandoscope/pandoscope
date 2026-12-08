@@ -131,7 +131,9 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     agent = as_agent(meta, config.agent, run=run, git=tools.git)
     result, steps = write_all(config, account, tools, source, org_recs, repos, refusal)
     result += snapshots(config, account, tools, source, at, steps, result, agent)
-    tools.show("result", result)
+    # Finding 6 of the second real run of #96: the result says the plan's
+    # limits once, as the plan does, not in every repository's reconcile and check.
+    tools.show("result", fold(org, result))
     # Ruling 4: a missing secret, said once on the plan, still exits 1.
     kept = [r for r in org_recs if r.state == "MISSING"]
     return exit_code(VERIFIED, [*kept, *result])

@@ -57,6 +57,7 @@ Creating the board needs the `project` scope as well.
    - every repository, in the order of `org.yml`, with the steps of `apply repo`.
 9. It reads back every write: a variable, secret or setting that the forge did not take is `DRIFT`, not `DONE`;
    so is a replaced secret whose update time the forge still names as before.
+   Its result says the forge plan's limits once, as the plan does.
 10. A step that fails stops the run, and a `SKIPPED` line names the repositories it did not reach.
 11. It writes `snapshot/org.yml` and each `snapshot/<repo>.yml`.
     From a checkout, it prints the commands that commit them onto the config pull request's branch,

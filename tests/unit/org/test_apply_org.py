@@ -283,3 +283,23 @@ def test_a_run_from_a_config_pull_request_commits_its_snapshots_onto_it(
     assert "the snapshot is ready to commit onto config-lean" in text
     assert (meta / "snapshot" / "org.yml").is_file()
     assert code in (0, 1)
+
+
+def test_the_result_says_each_limit_of_the_plan_once_as_the_plan_does(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 6 of the second real run of #96: a NOTE per repository, twice each."""
+    meta, forge = fresh(tmp_path)
+    ready(meta)
+
+    _, lines = apply(meta, forge, capsys)
+
+    result = lines[lines.index("result:") + 1 :]
+    per_repo = [
+        line for line in result if line.startswith("NOTE     o/") and "plan" in line
+    ]
+    assert per_repo == []
+    folded = [line for line in result if line.startswith("NOTE     o plan limits")]
+    assert folded, result
+    assert len(folded) == len(set(folded))
+    assert all("on meta, lean," in line for line in folded)
