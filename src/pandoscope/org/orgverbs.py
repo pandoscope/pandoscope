@@ -218,7 +218,7 @@ def run_status_org(
     """
     meta = Path(args.meta)
     config = read_config(meta, git)
-    if ask is None and sys.stdin.isatty() and sys.stdout.isatty():
+    if ask is None and sys.stdin.isatty():
         ask = input
     account = _account(args, run, ask, as_token)
     _show(config.org, first_line(account, config.agent), as_json=args.json)

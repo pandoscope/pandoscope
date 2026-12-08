@@ -382,3 +382,26 @@ def test_the_approval_prompt_goes_to_stderr_so_stdout_holds_only_the_records(
     out, err = capsys.readouterr()
     assert out == ""
     assert err == "Approve? "
+
+
+def test_a_run_piped_through_tee_still_asks_at_the_terminal(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 1 of the real run of #96: stdin alone makes the terminal."""
+    monkeypatch.setattr(sys, "stdin", Terminal("yes\n"))
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: False)
+
+    confirm = terminal_confirm("Approve? ")
+
+    assert confirm is not None
+    assert confirm()
+    assert capsys.readouterr().err == "Approve? "
+
+
+def test_without_a_tty_on_stdin_there_is_no_terminal(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "stdin", io.StringIO("yes\n"))
+    monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
+
+    assert terminal_confirm("Approve? ") is None

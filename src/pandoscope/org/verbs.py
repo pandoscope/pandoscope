@@ -54,18 +54,35 @@ def terminal_confirm(
     """
     Return how the owner confirms at this terminal, asking ``prompt``; None without one.
 
-    A terminal is a standard input and output that are both a TTY.
+    A terminal is a standard input that is a TTY, whatever stdout is:
+    a run piped through ``tee`` still asks (finding 1 of the real run of #96).
     The prompt goes to stderr, so stdout holds only the report,
     one JSON object a line under ``--json``.
     """
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+    ask = terminal_ask()
+    if ask is None:
         return None
 
     def confirm() -> bool:
-        print(prompt, end="", file=sys.stderr, flush=True)
-        return input().strip() == "yes"
+        return ask(prompt).strip() == "yes"
 
     return confirm
+
+
+def terminal_ask() -> Callable[[str], str] | None:
+    """
+    Return how the owner answers at this terminal; None without one.
+
+    The answer is read from stdin, a TTY; the prompt goes to stderr.
+    """
+    if not sys.stdin.isatty():
+        return None
+
+    def ask(prompt: str) -> str:
+        print(prompt, end="", file=sys.stderr, flush=True)
+        return input()
+
+    return ask
 
 
 def run_status_repo(
