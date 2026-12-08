@@ -86,17 +86,19 @@ class Secret:
     """
     An Actions secret by name and scope; its material is a file, never in the file.
 
-    ``purpose`` says what the file holds, as ``init org`` prints it.
+    ``purpose`` says what the file holds, as ``init org`` prints it;
+    ``stored`` names the file where it is not the secret's name.
     """
 
     name: str
     scope: str = "all"
     purpose: str = ""
+    stored: str | None = None
 
     @property
     def file(self) -> str:
         """Return the file under the secrets directory that holds its material."""
-        return self.name
+        return self.stored or self.name
 
 
 @dataclass(frozen=True)
@@ -135,7 +137,10 @@ class OrgSection:
         """Return the listed secrets, then the release bot's key once the app exists."""
         if self.release_bot.slug is None:
             return list(self.secrets)
-        key = Secret(KEY_SECRET, "all", "the release bot's private key")
+        # The app-manifest flow keeps the key in KEY_FILE, not in a file named
+        # after the secret (finding 8 of the second real run of #96: the org-level
+        # secret was never set, its file looked missing).
+        key = Secret(KEY_SECRET, "all", "the release bot's private key", KEY_FILE)
         return [*self.secrets, key]
 
 
