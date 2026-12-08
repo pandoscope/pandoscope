@@ -14,11 +14,9 @@ from pandoscope.reinset.takeover import TAKEN_OVER
 
 from .conftest import ENV_RUN5_UI, PRINCIPAL_ENV, bundle_sources, claude_state
 
-RED = pytest.mark.xfail(strict=True, reason="red: compose ignores force")
 HANDING_OFF = Path(".claude") / "skills" / "handing-off"
 
 
-@RED
 def test_the_switch_composes_the_declared_role_over_an_unmanaged_directory(
     failed: Path, session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -36,7 +34,6 @@ def test_the_switch_composes_the_declared_role_over_an_unmanaged_directory(
     assert "forwarder" in (aside / "SKILL.md").read_text()
 
 
-@RED
 def test_the_switch_recovers_a_session_whose_role_no_role_line_sets(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -53,7 +50,6 @@ def test_the_switch_recovers_a_session_whose_role_no_role_line_sets(
     assert result.answers["resolved"]["role_source"] == "environment"
 
 
-@RED
 def test_the_switch_takes_over_an_unmanaged_render(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -77,7 +73,6 @@ def test_the_switch_does_not_lift_a_refusal_of_the_role_line(
     assert claude_state(home) == before
 
 
-@RED
 def test_without_the_switch_the_answers_take_over_nothing(
     failed: Path, session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -87,7 +82,6 @@ def test_without_the_switch_the_answers_take_over_nothing(
     assert "forwarder" in (home / HANDING_OFF / "SKILL.md").read_text()
 
 
-@RED
 def test_the_render_names_what_the_switch_took_over(
     failed: Path, session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:

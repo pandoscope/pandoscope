@@ -170,7 +170,6 @@ def test_reinset_ref_is_not_a_channel(
         assert gone not in result.answers
 
 
-@pytest.mark.xfail(strict=True, reason="red: the answers carry no taken_over")
 def test_no_order_writes_a_null_order(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:

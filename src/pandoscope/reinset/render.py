@@ -42,7 +42,8 @@ def render(
     Return the CLAUDE.md text for the composed session.
 
     With a ``profile``, the text names the role, its source and the winning
-    profile layer, lists the profile's skills,
+    profile layer, lists the profile's skills
+    and what the safety switch took over,
     and ends with the session's task when the composer composed one.
     Without one, the text is the no-role reply that ``no_role_reply`` builds.
     """
@@ -61,6 +62,7 @@ def render(
     if skills:
         lines += ["", "## Skills", ""]
         lines += [f"- {skill}" for skill in skills]
+    lines += _taken_over(answers)
     prose = profile.data.get("prose")
     if prose:
         lines += ["", str(prose).rstrip()]
@@ -68,6 +70,22 @@ def render(
         lines += ["", "## Task", "", task.rstrip()]
     lines.append("")
     return "\n".join(lines)
+
+
+def _taken_over(answers: dict[str, Any]) -> list[str]:
+    """Return the lines that name each move of the safety switch (pandoscope#127)."""
+    moves = answers.get("taken_over") or []
+    if not moves:
+        return []
+    lines = [
+        "",
+        "## Taken over",
+        "",
+        "The principal's safety switch set aside what the composer did not write:",
+        "",
+    ]
+    lines += [f"- {move['target']} → {move['aside']}" for move in moves]
+    return lines
 
 
 def no_role_reply(errors: list[str], *, order_session: bool) -> str:
