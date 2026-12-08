@@ -45,6 +45,8 @@ MERGE_APPROVAL = "merge approval"
 # DECISION:IFACE — the template's ci-ok.yml names its aggregate job so.
 AGGREGATE = "ci-ok"
 # The checks apply leaves out: each turns green only after apply.
+# The app whose check suites apply waits for (``_running``).
+ACTIONS_APP = "github-actions"
 LEFT_OUT = (SNAPSHOT_GATE, MERGE_APPROVAL, AGGREGATE)
 # A check run's conclusions that count as green.
 GREEN = ("success", "neutral", "skipped")
@@ -292,6 +294,11 @@ def _running(repo: str, sha: str, run: Run) -> list[str]:
 
     Ruling 9 of #96: this is what the aggregate ``ci-ok`` waited for, a workflow
     queued or still running, whatever its checks are named.
+    Only GitHub Actions' suites count: the forge opens a suite on every push for
+    each installed app with checks access, and an app that never runs a check
+    leaves its suite queued for good (seen on pandoscope/meta: the Claude app's
+    and the runner provider's, each with no check run). Another app's check runs
+    still count one by one (``_states``).
     """
     suites = _pages(
         f"repos/{repo}/commits/{sha}/check-suites?per_page=100", "check_suites", run
@@ -301,6 +308,7 @@ def _running(repo: str, sha: str, run: Run) -> list[str]:
         if suite["status"] == "completed":
             continue
         app = suite.get("app")
-        name = app.get("name") if isinstance(app, dict) else None
-        running.append(f"suite {suite['id']} of {name or 'an app'} ({suite['status']})")
+        if not isinstance(app, dict) or app.get("slug") != ACTIONS_APP:
+            continue
+        running.append(f"suite {suite['id']} of {app.get('name')} ({suite['status']})")
     return running

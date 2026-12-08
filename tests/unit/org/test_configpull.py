@@ -174,6 +174,17 @@ def test_a_queued_suite_without_checks_yet_refuses() -> None:
     assert red == ["suite 9 of GitHub Actions (queued)"]
 
 
+def test_a_suite_of_another_app_left_queued_does_not_refuse() -> None:
+    """An installed app that never runs a check leaves its suite queued for good."""
+    run = checks([("lint", "success")], suites=[(1, "completed")])
+    idle = {"id": 3, "status": "queued", "app": {"slug": "claude", "name": "Claude"}}
+    suites = json.loads(run.answers[SUITES])
+    suites[0]["check_suites"].append(idle)
+    run.answers[SUITES] = json.dumps(suites)
+
+    assert unchecked(PULL, SHA, run=run) == (None, [])
+
+
 def test_a_red_check_and_a_running_suite_are_both_named() -> None:
     run = checks([("lint", "failure")], suites=[(5, "in_progress")])
 

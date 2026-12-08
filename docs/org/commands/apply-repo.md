@@ -32,14 +32,15 @@ The owner runs it at a terminal, from the branch of the config pull request, bef
    The command shows the plan, then the refusal, and exits 1, with or without a terminal.
 8. It writes nothing until the pull request's head is the config checked out,
    every check on that head is green,
-   and every check suite on that head has completed.
+   and every check suite of GitHub Actions on that head has completed.
    Each check run and each status counts, several of one name too.
    Three checks turn green only after `apply`, so they are left out:
    - `pandoscope snapshot`, the snapshot gate;
    - `merge approval`, since an approver approves the pull request after `apply`;
    - `ci-ok`, which is red while either of the other two is.
 
-   A check suite that is queued or in progress refuses, as a red check does.
+   A check suite of GitHub Actions that is queued or in progress refuses, as a red check does.
+   Other apps' suites are not waited for: an installed app that runs no check leaves its suite queued for good.
    A head with no check but these three refuses too, since nothing has tested the config.
    The [principal](../../glossary/principal.md) may override the red checks and the suites with `--force`.
    `--force` names each check and suite it overrode, and never reaches a reconciler.

@@ -112,7 +112,7 @@ and a changed update time is a `NOTE` too.
 - Every check on that head is green,
   except `pandoscope snapshot`, `merge approval` and `ci-ok`,
   which turn green only after `apply`.
-- Every check suite on that head has completed.
+- Every check suite of GitHub Actions on that head has completed.
 - The owner approves the plan at a terminal.
 
 The owner's approval at the terminal is the go for writing to the forge.
