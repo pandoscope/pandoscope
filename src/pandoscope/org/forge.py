@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 from pandoscope.org.plan import Repo
@@ -15,9 +16,16 @@ class CommandNotFound(RuntimeError):
     """The command a run names is not installed on this host."""
 
 
-def run(cmd: Sequence[str], cwd: Path | None = None) -> str:
+def run(
+    cmd: Sequence[str],
+    cwd: Path | None = None,
+    *,
+    env: Mapping[str, str] | None = None,
+) -> str:
     """
     Run ``cmd`` in ``cwd`` and return its stdout.
+
+    ``env`` is set over the process environment, as a token ``gh`` acts with.
 
     Raises RuntimeError naming the command, directory, exit code, stdout and stderr
     when the command exits non-zero,
@@ -25,7 +33,12 @@ def run(cmd: Sequence[str], cwd: Path | None = None) -> str:
     """
     try:
         done = subprocess.run(  # noqa: S603 - commands are built here, not from input
-            list(cmd), cwd=cwd, check=True, capture_output=True, text=True
+            list(cmd),
+            cwd=cwd,
+            check=True,
+            capture_output=True,
+            text=True,
+            env={**os.environ, **env} if env else None,
         )
     except FileNotFoundError as error:
         if error.filename != cmd[0]:

@@ -38,6 +38,8 @@ A command refuses a file that leaves one out,
 so no command reads a partial file as the whole **org**.
 The file also names the approvers,
 and under `agent` the login that the **org**'s agent sessions act as.
+For a new **org**, `pandoscope init org` writes the first file;
+for an **org** with repositories, `pandoscope init repo` writes it from the live listing.
 `pandoscope org plan` prints a first file to edit and commit:
 
 ```yaml
@@ -65,6 +67,13 @@ a tag, a branch or a commit of the template.
 `apply` **stamps** the repository at the commit that this ref resolves to.
 An entry without `template_ref` is **stamped** at the default ref of the installed `pandoscope`.
 `init repo` writes the ref into each new **stamped** entry.
+
+Above the repositories, the org section `org_settings` holds what the **org** holds as a whole:
+the forge plan and the protection of `main` chosen for it,
+the board, the release bot, the variables with their values and scopes,
+and the secrets by name and scope, never their values.
+The reconcilers' confs are generated from it before each run.
+[init-org.md](commands/init-org.md#what-init-org-writes) describes each key.
 
 A repository with `direct_pushes: true` takes direct pushes,
 so branch protection and the merge bot leave it out.
@@ -217,6 +226,19 @@ from a refusal on drift, or from a run with only notes.
 While the config pull request is open, that snapshot goes onto its branch.
 Once the config has merged, the snapshot goes into a pull request of its own,
 on a branch that follows the config repository's branch pattern.
+
+## The first setup of an org
+
+The **org** exists on the forge, and its owner runs the first setup:
+
+1. Run `pandoscope init org ORG --meta DIR` with a new directory.
+   It asks the forge plan and how `main` is protected,
+   writes the first `org.yml`, and lays out one empty file per secret in `DIR/.secrets`.
+   It names each file's path and purpose.
+2. Put each secret's material into its file.
+3. Run `pandoscope status org --meta DIR`.
+   It shows what `apply` would create and set, the secret files still empty,
+   and what the plan cannot hold, and changes nothing.
 
 `pandoscope org init` and `pandoscope org sync` work on the whole **org** at once.
 `org init` sets up a new **org**,

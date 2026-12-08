@@ -1,0 +1,308 @@
+"""``status org``: how a whole org stands; it changes nothing, anywhere (#96)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+
+from pandoscope.cli import build_parser
+from pandoscope.org import orgsnapshot
+from pandoscope.org.forge import run as local_git
+from pandoscope.org.member import uncommitted
+from pandoscope.org.orgverbs import run_init_org, run_status_org
+
+from .forgefake import ForgeExec, LiveRepo
+from .metafixture import ORG_YML, commit_all, make_meta
+from .orgfake import ORG_SECTION, OrgForge
+from .test_init_org import FLAGS
+from .test_init_org import parsed as init_parsed
+
+
+def parsed(meta: Path, *flags: str) -> argparse.Namespace:
+    return build_parser().parse_args(["status", "org", "--meta", str(meta), *flags])
+
+
+def tree(root: Path) -> dict[str, bytes]:
+    """Every file under ``root`` with its content: what a run must leave alone."""
+    return {
+        str(path.relative_to(root)): path.read_bytes()
+        for path in sorted(root.rglob("*"))
+        if path.is_file() and ".git" not in path.parts
+    }
+
+
+def fresh(tmp_path: Path, *flags: str) -> tuple[Path, OrgForge]:
+    """The directory ``init org`` wrote, before anything exists on the forge."""
+    meta, forge = tmp_path / "meta", OrgForge()
+    given = [*FLAGS, *flags]
+    assert run_init_org(init_parsed(meta, *given), run=forge, confirm=lambda: True) == 0
+    return meta, forge
+
+
+def status(
+    meta: Path, forge: OrgForge, capsys: pytest.CaptureFixture[str], *flags: str
+) -> tuple[int, list[str], ForgeExec]:
+    capsys.readouterr()
+    fake_exec = ForgeExec(forge)
+    code = run_status_org(
+        parsed(meta, *flags), run=forge, git=local_git, exec_=fake_exec
+    )
+    return code, capsys.readouterr().out.splitlines(), fake_exec
+
+
+def test_a_fresh_org_names_its_plan_first_and_what_apply_would_do(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, forge = fresh(tmp_path)
+    before = tree(meta)
+
+    code, lines, fake_exec = status(meta, forge, capsys)
+
+    assert code == 1
+    assert lines[0].startswith("acting as principal (gh); commits carry helper-bot")
+    assert lines[1].startswith(
+        "o: plan free; protection merge-bot (chosen for plan free)"
+    )
+    assert lines[1].endswith("grade: verified")
+    text = "\n".join(lines)
+    assert "OK       o plan: on plan free" in text
+    assert "OK       o protection: the merge-bot workflow protects main" in text
+    assert "CHANGE   o release bot: would create the GitHub App o-release-bot" in text
+    assert "CHANGE   o board: would create the board 'o'" in text
+    for name in ("meta", "lean", "session-memory", "waybill"):
+        assert f"CHANGE   o/{name} exists: would create" in text
+    assert "exists exists" not in text
+    assert fake_exec.calls == []
+    assert forge.writes() == []
+    assert tree(meta) == before
+
+
+def test_each_empty_secret_file_is_listed_once_by_path_and_directory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, forge = fresh(tmp_path)
+    (meta / ".secrets" / "PUSH_BLOCKLIST").write_text("a|b\n")
+
+    _, lines, _ = status(meta, forge, capsys)
+
+    secrets = meta / ".secrets"
+    for name in ("LABELS_TOKEN", "PROJECT_BOARD_TOKEN"):
+        said = [line for line in lines if name in line]
+        assert len(said) == 1, said
+        assert said[0].startswith(f"MISSING  o secrets {name}: file {name} is empty")
+        assert f"in the secrets directory {secrets};" in said[0]
+        assert f"put its material into {secrets / name}" in said[0]
+    assert "CHANGE   o secrets PUSH_BLOCKLIST: would set from" in "\n".join(lines)
+
+
+def test_rulesets_on_the_free_plan_with_private_repositories_are_unsupported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, forge = fresh(tmp_path)
+    text = (meta / "org.yml").read_text()
+    (meta / "org.yml").write_text(
+        text.replace("protection: merge-bot", "protection: rulesets")
+    )
+
+    code, lines, _ = status(meta, forge, capsys)
+
+    said = next(line for line in lines if line.startswith("MANUAL   o protection"))
+    assert "unsupported: protection rulesets needs rulesets on meta, lean," in said
+    assert "plan free holds none on a private repository" in said
+    assert code == 1
+
+
+def test_a_plan_other_than_the_recorded_one_asks_to_check_the_choice(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, forge = fresh(tmp_path)
+    forge.plan = "team"
+
+    _, lines, _ = status(meta, forge, capsys)
+
+    assert lines[1].startswith(
+        "o: plan team; protection merge-bot (chosen for plan free)"
+    )
+    said = next(line for line in lines if line.startswith("MANUAL   o plan"))
+    assert "o is on plan team" in said
+    assert "record plan team in org.yml" in said
+
+
+def config_checkout(tmp_path: Path, forge: OrgForge) -> Path:
+    """A committed config of org o, with the org section, and lean on the forge."""
+    meta = make_meta(tmp_path, ORG_YML.replace("repos:\n", ORG_SECTION + "repos:\n"))
+    forge.repos["lean"] = LiveRepo("lean", private=True, description="A trial project.")
+    forge.repos["lean"].branches = ["main"]
+    return meta
+
+
+def test_the_reconcilers_run_dry_with_confs_generated_outside_the_checkout(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = config_checkout(tmp_path, forge)
+    before = tree(meta)
+
+    _, _, fake_exec = status(meta, forge, capsys)
+
+    assert fake_exec.calls
+    for cmd, env in fake_exec.calls:
+        assert "--dry-run" in cmd
+        assert env["SYNC_REPOS"] == "only:lean"
+        conf = Path(env["SYNC_CREDENTIALS_CONF"])
+        assert meta not in conf.parents
+        assert not conf.exists()
+    assert tree(meta) == before
+    assert uncommitted(meta, local_git) == []
+    assert forge.writes() == []
+
+
+def test_drift_of_the_org_from_its_committed_snapshot_is_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = config_checkout(tmp_path, forge)
+    forge.org_variables["LABELS_SYNC_ENABLED"] = "true"
+    observed = orgsnapshot.take("o", forge)
+    orgsnapshot.write(meta, "o", observed, {"by": "apply", "at": "2026-12-08T10:00Z"})
+    commit_all(meta, "chore(snapshot): org o")
+    forge.org_variables["LABELS_SYNC_ENABLED"] = "false"
+    forge.org_variables["STRAY"] = "1"
+
+    code, lines, _ = status(meta, forge, capsys)
+
+    text = "\n".join(lines)
+    assert (
+        "DRIFT    o variables LABELS_SYNC_ENABLED:"
+        " the snapshot has true, live has false" in text
+    )
+    assert "NOTE     o variables STRAY: the snapshot has None, live has 1" in text
+    assert "MANUAL   o variables STRAY: on the forge, not declared in org.yml" in text
+    assert code == 1
+
+
+def test_another_of_gh_s_accounts_acts_with_its_own_token(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = config_checkout(tmp_path, forge)
+    forge.accounts = [("someone", True), ("principal", False)]
+    tokens: list[str] = []
+
+    def as_token(token: str) -> OrgForge:
+        tokens.append(token)
+        return forge
+
+    capsys.readouterr()
+    fake_exec = ForgeExec(forge)
+    run_status_org(
+        parsed(meta, "--as", "principal"),
+        run=forge,
+        git=local_git,
+        exec_=fake_exec,
+        as_token=as_token,
+    )
+
+    assert tokens == ["token-of-principal"]
+    assert capsys.readouterr().out.startswith("acting as principal (gh)")
+    token = "token-of-principal"  # noqa: S105 - the fake's stand-in token
+    assert all(env["GH_TOKEN"] == token for _, env in fake_exec.calls)
+
+
+def test_several_accounts_and_no_terminal_are_refused_naming_as(
+    tmp_path: Path,
+) -> None:
+    meta, forge = fresh(tmp_path)
+    forge.accounts = [("principal", True), ("someone", False)]
+
+    with pytest.raises(ValueError, match="pass --as LOGIN") as error:
+        run_status_org(parsed(meta), run=forge, git=local_git, exec_=ForgeExec(forge))
+
+    assert "principal (active), someone" in str(error.value)
+
+
+def test_a_token_without_the_scopes_is_refused_with_the_remedy(tmp_path: Path) -> None:
+    meta, forge = fresh(tmp_path)
+    forge.scopes = ["repo"]
+
+    with pytest.raises(ValueError, match="lacks admin:org") as error:
+        run_status_org(parsed(meta), run=forge, git=local_git, exec_=ForgeExec(forge))
+
+    assert "gh auth refresh -h github.com -s admin:org" in str(error.value)
+
+
+def test_a_refused_read_of_the_org_is_unread_and_not_verified(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, forge = fresh(tmp_path)
+    forge.refused_org = {"actions/secrets"}
+
+    code, lines, _ = status(meta, forge, capsys)
+
+    assert "not read: secrets" in lines[1]
+    assert lines[1].endswith("grade: not verified")
+    assert code == 1
+
+
+def test_json_prints_one_record_per_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, forge = fresh(tmp_path)
+
+    _, lines, _ = status(meta, forge, capsys, "--json")
+
+    records = [json.loads(line) for line in lines]
+    assert records[0]["text"].startswith("acting as principal")
+    assert {record["who"] for record in records} >= {"owner", "nobody"}
+
+
+def test_a_failed_read_after_the_checks_is_one_error_line(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, forge = fresh(tmp_path)
+    calls: list[Sequence[str]] = []
+
+    def failing(cmd: Sequence[str], cwd: Path | None = None) -> str:
+        calls.append(cmd)
+        if "orgs/o/repos?per_page=100" in cmd:
+            msg = "command failed (exit 1): gh api orgs/o/repos"
+            msg += "\nstderr: Server Error (HTTP 500)"
+            raise RuntimeError(msg)
+        return forge(cmd, cwd)
+
+    with pytest.raises(RuntimeError) as error:
+        run_status_org(parsed(meta), run=failing, git=local_git, exec_=ForgeExec(forge))
+
+    assert str(error.value) == (
+        "gh api orgs/o/repos was refused: Server Error (HTTP 500);"
+        " act as an owner of o with a token that may read it"
+    )
+
+
+def test_an_org_file_without_its_org_section_points_at_init_org(tmp_path: Path) -> None:
+    meta = make_meta(tmp_path)
+
+    with pytest.raises(ValueError, match="has no org_settings"):
+        run_status_org(parsed(meta), run=OrgForge(), git=local_git)
+
+
+def test_an_installed_but_unrecorded_release_bot_is_manual_and_its_key_not_extra(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The trial of #96: the old `org release-bot` had made the app and its key."""
+    meta, forge = fresh(tmp_path)
+    forge.apps = ["o-release-bot"]
+    forge.org_secrets["RELEASE_BOT_PRIVATE_KEY"] = "2026-12-08T00:00:00Z"
+
+    _, lines, _ = status(meta, forge, capsys)
+
+    text = "\n".join(lines)
+    bot = [line for line in lines if " release bot:" in line]
+    assert len(bot) == 1, bot
+    assert bot[0].startswith("MANUAL   o release bot: the GitHub App o-release-bot")
+    assert "would create" not in bot[0]
+    assert "RELEASE_BOT_PRIVATE_KEY: on the forge, not declared" not in text

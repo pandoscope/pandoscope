@@ -15,6 +15,7 @@ from typing import Any
 
 import yaml
 
+from pandoscope.org.orgsection import SECTION_KEY, OrgSection, parse_section
 from pandoscope.org.plan import STORES, Repo, _project_answers, _store_answers
 
 KINDS = ("code", "docs", "store", "plain")
@@ -24,7 +25,7 @@ LOGIN = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}")
 # A tag, branch or commit as git names it: no option, no space, no revision syntax.
 TEMPLATE_REF = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9_/-]|\.(?!\.)){0,199}")
 # The keys each kind of file and each entry may hold; any other is a typo.
-ORG_FILE_KEYS = ("org", "agent", "approvers", "repos")
+ORG_FILE_KEYS = ("org", "agent", "approvers", SECTION_KEY, "repos")
 REPO_FILE_KEYS = ("owner", "agent", "approvers", "repo")
 ENTRY_KEYS = (
     "name",
@@ -96,6 +97,8 @@ def read_plan(path: Path, org: str) -> list[Repo]:
     - ``approvers``: the human logins whose Approve satisfies the merge gate.
       Each must be a forge login.
     - ``repos``: one entry per repo.
+    - ``org_settings``, optional: the org section, as ``orgsection.parse_section``
+      reads it.
 
     and these fields from each entry:
 
@@ -133,6 +136,8 @@ def read_plan(path: Path, org: str) -> list[Repo]:
         msg = f"plan file {path} is for org={data['org']!r}, not org={org!r}"
         raise ValueError(msg)
     gate = _gate(path, data["approvers"])
+    if SECTION_KEY in data:
+        parse_section(path, data[SECTION_KEY])
     entries = data["repos"]
     if not isinstance(entries, list):
         msg = f"plan file {path} has repos={entries!r}; expected a list of entries"
@@ -147,6 +152,19 @@ def read_plan(path: Path, org: str) -> list[Repo]:
         msg = f"plan file {path} names repos more than once: {twins}"
         raise ValueError(msg)
     return [_repo(org, entry, gate) for entry in entries]
+
+
+def read_section(path: Path) -> OrgSection | None:
+    """
+    Return the org section of the org file at ``path``; None when it has none.
+
+    Raises ValueError as ``orgsection.parse_section`` does,
+    and for a file that does not parse.
+    """
+    data = _load(path)
+    if not isinstance(data, dict) or SECTION_KEY not in data:
+        return None
+    return parse_section(path, data[SECTION_KEY])
 
 
 def read_own_entries(path: Path, org: str) -> dict[str, Repo]:
@@ -357,12 +375,13 @@ def render_plan(org: str, approvers: list[str], plan: list[Repo]) -> str:
     data = {
         "org": org,
         "approvers": approvers,
-        "repos": [_entry(repo) for repo in plan],
+        "repos": [entry_data(repo) for repo in plan],
     }
     return yaml.safe_dump(data, sort_keys=False, width=100)
 
 
-def _entry(repo: Repo) -> dict[str, Any]:
+def entry_data(repo: Repo) -> dict[str, Any]:
+    """Return ``repo`` as an entry ``read_plan`` reads, optional fields left out."""
     entry: dict[str, Any] = {"name": repo.name}
     subtemplate = repo.answers.get("agentic_subtemplate")
     if not repo.stamped:
@@ -381,4 +400,6 @@ def _entry(repo: Repo) -> dict[str, Any]:
         entry["private"] = False
     if repo.direct_pushes:
         entry["direct_pushes"] = True
+    if repo.template_ref:
+        entry["template_ref"] = repo.template_ref
     return entry
