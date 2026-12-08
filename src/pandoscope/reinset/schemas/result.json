@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pandoscope.dev/schemas/result.json",
+  "title": "Waybill result",
+  "description": "The result of one order's session, results/<order id>.json on the order's branch in the waybill, beside orders/<order id>.yml (pandoscope#120, pandoscope#54). One schema for every worker role. Every result holds the fields that the driver writes at session start (pandoscope/skills#319). A result whose state is not `incomplete` adds the tickets read and the discoveries. A complete reviewer result adds the fields the review driver's schema requires (pandoscope/skills, original/thread-ledger/review/findings.schema.json). A complete implementer result on an order with `pass: fix` adds a disposition per finding. A top-level field the schema does not name is allowed, so the result can grow (decision 64).",
+  "type": "object",
+  "required": ["order_id", "role", "session_id", "checkouts", "state"],
+  "properties": {
+    "order_id": {"$ref": "order.json#/properties/id", "description": "the id of the order, the name of its order file"},
+    "role": {"$ref": "order.json#/properties/role", "description": "the worker role the order names"},
+    "session_id": {"type": "string", "pattern": "^session_[A-Za-z0-9_]+$", "description": "the session's id, as the session tools take it"},
+    "session_url": {"type": "string", "pattern": "^https://claude\\.ai/code/session_[A-Za-z0-9_]+$", "description": "the session's link; optional, as the driver of pandoscope/skills#319 writes none"},
+    "checkouts": {"type": "array", "items": {"$ref": "#/$defs/checkout"}, "description": "each checkout of the session"},
+    "state": {"enum": ["incomplete", "complete", "failed", "blocked"], "description": "`incomplete` until the session ends (decisions 58, 78)"},
+    "tickets_read": {"type": "array", "items": {"$ref": "order.json#/$defs/ticket"}, "description": "the tickets the worker read, as `owner/repo#n` (decision 49)"},
+    "discoveries": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "work outside the task: a ticket as `owner/repo#n`, or the discovery as text (decisions 80, 81); empty when there is none"},
+    "pr": {"$ref": "#/$defs/pr"},
+    "head": {"$ref": "#/$defs/head"},
+    "pass": {"$ref": "#/$defs/pass"},
+    "model_tier": {"$ref": "#/$defs/model_tier"},
+    "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}, "description": "a review's findings, worst first; empty when nothing was found"},
+    "dispositions": {"type": "array", "items": {"$ref": "#/$defs/disposition"}, "description": "a fix's answer to each finding it was given (decisions 72, 74)"}
+  },
+  "allOf": [
+    {
+      "if": {"required": ["state"], "properties": {"state": {"enum": ["complete", "failed", "blocked"]}}},
+      "then": {"required": ["tickets_read", "discoveries"]}
+    },
+    {
+      "if": {"required": ["role", "state"], "properties": {"role": {"const": "reviewer"}, "state": {"const": "complete"}}},
+      "then": {"required": ["pr", "head", "pass", "model_tier", "findings"]}
+    },
+    {
+      "if": {"required": ["role", "state", "pass"], "properties": {"role": {"const": "implementer"}, "state": {"const": "complete"}, "pass": {"const": "fix"}}},
+      "then": {"required": ["dispositions"]}
+    }
+  ],
+  "$defs": {
+    "commit": {"type": "string", "pattern": "^[0-9a-f]{7,40}$"},
+    "checkout": {
+      "type": "object",
+      "required": ["repository", "commit"],
+      "properties": {
+        "repository": {"type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$", "description": "the checkout's repository, as `owner/repo`"},
+        "commit": {"$ref": "#/$defs/commit", "description": "the commit the checkout stands on"}
+      }
+    },
+    "disposition": {
+      "type": "object",
+      "required": ["finding", "disposition"],
+      "properties": {
+        "finding": {"type": "integer", "minimum": 0, "description": "the position of the finding in the findings the worker was given, counted from 0"},
+        "disposition": {"enum": ["addressed", "declined"]},
+        "commit": {"$ref": "#/$defs/commit", "description": "the commit that fixes the finding"},
+        "reason": {"type": "string", "minLength": 1, "description": "why the finding is declined"}
+      },
+      "allOf": [
+        {
+          "if": {"required": ["disposition"], "properties": {"disposition": {"const": "addressed"}}},
+          "then": {"required": ["commit"]}
+        },
+        {
+          "if": {"required": ["disposition"], "properties": {"disposition": {"const": "declined"}}},
+          "then": {"required": ["reason"]}
+        }
+      ]
+    },
+    "pr": {"type": "string", "pattern": "^[\\w.-]+/[\\w.-]+#\\d+$", "description": "the pull request, as `owner/repo#n`"},
+    "head": {"type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "the head commit sha that was reviewed"},
+    "pass": {"type": "string", "pattern": "^[a-z0-9-]+$", "description": "the review pass the order names"},
+    "model_tier": {"type": "string", "pattern": "^[a-z0-9-]+$", "description": "the order's model_tier label, copied as given"},
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "line", "rule", "input", "finding_basis", "confidence", "finding"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1, "description": "the path in the pull request"},
+        "line": {"type": "integer", "minimum": 1, "description": "the line, at the head commit"},
+        "rule": {"type": "string", "minLength": 10, "description": "the sentence the finding violates, quoted verbatim"},
+        "input": {"type": "string", "minLength": 1, "description": "the input that shows the departure"},
+        "finding_basis": {"enum": ["decided", "judged"], "description": "`decided` when the rule settles the case, `judged` when the finding is the reviewer's reading"},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 100, "description": "confidence, 0 to 100"},
+        "finding": {"type": "string", "minLength": 1, "description": "the departure, in one sentence"}
+      }
+    }
+  }
+}

@@ -103,12 +103,10 @@ def fields(violations: list[str]) -> list[str]:
     return [violation.split(":", 1)[0] for violation in violations]
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_start_file_of_the_driver_passes() -> None:
     assert validate_result(START) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_start_file_with_the_sessions_link_passes() -> None:
     # pandoscope/skills#319 names the link among the start fields;
     # the driver it merged writes none.
@@ -116,13 +114,11 @@ def test_a_start_file_with_the_sessions_link_passes() -> None:
     assert validate_result(start) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_sessions_link_that_is_no_link_to_the_session_fails() -> None:
     start = {**START, "session_url": "https://example.com/x"}
     assert fields(validate_result(start)) == ["session_url"]
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     "field", ["order_id", "role", "session_id", "checkouts", "state"]
 )
@@ -133,7 +129,6 @@ def test_a_start_file_without_a_start_field_fails_naming_it(field: str) -> None:
     assert f"'{field}' is a required property" in violations[0]
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -146,21 +141,18 @@ def test_a_start_field_out_of_form_fails_naming_it(field: str, value: str) -> No
     assert fields(validate_result({**START, field: value})) == [field]
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("state", ["done", "", "Complete"])
 def test_a_state_outside_the_four_fails_naming_the_field(state: str) -> None:
     violations = validate_result({**START, "state": state})
     assert fields(violations) == ["state"]
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("state", ["complete", "failed", "blocked"])
 def test_each_end_state_passes_with_the_fields_of_a_done_result(state: str) -> None:
     result = {**START, "state": state, **EVERY_RESULT_DONE}
     assert validate_result(result) == []
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("state", ["complete", "failed", "blocked"])
 @pytest.mark.parametrize("field", ["tickets_read", "discoveries"])
 def test_an_ended_result_without_a_done_field_fails_naming_it(
@@ -171,7 +163,6 @@ def test_an_ended_result_without_a_done_field_fails_naming_it(
     assert fields(validate_result(result)) == [field]
 
 
-@pytest.mark.xfail(strict=True)
 def test_discoveries_take_a_ticket_or_text() -> None:
     result = {
         **START,
@@ -182,7 +173,6 @@ def test_discoveries_take_a_ticket_or_text() -> None:
     assert validate_result(result) == []
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("field", "items"),
     [
@@ -197,20 +187,17 @@ def test_a_done_field_item_out_of_form_fails_naming_it(
     assert fields(validate_result(result)) == [f"{field}/0"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_checkout_without_its_commit_fails_naming_it() -> None:
     start = {**START, "checkouts": [{"repository": "pandoscope/waybill"}]}
     assert fields(validate_result(start)) == ["checkouts/0/commit"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_complete_reviewer_result_without_findings_fails() -> None:
     result = reviewer_result()
     del result["findings"]
     assert fields(validate_result(result)) == ["findings"]
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("field", ["pr", "head", "pass", "model_tier"])
 def test_a_complete_reviewer_result_without_a_review_field_fails(field: str) -> None:
     result = reviewer_result()
@@ -218,7 +205,6 @@ def test_a_complete_reviewer_result_without_a_review_field_fails(field: str) -> 
     assert fields(validate_result(result)) == [field]
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("state", ["incomplete", "failed", "blocked"])
 def test_a_reviewer_result_not_complete_needs_no_findings(state: str) -> None:
     result = {**START, "role": "reviewer", "state": state}
@@ -235,7 +221,6 @@ def test_the_driver_results_pass_the_drivers_schema(
     jsonschema.Draft202012Validator(DRIVER_SCHEMA).validate(driver_result)
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("driver_result", DRIVER_RESULTS)
 def test_a_driver_result_passes_with_the_fields_of_every_result(
     driver_result: dict[str, Any],
@@ -250,7 +235,6 @@ def test_a_driver_result_passes_with_the_fields_of_every_result(
     assert validate_result(result) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_finding_has_the_fields_the_drivers_schema_gives_it() -> None:
     schema = json.loads(SCHEMA_PATH.read_text())
     driver = DRIVER_SCHEMA["properties"]
@@ -259,14 +243,12 @@ def test_a_finding_has_the_fields_the_drivers_schema_gives_it() -> None:
         assert schema["$defs"][field] == driver[field], field
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_finding_without_a_driver_field_fails_naming_it() -> None:
     finding = {key: value for key, value in FINDING.items() if key != "rule"}
     result = reviewer_result(findings=[finding])
     assert fields(validate_result(result)) == ["findings/0/rule"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_fix_result_with_both_dispositions_passes() -> None:
     result = fix_result(
         [
@@ -277,19 +259,16 @@ def test_a_fix_result_with_both_dispositions_passes() -> None:
     assert validate_result(result) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_addressed_disposition_without_a_commit_fails() -> None:
     result = fix_result([{"finding": 0, "disposition": "addressed"}])
     assert fields(validate_result(result)) == ["dispositions/0/commit"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_declined_disposition_without_a_reason_fails() -> None:
     result = fix_result([{"finding": 0, "disposition": "declined"}])
     assert fields(validate_result(result)) == ["dispositions/0/reason"]
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     "entry",
     [
@@ -302,32 +281,27 @@ def test_a_disposition_out_of_form_fails(entry: dict[str, Any]) -> None:
     assert validate_result(fix_result([entry])) != []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_complete_fix_result_without_dispositions_fails() -> None:
     result = fix_result([])
     del result["dispositions"]
     assert fields(validate_result(result)) == ["dispositions"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_complete_build_result_needs_no_dispositions() -> None:
     result = {**START, "pass": "build", "state": "complete", **EVERY_RESULT_DONE}
     assert validate_result(result) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_top_level_field_the_schema_does_not_name_passes() -> None:
     assert validate_result({**START, "suggested_fix": {"any": "shape"}}) == []
     assert validate_result(reviewer_result(next_order="review_prose_opus")) == []
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("data", [[], "result", None, 3])
 def test_a_result_that_is_no_object_fails(data: Any) -> None:
     assert validate_result(data) == ["result: the result is not a JSON object"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_every_failure_is_named() -> None:
     start = {key: value for key, value in START.items() if key != "session_id"}
     start["state"] = "done"

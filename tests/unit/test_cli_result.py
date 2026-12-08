@@ -36,7 +36,6 @@ def write(folder: Path, name: str, data: Any) -> Path:
     return path
 
 
-@pytest.mark.xfail(strict=True)
 def test_result_check_passes_a_valid_start_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -45,7 +44,6 @@ def test_result_check_passes_a_valid_start_file(
     assert capsys.readouterr().out == f"{path}: ok\n"
 
 
-@pytest.mark.xfail(strict=True)
 def test_result_check_names_each_failing_file_and_its_fields(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -67,7 +65,6 @@ def test_result_check_names_each_failing_file_and_its_fields(
     assert failing_state[0].startswith(f"{bad_state}: state: ")
 
 
-@pytest.mark.xfail(strict=True)
 def test_result_check_exits_non_zero_when_the_last_file_alone_fails(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -78,7 +75,6 @@ def test_result_check_exits_non_zero_when_the_last_file_alone_fails(
     assert f"{bad}: role: " in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("content", "reason"),
     [("{not json", "Expecting property name"), (None, "No such file")],
@@ -98,7 +94,6 @@ def test_result_check_names_a_file_it_cannot_read(
     assert reason in out
 
 
-@pytest.mark.xfail(strict=True)
 def test_result_check_fails_a_file_that_holds_no_object(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

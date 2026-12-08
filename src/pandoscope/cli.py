@@ -37,6 +37,7 @@ from pandoscope.reinset.order import (
     load_shortcodes,
     validate_order,
 )
+from pandoscope.reinset.result import run_result_check
 from pandoscope.reinset.role import RoleRefused
 from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp
 
@@ -519,15 +520,6 @@ def run_order_check(files: list[str]) -> int:
         else:
             print(f"{path}: ok")
     return 1 if failed else 0
-
-
-def run_result_check(files: list[str]) -> int:
-    """
-    Validate each result file. Print every violation. Return 1 when any file fails.
-
-    Each file is ``<waybill>/results/<order id>.json``.
-    """
-    raise NotImplementedError
 
 
 def run_compose(session_root: str | None) -> Composition:
