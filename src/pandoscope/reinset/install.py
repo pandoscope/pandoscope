@@ -42,7 +42,9 @@ class InstallReport:
     taken_over: list[dict[str, str]] = field(default_factory=list)
 
 
-def _layers(name: str, session_root: Path, repos: list[dict[str, Any]]) -> list[Path]:
+def skill_layers(
+    name: str, session_root: Path, repos: list[dict[str, Any]]
+) -> list[Path]:
     """Candidate source directories for ``name``, highest precedence first."""
     layers = [session_root / META_OVERRIDE / name]
     clones = [Path(repo["path"]) for repo in repos]
@@ -59,7 +61,7 @@ def find_skill(
     name: str, session_root: Path, repos: list[dict[str, Any]]
 ) -> Path | None:
     """Return the source directory for ``name``, or None when no layer has it."""
-    for candidate in _layers(name, session_root, repos):
+    for candidate in skill_layers(name, session_root, repos):
         if (candidate / "SKILL.md").is_file():
             return candidate
     return None
@@ -136,7 +138,9 @@ def _install_skills(
     for name in wanted:
         source = find_skill(name, session_root, repos)
         if source is None:
-            searched = ", ".join(str(p) for p in _layers(name, session_root, repos))
+            searched = ", ".join(
+                str(p) for p in skill_layers(name, session_root, repos)
+            )
             report.errors.append(f"skill {name!r} has no source; searched {searched}")
             continue
         target = skills_dir / name

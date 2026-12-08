@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 from pandoscope.reinset.compose import Composition, compose, declare
+from pandoscope.reinset.detect import detect
 from pandoscope.reinset.restore import RestoreError, restore_skill
 from pandoscope.reinset.role import RoleRefused
 
@@ -58,6 +59,14 @@ def add_compose_parser(
             "composer's marker (pandoscope#127)"
         ),
     )
+    restore_parser.add_argument(
+        "--session-root",
+        default=None,
+        help=(
+            "directory holding the session's clones, whose skill sources the "
+            "backup must match (default: $SESSION_ROOT, else .)"
+        ),
+    )
     restore_parser.add_argument("backup", help="the backup of the composed directory")
 
 
@@ -105,16 +114,20 @@ def run_declare(
     return declare(role, os.environ, root, Path.home(), path_dirs, force=force)
 
 
-def run_restore(backup: str) -> int:
+def run_restore(backup: str, session_root: str | None = None) -> int:
     """
     Restore the composed skill directory ``backup`` under the home directory.
 
+    ``session_root`` resolves as in ``run_compose``;
+    the backup must match a skill source of its clones.
     Prints what changed and returns 0.
     Prints the refusal and returns 2 when ``backup`` is no composed directory.
     """
     source = Path(backup)
+    root, path_dirs = _session(session_root)
+    repos = detect(os.environ, root, Path.home(), path_dirs)["repos"]
     try:
-        restored = restore_skill(source, Path.home())
+        restored = restore_skill(source, Path.home(), root, repos)
     except RestoreError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

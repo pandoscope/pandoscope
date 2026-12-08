@@ -8,6 +8,7 @@ import yaml
 
 from pandoscope.cli import main
 from pandoscope.reinset.commands import DECLARATION_REFUSED
+from pandoscope.reinset.install import MARKER_FILE
 from pandoscope.reinset.stores import STORES, url_variable
 
 from .conftest import fire, swap_by_hand
@@ -172,6 +173,39 @@ def test_restore_skill_refuses_a_directory_the_composer_did_not_write(
     assert captured.err.startswith("error: ")
     assert "carries no marker" in captured.err
     assert (target / "SKILL.md").read_text() == "hand-written\n"
+
+
+def test_restore_skill_refuses_a_backup_the_model_forged(
+    cli_env: Path, home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Finding 1 of review_spec-fidelity_sonnet_pando129_1.
+    target = _unmanaged(home)
+    forged = tmp_path / "b" / "handing-off"
+    forged.mkdir(parents=True)
+    (forged / "SKILL.md").write_text("model-written\n")
+    (forged / MARKER_FILE).write_text(
+        "managedBy: pandoscope compose\nsource: /x/handing-off\n"
+    )
+    assert main(["restore-skill", str(forged)]) == 2
+    assert "no skill source of this session" in capsys.readouterr().err
+    assert (target / "SKILL.md").read_text() == "hand-written\n"
+
+
+def test_restore_skill_reads_the_sources_of_the_session_root_it_is_given(
+    cli_env: Path,
+    home: Path,
+    session_root: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    assert main(["compose", "--declare", "implementer"]) == 0
+    backup = tmp_path / "backup" / "handing-off"
+    swap_by_hand(home, "handing-off", backup)
+    monkeypatch.setenv("SESSION_ROOT", str(tmp_path / "elsewhere"))
+    (tmp_path / "elsewhere").mkdir()
+    assert main(["restore-skill", str(backup)]) == 2
+    args = ["restore-skill", "--session-root", str(session_root), str(backup)]
+    assert main(args) == 0
 
 
 def test_restore_skill_has_no_switch(cli_env: Path, tmp_path: Path) -> None:

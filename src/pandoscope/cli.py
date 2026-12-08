@@ -364,7 +364,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "compose":
         return run_compose_command(args)
     if args.command == "restore-skill":
-        return run_restore(args.backup)
+        return run_restore(args.backup, args.session_root)
     if args.command == "order":
         return run_order_check(args.files)
     if args.command in ("init", "status", "apply"):

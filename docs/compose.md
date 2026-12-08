@@ -105,6 +105,11 @@ Two ways lead back without a new session:
   to `~/.claude/skills/<name>`.
   The backup must carry the composer's marker,
   and the marker's source names the skill.
+  That source must be one the composer searches for the skill in this session,
+  and the backup must match it file for file, the marker aside,
+  so the command installs nothing that the session's sources do not hold.
+  A backup that differs from its source needs the principal's safety switch.
+  `--session-root` names the session's clones, as for `pandoscope compose`.
   The command composes nothing, so the session still has no role:
   the principal sends the role line again, or the next SessionStart composes the role.
 - **The principal's safety switch.**
