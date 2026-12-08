@@ -9,7 +9,7 @@ a run that cannot read live is graded from the snapshot.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -145,8 +145,45 @@ def _against_live(
 
     Raises what the reads raise.
     """
-    committed = snapshot.committed(member.meta, member.repo.name, git)
-    live = snapshot.take(member.org, member.repo.name, run)
+    records = repo_records(
+        member, conf, login, run=run, git=git, exec_=exec_, workdir=workdir
+    )
+    not_read = not_read_names(member, records)
+    if not_read:
+        # Ruling 1 of #75 (2026-11-30): a partly read run is not verified.
+        grade = f"not read: {', '.join(not_read)}; grade: {NOT_VERIFIED}"
+        return Report(NOT_VERIFIED, f"{head}; {grade}", records)
+    return Report(VERIFIED, f"{head}; grade: {VERIFIED}", records)
+
+
+def repo_records(
+    member: Member,
+    conf: OrgConf,
+    login: str,
+    *,
+    run: Run,
+    git: Run,
+    exec_: Exec,
+    workdir: Path,
+    env: Mapping[str, str] | None = None,
+    in_git: bool = True,
+    secrets_once: bool = False,
+    reconcile: StepReport | None = None,
+) -> list[Record]:
+    """
+    Return the records of ``member`` against live, read as ``login``.
+
+    The drift of live from the committed snapshot, then what ``apply`` would do.
+    ``conf`` and ``env`` are the confs the reconcilers run with
+    (None: meta's own, ``plan``); ``in_git`` False reads no committed snapshot,
+    for a config not committed yet; ``secrets_once`` leaves out each secret
+    file a reconcile needs, for a caller that reports them once for the org;
+    ``reconcile`` is reported in place of a reconcile that cannot run.
+    Raises what the reads raise.
+    """
+    name = member.repo.name
+    committed = snapshot.committed(member.meta, name, git) if in_git else None
+    live = snapshot.take(member.org, name, run)
     records: list[Record] = []
     if not live["present"] and not (committed and committed.get("present")):
         why = forge.unseen(member.org, login, run)
@@ -167,7 +204,16 @@ def _against_live(
         records += drift_records(conf, member, found)
         records += secret_notes(conf, member, live)
     records += _newer_snapshot(member, committed)
-    reports = plan(member, run=run, exec_=exec_, workdir=workdir)
+    reports = plan(
+        member,
+        run=run,
+        exec_=exec_,
+        workdir=workdir,
+        conf=conf,
+        env=env,
+        secrets_once=secrets_once,
+        reconcile=reconcile,
+    )
     planned = from_steps(member.full, reports, planned=True)
     if records and records[0].text.startswith("absent in the snapshot"):
         # Section 5 of the #86 review: the first record said it; say it once.
@@ -177,13 +223,7 @@ def _against_live(
             else record
             for record in planned
         ]
-    records += planned
-    not_read = _not_read(member, records)
-    if not_read:
-        # Ruling 1 of #75 (2026-11-30): a partly read run is not verified.
-        grade = f"not read: {', '.join(not_read)}; grade: {NOT_VERIFIED}"
-        return Report(NOT_VERIFIED, f"{head}; {grade}", records)
-    return Report(VERIFIED, f"{head}; grade: {VERIFIED}", records)
+    return records + planned
 
 
 def _newer_snapshot(member: Member, committed: dict[str, Any] | None) -> list[Record]:
@@ -209,7 +249,7 @@ def _newer_snapshot(member: Member, committed: dict[str, Any] | None) -> list[Re
     return [Record(f"{member.full} snapshot", "INFO", text)]
 
 
-def _not_read(member: Member, records: list[Record]) -> list[str]:
+def not_read_names(member: Member, records: list[Record]) -> list[str]:
     """
     Name what the run could not read: each section, and each reconciler.
 
@@ -228,17 +268,38 @@ def _not_read(member: Member, records: list[Record]) -> list[str]:
     return names
 
 
-def plan(member: Member, *, run: Run, exec_: Exec, workdir: Path) -> list[StepReport]:
+def plan(
+    member: Member,
+    *,
+    run: Run,
+    exec_: Exec,
+    workdir: Path,
+    conf: OrgConf | None = None,
+    env: Mapping[str, str] | None = None,
+    secrets_once: bool = False,
+    reconcile: StepReport | None = None,
+) -> list[StepReport]:
     """
     Return what ``apply`` would do for ``member``: the per-repo steps as a dry run.
 
     A stamp is planned at the entry's template ref (``Repo.stamp_ref``).
+    ``conf`` and ``env`` are the confs the reconcilers run with; None for both
+    runs them with meta's own. ``secrets_once`` leaves the secret files
+    out of what the reconcile needs. ``reconcile`` is reported in place of a
+    reconcile that cannot run.
 
     The reconcile is meta's own, narrowed to the repository;
     the check runs on a repository that exists.
     Raises what ``repo_steps`` raises.
     """
-    conf = own_conf(member.meta, member.org)
+    conf = conf or own_conf(member.meta, member.org)
+    needed = needs(
+        member.meta,
+        conf,
+        lambda entry: holds_rulesets(member.org, entry, run),
+    )
+    if secrets_once:
+        needed = _without_secrets(needed)
     return repo_steps(
         member.org,
         member.repo,
@@ -246,23 +307,30 @@ def plan(member: Member, *, run: Run, exec_: Exec, workdir: Path) -> list[StepRe
         run=run,
         stamp=_no_stamp,
         template_ref=member.repo.stamp_ref,
-        reconcile=reconcile_step(
+        reconcile=reconcile
+        or reconcile_step(
             member.org,
             member.meta,
             conf,
             dry_run=True,
             exec_=exec_,
             limited=lambda entry: plan_settings(member.org, entry, run),
+            env=env,
         ),
         check=lambda entry: check_repo(member.org, entry, member.agent, run),
         dry_run=True,
-        reconcile_needs=needs(
-            member.meta,
-            conf,
-            lambda entry: holds_rulesets(member.org, entry, run),
-        ),
+        reconcile_needs=needed,
         check_needs=lambda entry: _check_needs(member, entry, run),
     )
+
+
+def _without_secrets(
+    needed: Callable[[Repo], list[str]],
+) -> Callable[[Repo], list[str]]:
+    """Return ``needed`` without its ``needs <secret file>`` lines."""
+    return lambda entry: [
+        line for line in needed(entry) if not line.startswith("needs ")
+    ]
 
 
 def _check_needs(member: Member, entry: Repo, run: Run) -> list[str]:

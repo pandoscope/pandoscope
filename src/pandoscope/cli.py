@@ -16,6 +16,12 @@ from pandoscope.org.command import (
     run_org_release_bot,
     run_org_sync,
 )
+from pandoscope.org.orgverbs import (
+    add_init_org_parser,
+    add_status_org_parser,
+    run_init_org,
+    run_status_org,
+)
 from pandoscope.org.verbs import (
     add_snapshot_parser,
     run_apply_repo,
@@ -157,6 +163,7 @@ def add_verb_parsers(
         help="the template ref the entry names, which apply stamps at:"
         f" a tag, branch or commit (default: {TEMPLATE_REF})",
     )
+    add_init_org_parser(init_sub)
     for verb, help_text in (
         ("status", "how a member repository stands; changes nothing"),
         ("apply", "bring a member repository to its config on the forge"),
@@ -181,6 +188,7 @@ def add_verb_parsers(
         )
         if verb == "status":
             add_snapshot_parser(verb_sub)
+            add_status_org_parser(verb_sub)
         if verb == "apply":
             repo.add_argument(
                 "--force",
@@ -436,8 +444,12 @@ def run_verb(args: argparse.Namespace) -> int:
 
     Returns its exit code. Raises ValueError for refused input.
     """
+    if args.command == "init" and args.kind == "org":
+        return run_init_org(args)
     if args.command == "init":
         return run_init_repo(args)
+    if args.command == "status" and args.kind == "org":
+        return run_status_org(args)
     if args.command == "status" and args.kind == "snapshot":
         return run_status_snapshot(args)
     if args.command == "status":

@@ -10,7 +10,7 @@ A secret that exists is left alone: the credentials sync never gets ``--force``.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from pandoscope.org.checks import PLAN_SETTINGS, setting_limit
@@ -72,9 +72,13 @@ def reconcile_own(
     *,
     dry_run: bool,
     exec_: Exec = run_script,
+    env: Mapping[str, str] | None = None,
 ) -> list[Outcome]:
     """
     Run meta's reconcilers with their own confs for ``owner/repo`` only.
+
+    ``env`` is set besides the narrowing: the confs generated from the org file
+    and the account a run acts as (``status org``); None runs with meta's own confs.
 
     Returns one outcome per reconciler, with its DRIFT, MANUAL, FIXED
     and UNREAD lines.
@@ -85,7 +89,7 @@ def reconcile_own(
     than 0 or 1.
     """
     require_narrowing(meta)
-    env = {"SYNC_REPOS": f"only:{repo.name}"}
+    env = {**(env or {}), "SYNC_REPOS": f"only:{repo.name}"}
     mode = ["--dry-run"] if dry_run else []
     outcomes = []
     for name, script in SCRIPTS:
@@ -142,6 +146,7 @@ def reconcile_step(
     dry_run: bool,
     exec_: Exec = run_script,
     limited: Callable[[Repo], list[str]] = lambda repo: [],
+    env: Mapping[str, str] | None = None,
 ) -> Callable[[Repo], StepReport]:
     """
     Return the reconcile step: ``reconcile_own``, reported, with ``undeclared_traits``.
@@ -150,10 +155,13 @@ def reconcile_step(
     A dry run's collaborators sync with nothing to change says so, with its rule.
     ``limited`` names the settings the org's plan does not apply on a repository
     (``checks.plan_settings``): a line that sets one is a NOTE of the plan's limit.
+    ``env`` goes to ``reconcile_own``.
     """
 
     def step(repo: Repo) -> StepReport:
-        outcomes = reconcile_own(owner, repo, meta, dry_run=dry_run, exec_=exec_)
+        outcomes = reconcile_own(
+            owner, repo, meta, dry_run=dry_run, exec_=exec_, env=env
+        )
         keys = limited(repo)
         outcomes = [
             plan_limited(f"{owner}/{repo.name}", outcome, keys) for outcome in outcomes
