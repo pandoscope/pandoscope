@@ -31,7 +31,7 @@ A terminal is a standard input that is one; the output may go through a pipe suc
    - `GIT_AUTHOR_*` or `GIT_COMMITTER_*` in the environment would name someone else.
 
    Each refusal names what to set up.
-   The command shows the plan, then the refusal, and exits 1, with or without a terminal.
+   The command shows the refusal, then the plan it refuses, and exits 1, with or without a terminal.
 8. It writes nothing until the pull request's head is the config checked out,
    every check on that head is green,
    and every check suite of GitHub Actions on that head has completed.

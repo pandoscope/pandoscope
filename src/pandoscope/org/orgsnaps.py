@@ -70,7 +70,7 @@ def refuse_drift(
         agent,
         rerun=True,
     )
-    tools.show("refused", [*drifted, Record(org, "INFO", text), done])
+    tools.show("refused", [Record(org, "INFO", text), *drifted, done])
     return 1
 
 

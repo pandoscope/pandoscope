@@ -152,6 +152,25 @@ def test_the_bootstrap_creates_meta_first_then_commits_the_config_as_the_agent(
     assert {"LABELS_TOKEN", "RELEASE_BOT_PRIVATE_KEY"} <= set(lean.secrets)
 
 
+def test_a_refusal_s_reason_stands_under_the_first_lines_before_the_plan(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 2 of the second real run of #96: the reason came last, after the plan."""
+    meta, forge = fresh(tmp_path)
+    ready(meta)
+    (meta / ".secrets" / "agent.gitconfig").unlink()
+
+    code, lines = apply(meta, forge, capsys)
+
+    assert code == 1
+    assert lines[2] == "refused:"
+    assert lines[3].startswith("o: refused before any write: apply signs")
+    assert "agent.gitconfig is missing" in lines[3]
+    assert lines[4] == "plan:"
+    assert any(line.startswith("CHANGE   o/meta exists") for line in lines[5:])
+    assert forge.writes() == []
+
+
 ORG_REPOS = (
     "meta",
     "lean",

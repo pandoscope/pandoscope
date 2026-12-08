@@ -220,7 +220,8 @@ def test_a_refusal_says_so_before_its_drift_lines(
 
     lines = capsys.readouterr().out.splitlines()
     assert lines[1] == "refused:"
-    assert lines[2].startswith("DRIFT    o/lean variables LABELS_SYNC_ENABLED")
+    assert lines[2].startswith("o/lean: refused before any write: live differs")
+    assert lines[3].startswith("DRIFT    o/lean variables LABELS_SYNC_ENABLED")
 
 
 def test_force_is_a_flag_of_apply_alone() -> None:

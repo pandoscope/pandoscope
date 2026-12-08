@@ -101,7 +101,10 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
         return 1
     refusal = _refusal(config, repos, run, tools.git)
     if isinstance(refusal, Record):
-        tools.show("refused", [*shown, refusal])
+        # The reason first, then the plan it refuses (finding 2 of the second
+        # real run of #96: the reason stood last, after the whole plan).
+        tools.show("refused", [refusal])
+        tools.show("plan", shown)
         return 1
     changes = any(record.state in ("CHANGE", "DELETE") for record in shown)
     if changes and source.pull is not None and source.commit is not None:

@@ -147,7 +147,7 @@ def apply_repo(
         done = ready(
             meta, path, message, git, pull, commit, name, at, agent, rerun=True
         )
-        show("refused", [*drift, refused, done])
+        show("refused", [refused, *drift, done])
         return 1
     written = unread_written(conf, member, live)
     if written:
@@ -158,7 +158,7 @@ def apply_repo(
             "refused before any write: this run writes what it could not read"
             f" ({', '.join(written)}); run apply as a login that may read it",
         )
-        show("refused", [*drift, refused])
+        show("refused", [refused, *drift])
         return 3
     planned = plan(member, reconcilers, run=run, workdir=workdir)
     shown = [*drift, *from_steps(full, planned, planned=True)]
@@ -179,11 +179,13 @@ def apply_repo(
             "refused before any write: the token gh uses lacks the workflow scope"
             f" the stamp's push needs; run {WORKFLOW_SCOPE}, then apply again",
         )
-        show("refused", [*shown, refused])
+        show("refused", [refused])
+        show("plan", shown)
         return 1
     refusal = unsigned(member, planned, run=run, git=git)
     if refusal is not None:
-        show("refused", [*shown, refusal])
+        show("refused", [refusal])
+        show("plan", shown)
         return 1
     why, red = unchecked(pull, commit.sha, run=run) if changes else (None, [])
     if why and not (force and red):

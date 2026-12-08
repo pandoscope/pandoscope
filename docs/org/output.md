@@ -32,6 +32,9 @@ such as rulesets or `allow_auto_merge` on a private repository under GitHub Free
 [The guide](README.md#drift) says where `apply` writes,
 and so where a difference is `DRIFT` and where it is a `NOTE`.
 
+`apply` prints each phase under a heading line of its own, such as `plan:` or `result:`.
+A refusal's reason stands first, under `refused:`, and the plan it refuses follows.
+
 ## Grades
 
 The grade says how the report knows the forge.

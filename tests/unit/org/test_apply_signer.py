@@ -106,9 +106,10 @@ def test_a_stamp_the_agent_cannot_sign_is_refused_after_the_plan_before_any_writ
     run = Run(meta, forge, tmp_path / "w", confirm=confirm if terminal else None)
 
     assert run.code == 1
-    assert run.heads()[-1] == "refused"
+    # The reason first, then the plan it refuses.
+    assert run.heads()[-2:] == ["refused", "plan"]
     assert ("o/lean first commit", "CHANGE") in run.states()
-    refused = run.records()[-1]
+    [refused] = run.shown[-2][1]
     assert refused.state == "INFO"
     assert refused.text.startswith("refused before any write: ")
     assert said in refused.text

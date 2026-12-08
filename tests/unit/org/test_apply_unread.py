@@ -68,7 +68,7 @@ def test_an_unread_section_the_run_writes_refuses_before_any_write(
 
     assert ("o/lean variables", "UNREAD") in run.states()
     assert run.heads()[-1] == "refused"
-    assert "refused before any write" in run.records()[-1].text
+    assert "refused before any write" in run.shown[-1][1][0].text
     assert run.code == 3, run.states()
     assert len(forge.writes()) == writes
     assert all("--dry-run" in cmd for cmd, _ in run.exec.calls)
