@@ -1,0 +1,50 @@
+# `pandoscope status org --meta DIR`
+
+```text
+pandoscope status org --meta DIR [--json] [--workdir DIR] [--as LOGIN]
+```
+
+How a whole [org](../../glossary/org.md) stands against its `org.yml`.
+It never changes anything, neither on the forge nor in local files.
+`DIR` is a checkout of the **org**'s config repository,
+or the directory that [`init org`](init-org.md) wrote before the config is committed.
+
+## What `status org` prints
+
+Its first line names the account it acts as and the account its commits carry,
+as [`init org`](init-org.md#the-account-it-acts-as) chooses and checks it.
+The token must hold the `repo` and `admin:org` scopes:
+the forge shows an org's Actions variables and secrets only with the latter.
+
+Its second line names the **org**, the forge plan the **org** is on,
+the recorded protection of `main` with the plan it was chosen for, the config, and the grade.
+[output.md](../output.md#grades) defines the grades.
+
+Then it prints one line per record, the **org** first:
+
+- the plan: a plan other than the one recorded is `MANUAL`, to check the protection chosen;
+- the protection, measured against the plan:
+  it is `MANUAL` and unsupported only where the recorded protection needs what the plan cannot hold,
+  such as `rulesets` on private repositories under the free plan;
+  `none` is a `NOTE`;
+- the board, the release bot and the **org**'s variables, each with what `apply` would do;
+  a variable on the forge that `org.yml` does not declare is `MANUAL`;
+- each secret once: a file that is empty or missing is `MISSING`,
+  naming the file, its purpose and the secrets directory, and nothing else is said of that secret;
+- the [drift](../README.md#drift) of the **org** from `snapshot/org.yml`.
+
+Then each repository of `org.yml`, in its order, as [`status repo`](status-repo.md) reports it,
+with the reconcilers' confs generated from `org.yml`.
+A reconciler's line about a secret whose file is empty is left out:
+the secret's own record says it once.
+Where `DIR` holds no reconcilers, each repository's reconcile is `SKIPPED`.
+
+The generated confs go to a temporary directory and are removed after the run.
+
+## What `status org` refuses
+
+- a `DIR` without `org.yml`, or an `org.yml` without the org section or the agent;
+- an `org.yml` that leaves out a repository of the **org**'s live listing;
+- an account that is not an owner of the **org**, or a token that lacks a scope it needs.
+
+A call to the forge that fails is one `error:` line with the remedy.

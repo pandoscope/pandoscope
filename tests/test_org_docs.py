@@ -9,6 +9,8 @@ ORG_DOCS = ROOT / "docs" / "org"
 
 ORG_SECTION = "## Managing an org on GitHub"
 ORG_COMMANDS = [
+    "pandoscope init org",
+    "pandoscope status org",
     "pandoscope org init",
     "pandoscope org sync",
     "pandoscope org release-bot",
@@ -155,3 +157,25 @@ def test_the_org_docs_carry_no_ticket_ruling_or_finding() -> None:
         for pattern in REFERENCE_PATTERNS:
             hits = re.findall(pattern, text, flags=re.IGNORECASE)
             assert hits == [], f"{name}: {hits}"
+
+
+def test_init_org_s_page_names_every_key_plan_and_protection_of_the_org_section() -> (
+    None
+):
+    from pandoscope.org.orgsection import FORGE_PLANS, PROTECTIONS, SECTION_KEYS
+
+    page = (COMMANDS / "init-org.md").read_text()
+    for word in (*SECTION_KEYS, *FORGE_PLANS, *PROTECTIONS):
+        assert f"`{word}`" in page, word
+
+
+def test_the_org_pages_name_the_scopes_each_command_checks() -> None:
+    from pandoscope.org.account import INIT_SCOPES, STATUS_SCOPES
+
+    for page, scopes in (
+        ("init-org.md", INIT_SCOPES),
+        ("status-org.md", STATUS_SCOPES),
+    ):
+        text = (COMMANDS / page).read_text()
+        for scope in scopes:
+            assert f"`{scope}`" in text, (page, scope)
