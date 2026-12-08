@@ -1,8 +1,7 @@
-"""What org release-bot says when a run stops: where the app is and what to do."""
+"""What the release bot's flow says when it stops: where the app is, what to do."""
 
 from __future__ import annotations
 
-import builtins
 import email.message
 import json
 import urllib.error
@@ -12,7 +11,7 @@ import pytest
 
 from pandoscope.org.releasebot import KEY_FILE
 
-from .test_release_bot_command import (
+from .test_botflow import (
     APPS,
     CONVERSION,
     CONVERT,
@@ -72,7 +71,7 @@ def test_a_key_that_appears_during_the_wait_points_at_the_new_app(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     flow = Flow()
-    secrets = tmp_path / ".secrets" / "orgs" / "o"
+    secrets = tmp_path / ".secrets"
 
     def second_run_won(prompt: str) -> str:
         secrets.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -121,7 +120,7 @@ def test_a_conversion_of_another_shape_is_refused_with_the_apps_note(
     out = capsys.readouterr().out
     assert APPS in out
     assert "synthetic key material" not in out
-    assert not (tmp_path / ".secrets" / "orgs" / "o" / KEY_FILE).exists()
+    assert not (tmp_path / ".secrets" / KEY_FILE).exists()
 
 
 def test_a_browser_that_fails_to_open_prints_no_app_note(
@@ -158,7 +157,7 @@ def test_a_key_kept_by_another_run_meanwhile_is_never_to_be_overwritten(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     flow = Flow()
-    secrets = tmp_path / ".secrets" / "orgs" / "o"
+    secrets = tmp_path / ".secrets"
 
     def another_run_kept_its_key(prompt: str) -> str:
         secrets.mkdir(parents=True, mode=0o700, exist_ok=True)
@@ -218,9 +217,7 @@ def test_an_interrupt_after_the_key_landed_says_it_is_kept(
     flow = Flow()
     with pytest.raises(KeyboardInterrupt):
         go(flow, tmp_path)
-    assert (tmp_path / ".secrets" / "orgs" / "o" / KEY_FILE).read_text() == CONVERSION[
-        "pem"
-    ]
+    assert (tmp_path / ".secrets" / KEY_FILE).read_text() == CONVERSION["pem"]
     out = capsys.readouterr().out
     assert "not kept" not in out
     assert "https://github.com/apps/o-release-bot/installations/new" in out
@@ -288,27 +285,7 @@ def test_an_interrupt_before_the_app_is_checked_says_delete_without_blaming_the_
     assert "generate" not in out.lower()
 
 
-def test_an_interrupt_before_the_report_still_says_the_key_is_kept(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
-) -> None:
-    real_print = builtins.print
-
-    def print_until_the_report(*args: object, **kwargs: object) -> None:
-        if args and str(args[0]).startswith("Created "):
-            raise KeyboardInterrupt
-        real_print(*args, **kwargs)  # type: ignore[call-overload]
-
-    monkeypatch.setattr(builtins, "print", print_until_the_report)
-    flow = Flow()
-    with pytest.raises(KeyboardInterrupt):
-        go(flow, tmp_path)
-    assert (tmp_path / ".secrets" / "orgs" / "o" / KEY_FILE).read_text() == CONVERSION[
-        "pem"
-    ]
-    assert "holds the new app's key" in capsys.readouterr().out
-
-
-def test_a_record_that_cannot_be_kept_says_how_org_init_finds_the_app(
+def test_a_record_that_cannot_be_kept_says_where_org_yml_records_the_app(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     flow = Flow()
@@ -321,5 +298,4 @@ def test_a_record_that_cannot_be_kept_says_how_org_init_finds_the_app(
     with pytest.raises(ValueError, match="client"):
         go(flow, tmp_path)
     out = capsys.readouterr().out
-    assert "--release-bot-app" in out
-    assert "--release-bot-client-id" in out
+    assert "into org_settings.release_bot of org.yml" in out

@@ -1,5 +1,5 @@
 """
-What `org release-bot` tells the owner when a run stops.
+What the release bot's flow in `apply org` tells the owner when it stops.
 
 Where the app is and what to do with it.
 
@@ -44,7 +44,7 @@ def refused_note(conversion: dict[str, Any], org: str, name: str) -> str:
             f"The app was created as {created!r}, not {name!r}: "
             "its name was changed on GitHub's page. "
             f"Delete it at {_app_page(conversion, org)} "
-            f"and run again with --name {rerun}."
+            f"and run again with release_bot.name: {rerun} in org.yml."
         )
     return (
         f"GitHub created an app in {org} that is not the one asked for: "
@@ -66,7 +66,7 @@ def lost_key_note(
     The app stays behind with no key on disk: its settings page can
     generate a new key or delete the app; with ``key_in_use``, another
     app's key is at ``key``, so only deleting is right. Without ``recorded``,
-    the note also names the flags that give org init the app.
+    the note also names where ``org.yml`` records the app.
     """
     page = _app_page(conversion, org)
     if key_in_use:
@@ -81,8 +81,8 @@ def lost_key_note(
     )
     if not recorded:
         note += (
-            " No record was kept either: give org init the app's slug and client ID"
-            " from that page with --release-bot-app and --release-bot-client-id."
+            " No record was kept either: copy the app's slug and client ID from that"
+            " page into org_settings.release_bot of org.yml."
         )
     return note
 
