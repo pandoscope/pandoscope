@@ -149,7 +149,6 @@ def test_the_switch_alone_composes_the_session_s_own_role(
     assert capsys.readouterr().out.startswith("# Role: implementer")
 
 
-@pytest.mark.xfail(strict=True, reason="red: run_restore is a stub")
 def test_restore_skill_prints_what_it_did_and_exits_0(
     cli_env: Path, home: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -164,7 +163,6 @@ def test_restore_skill_prints_what_it_did_and_exits_0(
     assert "role line" in out
 
 
-@pytest.mark.xfail(strict=True, reason="red: run_restore is a stub")
 def test_restore_skill_refuses_a_directory_the_composer_did_not_write(
     cli_env: Path, home: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

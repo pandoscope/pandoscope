@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 from pathlib import Path
 
 from pandoscope.reinset.compose import Composition, compose, declare
+from pandoscope.reinset.restore import RestoreError, restore_skill
 from pandoscope.reinset.role import RoleRefused
 
 # `pandoscope compose --declare` exits with this code when the role line
@@ -106,7 +108,20 @@ def run_restore(backup: str) -> int:
     Prints what changed and returns 0.
     Prints the refusal and returns 2 when ``backup`` is no composed directory.
     """
-    raise NotImplementedError
+    source = Path(backup)
+    try:
+        restored = restore_skill(source, Path.home())
+    except RestoreError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    print(f"restored {restored.target} from {source}")
+    if restored.aside is not None:
+        print(f"the directory that stood there is set aside at {restored.aside}")
+    print(
+        "The session still has no role: the principal sets it again "
+        "with the role line, or the next SessionStart composes it."
+    )
+    return 0
 
 
 def _session(session_root: str | None) -> tuple[Path, list[Path]]:
