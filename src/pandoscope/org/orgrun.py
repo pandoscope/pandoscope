@@ -13,11 +13,10 @@ from pandoscope.org.apply import Show
 from pandoscope.org.approval import Ask
 from pandoscope.org.configpull import ConfigPull
 from pandoscope.org.forge import Run
-from pandoscope.org.member import ConfigCommit, Member
+from pandoscope.org.member import SECRETS_DIR, ConfigCommit, Member
 from pandoscope.org.orgconf import OrgConf
 from pandoscope.org.orgconfs import render_confs, write_confs
 from pandoscope.org.orgstatus import OrgConfig
-from pandoscope.org.ownreconcile import SECRETS_DIR
 from pandoscope.org.reconcile import Exec
 from pandoscope.org.records import Record
 from pandoscope.org.reposync import StepReport

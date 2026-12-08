@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from . import syncfake
 from .fakes import TEMPLATE_REFS
 from .metafixture import AGENT_ID, AGENT_KEY
 
@@ -43,10 +44,14 @@ class LiveRepo:
     variables: dict[str, str] = field(default_factory=dict)
     secrets: dict[str, str] = field(default_factory=dict)
     collaborators: dict[str, str] = field(default_factory=dict)
+    # The repository's id, whether it is archived, and its rulesets' bodies by id.
+    id: int = 7
+    archived: bool = False
+    rulesets: dict[int, dict[str, Any]] = field(default_factory=dict)
 
     def object(self, owner: str) -> dict[str, Any]:
         return {
-            "id": 7,
+            "id": self.id,
             "name": self.name,
             "full_name": f"{owner}/{self.name}",
             "private": self.private,
@@ -109,12 +114,18 @@ class FakeForge:
         # Each repository's first commit on main: its author's login and whether
         # the forge verified it; by default the agent's signed stamp.
         self.first_commits: dict[str, tuple[str | None, bool]] = {}
+        # The reads the forge refuses, by a glob of their path: the reason
+        # gh prints, "" for none (``syncfake``).
+        self.refuse: dict[str, str] = {}
 
     def __call__(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
         cmd = tuple(cmd)
         self.calls.append(cmd)
         if cmd[0] == "gh" and self.offline:
             raise RuntimeError(f"command failed (exit 1): gh\nstderr: {LOGIN} offline")
+        answer = syncfake.answer(self, cmd)
+        if answer is not None:
+            return answer
         if cmd[:2] == ("git", "ls-remote"):
             return "".join(
                 f"{sha}\t{name}\n"
@@ -292,10 +303,20 @@ class FakeForge:
             if rest == ["--jq", ".[].name"]:
                 return "".join(f"{name}\n" for name in self.repos)
             items = [
-                {"name": r.name, "description": r.description, "private": r.private}
+                {
+                    "name": r.name,
+                    "description": r.description,
+                    "private": r.private,
+                    "visibility": "private" if r.private else "public",
+                    "archived": r.archived,
+                    "id": r.id,
+                }
                 for r in self.repos.values()
             ]
             return json.dumps([items])
+        if parts[1:] == ["members"]:
+            owners = [login for login, role in self.members.items() if role == "admin"]
+            return json.dumps([[{"login": login} for login in owners]])
         if parts[1] == "memberships" and parts[2] in self.members:
             if rest == ["--jq", ".role"]:
                 return f"{self.members[parts[2]]}\n"
@@ -320,7 +341,9 @@ class FakeForge:
         if tail == ["actions", "permissions"]:
             return {"enabled": True, "allowed_actions": "all"}
         if tail == ["rulesets"]:
-            return [[]]
+            return [[{"id": n, "name": b["name"]} for n, b in repo.rulesets.items()]]
+        if tail[0] == "rulesets" and int(tail[1]) in repo.rulesets:
+            return {**repo.rulesets[int(tail[1])], "id": int(tail[1])}
         msg = f"the fake forge does not know repos/.../{'/'.join(tail)}"
         raise AssertionError(msg)
 

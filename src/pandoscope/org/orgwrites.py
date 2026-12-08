@@ -17,11 +17,10 @@ from typing import Any
 
 from pandoscope.org import forge
 from pandoscope.org.forge import Run
-from pandoscope.org.member import ORG_FILE
+from pandoscope.org.member import ORG_FILE, SECRETS_DIR
 from pandoscope.org.orgconf import admits
 from pandoscope.org.orgsecrets import file_state
 from pandoscope.org.orgsection import SECTION_KEY, OrgSection
-from pandoscope.org.ownreconcile import SECRETS_DIR
 from pandoscope.org.plan import Repo
 from pandoscope.org.records import Record
 from pandoscope.org.wizard import round_trip

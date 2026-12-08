@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 
 from pandoscope.org.confs import retarget, retarget_excepts
+from pandoscope.org.member import SECRETS_DIR
 from pandoscope.org.orgconf import (
     COLLABORATORS_CONF,
     CREDENTIALS_CONF,
@@ -28,7 +29,7 @@ from pandoscope.org.orgconf import (
     read_org_conf,
 )
 from pandoscope.org.orgsection import KEY_FILE, KEY_SECRET, RULESETS, OrgSection
-from pandoscope.org.ownreconcile import GATED_RULESETS, SECRETS_DIR
+from pandoscope.org.ownreconcile import GATED_RULESETS
 from pandoscope.org.plan import Repo
 
 # Each conf, the environment variable its reconciler reads it from,

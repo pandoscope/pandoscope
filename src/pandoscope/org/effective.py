@@ -23,10 +23,9 @@ from jinja2.sandbox import SandboxedEnvironment
 from pandoscope.org import forge
 from pandoscope.org.checks import PUSH
 from pandoscope.org.forge import Run
-from pandoscope.org.member import ORG_FILE, Member, config_commit
+from pandoscope.org.member import ORG_FILE, SECRETS_DIR, Member, config_commit
 from pandoscope.org.orgconf import OrgConf, Rule, rules_for
 from pandoscope.org.ownreconcile import (
-    SECRETS_DIR,
     collaborator_rule,
     own_conf,
     undeclared_traits,

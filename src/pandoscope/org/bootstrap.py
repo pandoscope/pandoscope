@@ -19,8 +19,7 @@ from pathlib import Path
 
 from pandoscope.org import forge
 from pandoscope.org.forge import Run
-from pandoscope.org.member import ORG_FILE
-from pandoscope.org.ownreconcile import SECRETS_DIR
+from pandoscope.org.member import ORG_FILE, SECRETS_DIR
 from pandoscope.org.plan import Repo
 from pandoscope.org.seed import GH_CREDENTIAL, commit_as
 from pandoscope.org.signer import Signer

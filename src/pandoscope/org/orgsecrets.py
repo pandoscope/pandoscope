@@ -12,9 +12,8 @@ import stat
 from pathlib import Path
 from typing import Any
 
-from pandoscope.org.member import ORG_FILE
+from pandoscope.org.member import ORG_FILE, SECRETS_DIR
 from pandoscope.org.orgsection import KEY_SECRET, OrgSection, Secret
-from pandoscope.org.ownreconcile import SECRETS_DIR
 from pandoscope.org.records import Record
 
 

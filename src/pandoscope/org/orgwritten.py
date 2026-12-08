@@ -19,7 +19,7 @@ from pandoscope.org.bootstrap import (
 )
 from pandoscope.org.drift import unread_records
 from pandoscope.org.forge import Run
-from pandoscope.org.member import ORG_FILE
+from pandoscope.org.member import ORG_FILE, SECRETS_DIR
 from pandoscope.org.orgrun import RepoPlan, Source, Tools, confs_of, member_of
 from pandoscope.org.orgstatus import (
     OrgConfig,
@@ -33,7 +33,6 @@ from pandoscope.org.orgwrites import (
     record_in_org_file,
     write_org_level,
 )
-from pandoscope.org.ownreconcile import SECRETS_DIR
 from pandoscope.org.records import Record, from_steps
 from pandoscope.org.reposync import StepReport
 from pandoscope.org.signer import Signer

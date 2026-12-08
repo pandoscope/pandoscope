@@ -16,7 +16,7 @@ from typing import Any
 
 from pandoscope.org import blockyaml, secretsdir
 from pandoscope.org.forge import Run, org_repos
-from pandoscope.org.member import ORG_FILE
+from pandoscope.org.member import ORG_FILE, SECRETS_DIR
 from pandoscope.org.orgsection import (
     FORGE_PLANS,
     KEY_FILE,
@@ -29,7 +29,6 @@ from pandoscope.org.orgsection import (
     default_section,
     section_data,
 )
-from pandoscope.org.ownreconcile import SECRETS_DIR
 from pandoscope.org.plan import Repo, default_plan
 from pandoscope.org.planfile import entry_data, read_plan
 from pandoscope.org.wizard import Ask

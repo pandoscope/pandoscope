@@ -17,13 +17,12 @@ from pandoscope.org.bootstrap import (
     commit_into,
     url_of,
 )
-from pandoscope.org.member import ORG_FILE
+from pandoscope.org.member import ORG_FILE, SECRETS_DIR
 from pandoscope.org.orgrun import RepoPlan, Source, Tools
 from pandoscope.org.orgstatus import (
     OrgConfig,
     org_drift,
 )
-from pandoscope.org.ownreconcile import SECRETS_DIR
 from pandoscope.org.records import Record
 from pandoscope.org.reposync import StepReport
 from pandoscope.org.signer import agent_signer

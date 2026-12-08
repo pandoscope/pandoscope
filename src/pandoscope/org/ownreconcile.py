@@ -14,6 +14,7 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 
 from pandoscope.org.checks import PLAN_SETTINGS, setting_limit
+from pandoscope.org.member import SECRETS_DIR
 from pandoscope.org.orgconf import OrgConf, Rule, read_org_conf, rules_for
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import (
@@ -34,8 +35,6 @@ SCRIPTS = (
 )
 # What a repository that takes direct pushes is kept out of.
 GATED_RULESETS = ("protect-main", "require-ci-ok")
-# Where meta's credentials sync reads secret material from by default.
-SECRETS_DIR = ".secrets"
 # How meta's reconcilers say, exiting 2, that a read they need was refused
 # (scripts/lib/scope.sh, sync_read_refused).
 REFUSED_READ = "error: cannot read "
