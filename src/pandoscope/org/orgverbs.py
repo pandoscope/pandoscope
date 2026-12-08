@@ -18,7 +18,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
-from pandoscope.org import forge, reconcile, releasebot
+from pandoscope.org import forge, releasebot
 from pandoscope.org.account import (
     APPLY_SCOPES,
     INIT_SCOPES,
@@ -236,7 +236,6 @@ def run_status_org(
     *,
     run: forge.Run = forge.run,
     git: forge.Run = forge.run,
-    exec_: reconcile.Exec = reconcile.run_script,
     ask: Ask | None = None,
     as_token: TokenRun = token_run,
 ) -> int:
@@ -262,7 +261,6 @@ def run_status_org(
                 config,
                 account,
                 git=git,
-                exec_=exec_,
                 workdir=Path(args.workdir or scratch),
             )
         except RuntimeError as error:
@@ -278,7 +276,6 @@ def run_apply_org(
     *,
     run: forge.Run = forge.run,
     git: forge.Run = forge.run,
-    exec_: reconcile.Exec = reconcile.run_script,
     stamp_with: Stamp = stamp,
     ask: Ask | None = None,
     as_token: TokenRun = token_run,
@@ -307,7 +304,6 @@ def run_apply_org(
     with tempfile.TemporaryDirectory(prefix="pandoscope-apply-org-") as scratch:
         tools = Tools(
             git=git,
-            exec_=exec_,
             stamp=stamp_with,
             workdir=Path(args.workdir or scratch),
             now=now,

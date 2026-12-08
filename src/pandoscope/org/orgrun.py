@@ -13,11 +13,9 @@ from pandoscope.org.apply import Show
 from pandoscope.org.approval import Ask
 from pandoscope.org.configpull import ConfigPull
 from pandoscope.org.forge import Run
-from pandoscope.org.member import SECRETS_DIR, ConfigCommit, Member
-from pandoscope.org.orgconf import OrgConf
-from pandoscope.org.orgconfs import render_confs, write_confs
+from pandoscope.org.member import ConfigCommit, Member
 from pandoscope.org.orgstatus import OrgConfig
-from pandoscope.org.reconcile import Exec
+from pandoscope.org.reconcilers import Reconcilers, org_reconcilers
 from pandoscope.org.records import Record
 from pandoscope.org.reposync import StepReport
 from pandoscope.org.seed import Stamp
@@ -32,7 +30,6 @@ class Tools:
     """What ``apply org`` runs with besides the config and the account."""
 
     git: Run
-    exec_: Exec
     stamp: Stamp
     workdir: Path
     now: Callable[[], datetime]
@@ -73,13 +70,8 @@ def member_of(config: OrgConfig, name: str) -> Member:
     )
 
 
-def confs_of(
-    config: OrgConfig, account: Acting, workdir: Path
-) -> tuple[OrgConf, dict[str, str]]:
-    """The confs generated from the org file, their state in the secrets directory."""
-    org, meta = config.org, config.meta
-    confs = render_confs(org, config.section, config.plan, meta)
-    state = meta / SECRETS_DIR / "state"
-    conf, env = write_confs(workdir / "confs", confs, meta, state)
-    env.update(account.env)
-    return conf, env
+def reconcilers_of(config: OrgConfig, account: Acting) -> Reconcilers:
+    """The org's own reconcilers on what its org file declares, as ``account``."""
+    return org_reconcilers(
+        config.org, config.section, config.plan, config.meta, account.run
+    )

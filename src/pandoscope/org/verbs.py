@@ -23,7 +23,7 @@ from pandoscope.org.apply import Confirm, Show, apply_repo
 from pandoscope.org.configpull import adding, config_repo
 from pandoscope.org.effective import screen
 from pandoscope.org.member import ORG_FILE, Member, resolve
-from pandoscope.org.orgconf import read_org_conf
+from pandoscope.org.reconcilers import config_org
 from pandoscope.org.records import Record, render_json, render_text
 from pandoscope.org.seed import Stamp
 from pandoscope.org.snapshotgate import default_base, snapshot_gate
@@ -219,7 +219,7 @@ def run_init_repo(
     each with the org file unchanged.
     """
     meta = Path(args.meta)
-    org = read_org_conf(meta).org
+    org = config_org(meta)
     given = Given(
         name=args.name,
         kind=args.kind,

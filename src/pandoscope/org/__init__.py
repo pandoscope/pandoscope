@@ -1,1 +1,1 @@
-"""Create an org's repos, stamp them, and seed them with meta's reconcilers."""
+"""Create an org's repos, stamp them, and reconcile them with their org file."""

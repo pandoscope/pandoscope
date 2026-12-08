@@ -1,16 +1,15 @@
 """
 ``status org``: how a whole org stands against its org file.
 
-It never changes anything, neither on the forge nor in local files:
-the confs it generates go to a temporary directory.
+It never changes anything, neither on the forge nor in local files.
 Its first lines name the org's forge plan and the recorded protection of ``main``;
 then one record per org-level item, then each repository as ``status repo``
-reports it, with the confs generated from the org file.
+reports it, reconciled dry by pandoscope's own reconcilers on what the org file
+declares (``reconcilers.org_reconcilers``).
 """
 
 from __future__ import annotations
 
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -19,7 +18,6 @@ from pandoscope.org import orgsnapshot
 from pandoscope.org.account import Acting
 from pandoscope.org.forge import Run, org_repos
 from pandoscope.org.member import ORG_FILE, Member
-from pandoscope.org.orgconfs import render_confs, write_confs
 from pandoscope.org.orgfold import first_commit, fold
 from pandoscope.org.orgsecrets import secret_records
 from pandoscope.org.orgsection import (
@@ -29,13 +27,11 @@ from pandoscope.org.orgsection import (
     OrgSection,
     holds_rulesets,
 )
-from pandoscope.org.ownreconcile import SCRIPTS
 from pandoscope.org.plan import Repo
 from pandoscope.org.planfile import read_agent, read_approvers, read_plan, read_section
-from pandoscope.org.reconcile import CONTRACT_LINE, Exec
+from pandoscope.org.reconcilers import org_reconcilers
 from pandoscope.org.records import NOT_VERIFIED, VERIFIED, Record
 from pandoscope.org.releasebot import install_url
-from pandoscope.org.reposync import StepReport
 from pandoscope.org.snapshot import Difference
 from pandoscope.org.status import Report, not_read_names, repo_records
 
@@ -101,7 +97,6 @@ def status_org(
     account: Acting,
     *,
     git: Run,
-    exec_: Exec,
     workdir: Path,
 ) -> Report:
     """
@@ -126,39 +121,30 @@ def status_org(
         for record in records
         if record.state == "MISSING" and record.what.startswith(f"{org} secrets ")
     ]
-    with tempfile.TemporaryDirectory(prefix="pandoscope-status-org-") as scratch:
-        confs = render_confs(org, config.section, config.plan, config.meta)
-        conf, env = write_confs(Path(scratch), confs, config.meta)
-        env.update(account.env)
-        stand_in = no_reconcilers(config.meta)
-        unread = [
-            record.what.removeprefix(f"{org} ")
-            for record in records
-            if record.state == "UNREAD"
-        ]
-        for repo in config.plan:
-            member = Member(
-                org, repo, config.agent, config.meta, config.plan, config.approvers
-            )
-            found = repo_records(
-                member,
-                conf,
-                account.login,
-                run=run,
-                git=git,
-                exec_=exec_,
-                workdir=workdir / repo.name,
-                env=env,
-                in_git=config.in_git,
-                secrets_once=True,
-                reconcile=stand_in,
-                first_snapshot=first,
-            )
-            records += [
-                record for record in found if not about_missing(record, missing)
-            ]
-            records += stamped_by(member, found, run)
-            unread += [f"{repo.name} {name}" for name in not_read_names(member, found)]
+    reconcilers = org_reconcilers(org, config.section, config.plan, config.meta, run)
+    unread = [
+        record.what.removeprefix(f"{org} ")
+        for record in records
+        if record.state == "UNREAD"
+    ]
+    for repo in config.plan:
+        member = Member(
+            org, repo, config.agent, config.meta, config.plan, config.approvers
+        )
+        found = repo_records(
+            member,
+            reconcilers,
+            account.login,
+            run=run,
+            git=git,
+            workdir=workdir / repo.name,
+            in_git=config.in_git,
+            secrets_once=True,
+            first_snapshot=first,
+        )
+        records += [record for record in found if not about_missing(record, missing)]
+        records += stamped_by(member, found, run)
+        unread += [f"{repo.name} {name}" for name in not_read_names(member, found)]
     return _graded(config, live, fold(org, records), unread)
 
 
@@ -395,24 +381,6 @@ def _graded(
             records,
         )
     return Report(VERIFIED, f"{head}; grade: {VERIFIED}", records)
-
-
-def no_reconcilers(meta: Path) -> StepReport | None:
-    """
-    Return the stand-in of a reconcile that cannot run: ``meta`` lacks the reconcilers.
-
-    None when ``meta`` holds them and declares the narrowing contract.
-    """
-    scripts = meta / "scripts"
-    scope = scripts / "lib" / "scope.sh"
-    held = all((scripts / script).exists() for _, script in SCRIPTS)
-    if held and scope.exists() and CONTRACT_LINE.search(scope.read_text()):
-        return None
-    line = (
-        f"not planned: {meta} holds no reconcilers that narrow a run"
-        " (scripts/sync-gh-*.sh, and SYNC_REPOS_CONTRACT=2 in scripts/lib/scope.sh)"
-    )
-    return StepReport("reconcile", "skipped", [line])
 
 
 def about_missing(record: Record, missing: list[str]) -> bool:

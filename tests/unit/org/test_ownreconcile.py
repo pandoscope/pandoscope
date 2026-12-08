@@ -15,6 +15,7 @@ from pandoscope.org.ownreconcile import (
     undeclared_traits,
 )
 from pandoscope.org.plan import Repo
+from pandoscope.org.reconcile import Outcome
 
 from .metafixture import make_meta
 from .test_reconcile import FakeExec
@@ -97,7 +98,12 @@ def test_direct_pushes_the_confs_do_not_declare_are_manual(tmp_path: Path) -> No
 def test_a_trait_line_makes_a_converged_step_manual_not_drift(tmp_path: Path) -> None:
     meta = make_meta(tmp_path)
     conf = read_org_conf(meta)
-    step = reconcile_step("o", meta, conf, dry_run=True, exec_=FakeExec())
+    fake = FakeExec()
+
+    def reconcile(repo: Repo, dry_run: bool) -> list[Outcome]:
+        return reconcile_own("o", repo, meta, dry_run=dry_run, exec_=fake)
+
+    step = reconcile_step("o", conf, reconcile, dry_run=True)
 
     report = step(Repo("lean", "p", direct_pushes=True))
 

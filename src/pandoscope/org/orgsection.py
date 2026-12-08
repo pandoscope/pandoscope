@@ -4,8 +4,8 @@ The org section of the org file: what an org holds above its repositories.
 ``org.yml`` names it under ``org_settings``: the forge plan and the protection
 of ``main`` chosen for it, the board, the release bot, the variables with their
 values and scopes, and the secrets by name and scope, never their values.
-One file holds everything a person edits; the reconcilers' confs are generated
-from it (``orgconfs``).
+One file holds everything a person edits; pandoscope's reconcilers converge the
+org on it (``syncdecl``).
 Format authority: ``parse_section``'s docstring.
 """
 
@@ -40,7 +40,7 @@ PROTECTION_TEXT = {
     RULESETS: "rulesets protect main (a paid plan, or public repositories)",
     MERGE_BOT: "the merge-bot workflow merges once checks pass; on the free plan"
     " nothing on the forge holds main: the collaborator settings keep people"
-    " at triage on private repositories (repo-collaborators.conf), so only the"
+    " at triage on private repositories (the collaborators reconciler), so only the"
     " bot and the org's owners can write to it",
     NO_PROTECTION: "main is knowingly not protected",
 }
@@ -51,7 +51,7 @@ KEY_FILE = "RELEASE_BOT_PRIVATE_KEY.pem"
 DERIVED = ("RELEASE_BOT_CLIENT_ID", "PROJECT_BOARD_URL", KEY_SECRET)
 # A variable or secret name as the forge accepts it.
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
-# Values end up in a bash file the credentials sync sources: no quote, $ or |.
+# Values go to gh on a command line: no quote, $, backtick, backslash, | or newline.
 VALUE = re.compile(r"[^\"$`\\|\n]{0,1000}")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 CLIENT_ID = re.compile(r"[A-Za-z0-9.]+")

@@ -20,11 +20,10 @@ from pandoscope.org.bootstrap import (
 from pandoscope.org.drift import unread_records
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, SECRETS_DIR
-from pandoscope.org.orgrun import RepoPlan, Source, Tools, confs_of, member_of
+from pandoscope.org.orgrun import RepoPlan, Source, Tools, member_of, reconcilers_of
 from pandoscope.org.orgstatus import (
     OrgConfig,
     about_missing,
-    no_reconcilers,
     read_config,
 )
 from pandoscope.org.orgwrites import (
@@ -72,7 +71,7 @@ def write_all(
             record_in_org_file(meta / ORG_FILE, board_url=url)
         written.append(record)
     config = read_config(meta, tools.git)
-    conf, env = confs_of(config, account, tools.workdir / "applied")
+    reconcilers = reconcilers_of(config, account)
     results: list[Record] = []
     done: dict[str, list[StepReport]] = {}
     order = [item.member.repo.name for item in repos]
@@ -80,13 +79,11 @@ def write_all(
         assert isinstance(signer, Signer)  # noqa: S101 - _refusal gave the signer
         steps = apply_steps(
             member_of(config, CONFIG),
+            reconcilers,
             run=run,
             git=tools.git,
-            exec_=tools.exec_,
             stamp=tools.stamp,
             workdir=stamps,
-            conf=conf,
-            env=env,
             stamp_only=True,
         )
         done[CONFIG] = steps
@@ -122,14 +119,11 @@ def write_all(
         member = member_of(config, name)
         steps = apply_steps(
             member,
+            reconcilers,
             run=run,
             git=tools.git,
-            exec_=tools.exec_,
             stamp=tools.stamp,
             workdir=stamps,
-            conf=conf,
-            env=env,
-            stand_in=no_reconcilers(meta),
         )
         if source.commit is None and name == CONFIG:
             steps = [step for step in steps if step.step in ("reconcile", "check")]

@@ -27,10 +27,10 @@ from pandoscope.org.member import ORG_FILE, SECRETS_DIR, Member, config_commit
 from pandoscope.org.orgconf import OrgConf, Rule, rules_for
 from pandoscope.org.ownreconcile import (
     collaborator_rule,
-    own_conf,
     undeclared_traits,
 )
 from pandoscope.org.plan import Repo
+from pandoscope.org.reconcilers import member_conf
 from pandoscope.org.seed import resolve_template_ref
 from pandoscope.stamp import TEMPLATE_URL
 
@@ -68,7 +68,7 @@ def screen(
     and the agent's membership of the org where readable.
     Raises what ``run`` raises for anything but a refused read.
     """
-    conf = own_conf(member.meta, member.org)
+    conf = member_conf(member)
     commit = config_commit(member.meta, git)
     repo, full = member.repo, member.full
     lines = [
@@ -81,7 +81,7 @@ def screen(
     lines += _collaborators(conf, repo)
     lines += [
         f"app {app}: the repository joins its installation"
-        " (actions-credentials.conf: MANAGED_APPS)"
+        " (a managed app of the credentials reconciler)"
         for app in conf.apps
     ]
     lines += _siblings(conf, member)

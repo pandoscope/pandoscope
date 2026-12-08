@@ -28,27 +28,25 @@ from pandoscope.org.configpull import config_pull, unchecked
 from pandoscope.org.drift import unread_written
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, config_commit
-from pandoscope.org.orgconf import OrgConf
 from pandoscope.org.orgfold import fold
 from pandoscope.org.orgrun import (
     RepoPlan,
     Source,
     Tools,
-    confs_of,
     member_of,
+    reconcilers_of,
 )
 from pandoscope.org.orgsnaps import refuse_drift, snapshots
 from pandoscope.org.orgstatus import (
     OrgConfig,
     about_missing,
     first_run,
-    no_reconcilers,
     org_drift,
     org_records,
     stamped_by,
 )
 from pandoscope.org.orgwritten import write_all
-from pandoscope.org.reconcile import require_narrowing
+from pandoscope.org.reconcilers import Reconcilers
 from pandoscope.org.records import VERIFIED, Record, exit_code
 from pandoscope.org.reposync import WORKFLOW_SCOPE, scope_missing
 from pandoscope.org.signer import Signer, SignerSetup, agent_signer
@@ -63,7 +61,7 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     phase as it is ready; ``tools.ask`` None means no terminal, and a plan with
     a change stops before any write with an APPROVAL record.
     Raises ValueError, before any forge write, for a config checkout with
-    uncommitted changes or without reconcilers, a stale branch, a bootstrap
+    uncommitted changes, a stale branch, a bootstrap
     whose org holds its config already; and what the steps raise.
     """
     org, run, meta = config.org, account.run, config.meta
@@ -71,7 +69,8 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     live = orgsnapshot.take(org, run)
     org_recs = org_records(config, live, account.login)
     drift = [] if source.commit is None else org_drift(config, live, tools.git)
-    conf, env = confs_of(config, account, tools.workdir)
+    reconcilers = reconcilers_of(config, account)
+    conf = reconcilers.conf
     missing = [
         r.what.rsplit(" ", 1)[1]
         for r in org_recs
@@ -79,7 +78,7 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     ]
     first = first_run(config, tools.git)
     repos = [
-        _repo_plan(config, repo.name, conf, env, account, tools, first, missing)
+        _repo_plan(config, repo.name, reconcilers, account, tools, first, missing)
         for repo in config.plan
     ]
     at = tools.now().strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -150,7 +149,6 @@ def _source(config: OrgConfig, run: Run, tools: Tools) -> Source:
         )
         return Source(None, None)
     require_committed(meta, tools.git)
-    require_narrowing(meta)
     commit = config_commit(meta, tools.git)
     member = member_of(config, CONFIG)
     pull = config_pull(member, commit, run=run, git=tools.git)
@@ -166,8 +164,7 @@ def _source(config: OrgConfig, run: Run, tools: Tools) -> Source:
 def _repo_plan(
     config: OrgConfig,
     name: str,
-    conf: OrgConf,
-    env: dict[str, str],
+    reconcilers: Reconcilers,
     account: Acting,
     tools: Tools,
     first: bool,
@@ -177,7 +174,7 @@ def _repo_plan(
     member, run = member_of(config, name), account.run
     live, drift = repo_drift(
         member,
-        conf,
+        reconcilers.conf,
         account.login,
         run=run,
         git=tools.git,
@@ -186,13 +183,10 @@ def _repo_plan(
     )
     planned = plan(
         member,
+        reconcilers,
         run=run,
-        exec_=tools.exec_,
         workdir=tools.workdir / "plan" / name,
-        conf=conf,
-        env=env,
         secrets_once=True,
-        reconcile=no_reconcilers(config.meta),
     )
     records = [*drift, *planned_records(member, planned, drift)]
     records = [record for record in records if not about_missing(record, missing)]

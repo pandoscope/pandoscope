@@ -15,7 +15,7 @@ from pandoscope.org import orgsnapshot, snapshot
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.orgverbs import run_apply_org
 
-from .forgefake import ForgeExec, LiveRepo
+from .forgefake import LiveRepo
 from .metafixture import AGENT_KEY, ORG_YML, commit_all, make_meta, open_config_pull
 from .orgfake import ORG_SECTION, OrgForge
 from .test_apply import stamp_answers
@@ -60,14 +60,12 @@ def apply(
     *,
     answer: str | None = "yes",
     bot: Bot | None = None,
-    fake_exec: ForgeExec | None = None,
 ) -> tuple[int, list[str]]:
     capsys.readouterr()
     code = run_apply_org(
         parsed(meta, "--workdir", str(meta.parent / "work")),
         run=forge,
         git=local_git,
-        exec_=fake_exec or ForgeExec(forge),
         stamp_with=stamp_answers,
         ask=None if answer is None else (lambda _: answer),
         create_bot=bot or Bot(forge),
@@ -144,6 +142,13 @@ def test_the_bootstrap_creates_meta_first_then_commits_the_config_as_the_agent(
     assert "DONE     o/meta config: committed org.yml, .gitignore" in text
     assert "next: the config lives in https://github.com/o/meta.git" in text
     assert (meta / "snapshot" / "lean.yml").is_file()
+    # pandoscope's own reconcilers placed what org.yml declares: a private
+    # repository's own copies, the merge bot's switch where it merges only.
+    lean, waybill = forge.repos["lean"], forge.repos["waybill"]
+    assert lean.settings == {"allow_auto_merge": True, "has_wiki": False}
+    assert lean.variables["BOT_MERGE_ENABLED"] == "true"
+    assert "BOT_MERGE_ENABLED" not in waybill.variables
+    assert {"LABELS_TOKEN", "RELEASE_BOT_PRIVATE_KEY"} <= set(lean.secrets)
 
 
 ORG_REPOS = (

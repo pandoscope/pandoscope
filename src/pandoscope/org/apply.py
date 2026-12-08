@@ -15,7 +15,7 @@ ready to commit onto the same branch before the pull request merges.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -37,9 +37,9 @@ from pandoscope.org.drift import (
 )
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ConfigCommit, Member, config_commit, uncommitted
-from pandoscope.org.orgconf import OrgConf
-from pandoscope.org.ownreconcile import own_conf, reconcile_step
-from pandoscope.org.reconcile import Exec, require_narrowing
+from pandoscope.org.ownreconcile import reconcile_step
+from pandoscope.org.reconcile import Exec
+from pandoscope.org.reconcilers import Reconcilers, member_reconcilers
 from pandoscope.org.records import VERIFIED, Record, exit_code, from_steps
 from pandoscope.org.reposync import (
     WORKFLOW_SCOPE,
@@ -97,16 +97,19 @@ def apply_repo(
     A plan whose stamp gh's token may not push is refused before any write.
     A plan with a stamp the org's agent cannot author and sign
     (``signer.agent_signer``) is refused the same way, naming what to set up.
+    The reconcilers are those the config runs (``reconcilers.member_reconcilers``):
+    pandoscope's own for a config with an org section, else its own scripts
+    through ``exec_``.
     Raises ValueError, before any forge call, for a config checkout
-    with uncommitted changes, or whose reconcilers do not declare the contract
+    with uncommitted changes, or whose own reconcilers do not declare the contract
     (``reconcile.require_narrowing``); before any write, for a branch that lacks the
     default branch's newest commit; and what the steps raise.
     """
     meta, name, full = member.meta, member.repo.name, member.full
     require_committed(meta, git)
     commit = config_commit(meta, git)
-    conf = own_conf(meta, member.org)
-    require_narrowing(meta)
+    reconcilers = member_reconcilers(member, run, exec_)
+    conf = reconcilers.conf
     pull = config_pull(member, commit, run=run, git=git)
     head = f"{full}: member of {member.org}; applies config {commit.sha} of {meta}"
     if pull.url:
@@ -157,7 +160,7 @@ def apply_repo(
         )
         show("refused", [*drift, refused])
         return 3
-    planned = plan(member, run=run, exec_=exec_, workdir=workdir)
+    planned = plan(member, reconcilers, run=run, workdir=workdir)
     shown = [*drift, *from_steps(full, planned, planned=True)]
     changes = any(record.state == "CHANGE" for record in shown)
     if any(record.state == "FAILED" for record in shown):
@@ -222,12 +225,7 @@ def apply_repo(
     # Read before the writes, so the only read after them is the snapshot's.
     agent = as_agent(member.meta, member.agent, run=run, git=git)
     reports = apply_steps(
-        member,
-        run=run,
-        git=git,
-        exec_=exec_,
-        stamp=stamp,
-        workdir=workdir,
+        member, reconcilers, run=run, git=git, stamp=stamp, workdir=workdir
     )
     result = from_steps(full, reports, planned=False)
     # Second-round findings 1 and 8: the snapshot of what it acted on,
@@ -275,36 +273,28 @@ def unsigned(
 
 def apply_steps(
     member: Member,
+    reconcilers: Reconcilers,
     *,
     run: Run,
     git: Run,
-    exec_: Exec,
     stamp: Stamp,
     workdir: Path,
-    conf: OrgConf | None = None,
-    env: Mapping[str, str] | None = None,
     stamp_only: bool = False,
-    stand_in: StepReport | None = None,
 ) -> list[StepReport]:
     """
     Run the per-repo steps for ``member``, writing to live; return their reports.
 
     The stamp is made at the entry's template ref (``Repo.stamp_ref``).
     A stamp is authored and signed by the org's agent (``signer.agent_signer``).
-    ``conf`` and ``env`` are the confs the reconcilers run with; None for both
-    runs them with meta's own (``apply repo``). ``stamp_only`` stops after the
+    ``reconcilers`` reconcile it. ``stamp_only`` stops after the
     first commit: the bootstrap commits the config into meta before its reconcile.
-    ``stand_in`` is reported in place of a reconcile that cannot run.
     """
-    conf = conf or own_conf(member.meta, member.org)
     reconcile = reconcile_step(
         member.org,
-        member.meta,
-        conf,
+        reconcilers.conf,
+        reconcilers.reconcile,
         dry_run=False,
-        exec_=exec_,
         limited=lambda entry: plan_settings(member.org, entry, run),
-        env=env,
     )
     return repo_steps(
         member.org,
@@ -313,7 +303,7 @@ def apply_steps(
         run=run,
         stamp=stamp,
         template_ref=member.repo.stamp_ref,
-        reconcile=None if stamp_only else (stand_in or reconcile),
+        reconcile=None if stamp_only else reconcile,
         check=None
         if stamp_only
         else lambda entry: check_repo(member.org, entry, member.agent, run),

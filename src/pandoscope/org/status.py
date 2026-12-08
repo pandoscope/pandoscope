@@ -9,7 +9,7 @@ a run that cannot read live is graded from the snapshot.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
@@ -38,9 +38,10 @@ from pandoscope.org.member import (
     entry_committed,
 )
 from pandoscope.org.orgconf import OrgConf
-from pandoscope.org.ownreconcile import needs, own_conf, reconcile_step
+from pandoscope.org.ownreconcile import needs, reconcile_step
 from pandoscope.org.plan import Repo
-from pandoscope.org.reconcile import Exec, require_narrowing
+from pandoscope.org.reconcile import Exec
+from pandoscope.org.reconcilers import Reconcilers, member_reconcilers
 from pandoscope.org.records import (
     AS_OF_SNAPSHOT,
     NOT_VERIFIED,
@@ -93,14 +94,16 @@ def status_repo(
     NOTE in anything else; each secret is a NOTE of its existence and update time.
     A section the caller may not read, or a reconciler whose read was refused,
     is UNREAD and grades the report not verified, naming what was not read.
-    Raises ValueError, before any forge call, for a config checkout whose
+    The reconcilers are those the config runs (``reconcilers.member_reconcilers``):
+    pandoscope's own for a config with an org section, else its own scripts
+    through ``exec_``.
+    Raises ValueError, before any forge call, for a config checkout whose own
     reconcilers do not declare the contract (``reconcile.require_narrowing``);
     what the steps raise but a RuntimeError: a failed read of live,
     the caller's or a later one, grades the report from the snapshot.
     """
     commit = config_commit(member.meta, git)
-    conf = own_conf(member.meta, member.org)
-    require_narrowing(member.meta)
+    reconcilers = member_reconcilers(member, run, exec_)
     head = (
         f"{member.full}: member of {member.org}; config {commit.sha} of {member.meta}"
     )
@@ -109,14 +112,7 @@ def status_repo(
     try:
         login = forge.caller(run)
         return _against_live(
-            member,
-            conf,
-            head,
-            login,
-            run=run,
-            git=git,
-            exec_=exec_,
-            workdir=workdir,
+            member, reconcilers, head, login, run=run, git=git, workdir=workdir
         )
     except RuntimeError as error:
         # DECISION:FALLBACK — live cannot be read (no forge credential, offline),
@@ -131,13 +127,12 @@ def status_repo(
 
 def _against_live(
     member: Member,
-    conf: OrgConf,
+    reconcilers: Reconcilers,
     head: str,
     login: str,
     *,
     run: Run,
     git: Run,
-    exec_: Exec,
     workdir: Path,
 ) -> Report:
     """
@@ -146,7 +141,7 @@ def _against_live(
     Raises what the reads raise.
     """
     records = repo_records(
-        member, conf, login, run=run, git=git, exec_=exec_, workdir=workdir
+        member, reconcilers, login, run=run, git=git, workdir=workdir
     )
     not_read = not_read_names(member, records)
     if not_read:
@@ -158,14 +153,12 @@ def _against_live(
 
 def repo_records(
     member: Member,
-    conf: OrgConf,
+    reconcilers: Reconcilers,
     login: str,
     *,
     run: Run,
     git: Run,
-    exec_: Exec,
     workdir: Path,
-    env: Mapping[str, str] | None = None,
     in_git: bool = True,
     secrets_once: bool = False,
     reconcile: StepReport | None = None,
@@ -175,24 +168,22 @@ def repo_records(
     Return the records of ``member`` against live, read as ``login``.
 
     The drift of live from the committed snapshot (``repo_drift``),
-    then what ``apply`` would do.
-    ``conf`` and ``env`` are the confs the reconcilers run with
-    (None: meta's own, ``plan``); ``in_git`` and ``first_snapshot`` go to
+    then what ``apply`` would do, with ``reconcilers``.
+    ``in_git`` and ``first_snapshot`` go to
     ``repo_drift``; ``secrets_once`` leaves out each secret
     file a reconcile needs, for a caller that reports them once for the org;
     ``reconcile`` is reported in place of a reconcile that cannot run.
     Raises what the reads raise.
     """
+    conf = reconcilers.conf
     _, records = repo_drift(
         member, conf, login, run=run, git=git, in_git=in_git, first=first_snapshot
     )
     reports = plan(
         member,
+        reconcilers,
         run=run,
-        exec_=exec_,
         workdir=workdir,
-        conf=conf,
-        env=env,
         secrets_once=secrets_once,
         reconcile=reconcile,
     )
@@ -311,12 +302,10 @@ def not_read_names(member: Member, records: list[Record]) -> list[str]:
 
 def plan(
     member: Member,
+    reconcilers: Reconcilers,
     *,
     run: Run,
-    exec_: Exec,
     workdir: Path,
-    conf: OrgConf | None = None,
-    env: Mapping[str, str] | None = None,
     secrets_once: bool = False,
     reconcile: StepReport | None = None,
 ) -> list[StepReport]:
@@ -324,16 +313,15 @@ def plan(
     Return what ``apply`` would do for ``member``: the per-repo steps as a dry run.
 
     A stamp is planned at the entry's template ref (``Repo.stamp_ref``).
-    ``conf`` and ``env`` are the confs the reconcilers run with; None for both
-    runs them with meta's own. ``secrets_once`` leaves the secret files
+    ``reconcilers`` reconcile it, dry. ``secrets_once`` leaves the secret files
     out of what the reconcile needs. ``reconcile`` is reported in place of a
     reconcile that cannot run.
 
-    The reconcile is meta's own, narrowed to the repository;
+    The reconcile is narrowed to the repository;
     the check runs on a repository that exists.
     Raises what ``repo_steps`` raises.
     """
-    conf = conf or own_conf(member.meta, member.org)
+    conf = reconcilers.conf
     needed = needs(
         member.meta,
         conf,
@@ -351,12 +339,10 @@ def plan(
         reconcile=reconcile
         or reconcile_step(
             member.org,
-            member.meta,
             conf,
+            reconcilers.reconcile,
             dry_run=True,
-            exec_=exec_,
             limited=lambda entry: plan_settings(member.org, entry, run),
-            env=env,
         ),
         check=lambda entry: check_repo(member.org, entry, member.agent, run),
         dry_run=True,

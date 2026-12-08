@@ -13,8 +13,8 @@ from pandoscope.org.forge import Run
 from pandoscope.org.plan import Repo
 from pandoscope.org.reposync import StepReport
 
-# The rulesets meta's repo-rulesets.conf places; a repo that takes direct pushes
-# carries only the first, as the conf's `except:` scopes say.
+# The rulesets the reconcilers place; a repo that takes direct pushes
+# carries only the first, as their `except:` scopes say.
 RULESETS = ("verified-signatures", "protect-main", "require-ci-ok")
 DIRECT_PUSH_RULESETS = ("verified-signatures",)
 PUSH = ("write", "maintain", "admin")
