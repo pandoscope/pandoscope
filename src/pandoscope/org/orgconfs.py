@@ -112,14 +112,16 @@ def _unless_gated(entry: re.Match[str]) -> str:
 
 
 def write_confs(
-    directory: Path, confs: dict[str, str], meta: Path
+    directory: Path, confs: dict[str, str], meta: Path, state: Path | None = None
 ) -> tuple[OrgConf, dict[str, str]]:
     """
     Write ``confs`` under ``directory/scripts``; return what they declare and their env.
 
     The environment points each reconciler at its conf, keeps any state it
-    writes under ``directory``, and points the credentials sync at the
-    secrets directory of ``meta``, which it only reads under ``--dry-run``.
+    writes under ``state`` (by default ``directory/state``: ``status org`` keeps
+    none; ``apply org`` keeps it in the persistent secrets directory),
+    and points the credentials sync at the secrets directory of ``meta``,
+    which it only reads under ``--dry-run``.
     Raises what ``orgconf.read_org_conf`` raises for the confs.
     """
     scripts = directory / "scripts"
@@ -129,5 +131,6 @@ def write_confs(
         (scripts / name).write_text(confs[name])
         env[conf_var] = str(scripts / name)
         if state_var:
-            env[state_var] = str(directory / "state" / name.removesuffix(".conf"))
+            kept = state or directory / "state"
+            env[state_var] = str(kept / name.removesuffix(".conf"))
     return read_org_conf(directory), env
