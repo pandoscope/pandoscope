@@ -250,6 +250,13 @@ class FakeForge:
                 for name, state in self.checks.get(tail[1], {}).items()
             ]
             return json.dumps([{"total_count": len(runs), "check_runs": runs}])
+        if len(tail) == 3 and tail[0] == "commits" and tail[2] == "check-suites":
+            # One workflow's suite holds every check: running while one is pending.
+            states = self.checks.get(tail[1], {}).values()
+            status = "in_progress" if "pending" in states else "completed"
+            app = {"slug": "github-actions", "name": "GitHub Actions"}
+            suites = [{"id": 7, "status": status, "app": app}] if states else []
+            return json.dumps([{"total_count": len(suites), "check_suites": suites}])
         if len(tail) == 3 and tail[0] == "commits" and tail[2] == "status":
             return json.dumps([{"state": "pending", "statuses": []}])
         raise RuntimeError(f"command failed (exit 1): gh api {path}\n{NOT_FOUND}")

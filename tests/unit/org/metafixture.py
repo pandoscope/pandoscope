@@ -11,8 +11,19 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from pandoscope.org.configpull import AGGREGATE, MERGE_APPROVAL, SNAPSHOT_GATE
+
 if TYPE_CHECKING:
     from .forgefake import FakeForge
+
+# The checks on a config pull request's head when the owner runs apply:
+# approve last (#113), so only those apply leaves out are red.
+BEFORE_APPROVAL = {
+    "lint": "success",
+    MERGE_APPROVAL: "failure",
+    SNAPSHOT_GATE: "failure",
+    AGGREGATE: "failure",
+}
 
 ORG_YML = """\
 org: o
@@ -149,7 +160,8 @@ def open_config_pull(
     The fake forge holds the pull request, its head (the checkout's HEAD),
     the default branch's newest commit, and the checks on the head:
     ``checks`` maps a check's name to ``success``, ``failure`` or ``pending``;
-    by default the merge-approval check is green.
+    by default as they stand when the owner runs apply (approve last, #113):
+    a test check green, the checks apply leaves out red.
     A checkout already on that branch keeps it; the pull request's head
     moves to its HEAD, as a push would, with the same checks.
     """
@@ -164,7 +176,7 @@ def open_config_pull(
             "number": number,
             "html_url": f"https://github.com/o/meta/pull/{number}",
             "head": {"ref": branch},
-            "checks": {"merge approval": "success"} if checks is None else checks,
+            "checks": dict(BEFORE_APPROVAL) if checks is None else checks,
         }
         forge.pulls.append(pull)
     pull["head"]["sha"] = head

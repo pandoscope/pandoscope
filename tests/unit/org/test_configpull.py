@@ -4,29 +4,49 @@
 Every check run and every status on the head counts; one of a name does not
 hide another of that name (finding 3 of the mythos review of #86),
 and one past the first page counts too (finding 1 of the second).
+The snapshot gate, the merge approval and the aggregate ``ci-ok`` are left out,
+and every check suite on the head must have completed (rulings 9 and 10 of #96).
 """
 
 from __future__ import annotations
 
 import json
 
-from pandoscope.org.configpull import ConfigPull, unchecked
+from pandoscope.org.configpull import (
+    AGGREGATE,
+    MERGE_APPROVAL,
+    SNAPSHOT_GATE,
+    ConfigPull,
+    unchecked,
+)
 
 from .fakes import FakeRun
 
 SHA = "c0" * 20
-PULL = ConfigPull("o/meta", "config-lean", 1, "https://github.com/o/meta/pull/1", SHA)
+PULL = ConfigPull(
+    "my-org/meta", "config-my-app", 1, "https://github.com/my-org/meta/pull/1", SHA
+)
 PAGED = ("gh", "api", "--paginate", "--slurp")
-CHECK_RUNS = (*PAGED, f"repos/o/meta/commits/{SHA}/check-runs?per_page=100")
-STATUSES = (*PAGED, f"repos/o/meta/commits/{SHA}/status?per_page=100")
+COMMIT = f"repos/my-org/meta/commits/{SHA}"
+CHECK_RUNS = (*PAGED, f"{COMMIT}/check-runs?per_page=100")
+STATUSES = (*PAGED, f"{COMMIT}/status?per_page=100")
+SUITES = (*PAGED, f"{COMMIT}/check-suites?per_page=100")
 # The combined status unpaginated: the forge's first page, 30 statuses.
-STATUS = ("gh", "api", f"repos/o/meta/commits/{SHA}/status")
+STATUS = ("gh", "api", f"{COMMIT}/status")
+ACTIONS = {"slug": "github-actions", "name": "GitHub Actions"}
 
 
 def checks(
-    runs: list[tuple[str, str]], statuses: list[tuple[str, str]] | None = None
+    runs: list[tuple[str, str]],
+    statuses: list[tuple[str, str]] | None = None,
+    suites: list[tuple[int, str]] | None = None,
 ) -> FakeRun:
-    """A forge whose head carries ``runs`` (name, conclusion) and ``statuses``."""
+    """
+    A forge whose head carries ``runs`` (name, conclusion) and ``statuses``.
+
+    ``suites`` (id, status) are the head's check suites, each of GitHub Actions;
+    by default one that has completed.
+    """
     listed = [
         {"name": name, "status": "completed", "conclusion": conclusion}
         for name, conclusion in runs
@@ -35,11 +55,16 @@ def checks(
     contexts = [
         {"context": context, "state": state} for context, state in statuses or []
     ]
+    suited = [
+        {"id": number, "status": status, "app": ACTIONS}
+        for number, status in ([(1, "completed")] if suites is None else suites)
+    ]
     return FakeRun(
         answers={
             CHECK_RUNS: json.dumps([page]),
             STATUSES: json.dumps(_pages(contexts, 100)),
             STATUS: json.dumps(_pages(contexts, 30)[0]),
+            SUITES: json.dumps([{"total_count": len(suited), "check_suites": suited}]),
         }
     )
 
@@ -51,35 +76,35 @@ def _pages(contexts: list[dict[str, str]], size: int) -> list[dict[str, object]]
 
 
 def test_a_failed_run_is_not_hidden_by_a_green_run_of_its_name() -> None:
-    """Two suites, push and pull_request, each with a ``ci-ok`` run."""
-    run = checks([("ci-ok", "failure"), ("ci-ok", "success")])
+    """Two suites, push and pull_request, each with a ``lint`` run."""
+    run = checks([("lint", "failure"), ("lint", "success")])
 
     why, red = unchecked(PULL, SHA, run=run)
 
-    assert red == ["ci-ok (failure)"]
+    assert red == ["lint (failure)"]
     assert why is not None
-    assert "ci-ok (failure)" in why
+    assert "lint (failure)" in why
 
 
 def test_a_failed_run_is_not_hidden_by_a_green_status_of_its_name() -> None:
-    run = checks([("ci-ok", "failure")], [("ci-ok", "success")])
+    run = checks([("lint", "failure")], [("lint", "success")])
 
     why, red = unchecked(PULL, SHA, run=run)
 
-    assert red == ["ci-ok (failure)"]
+    assert red == ["lint (failure)"]
     assert why is not None
 
 
 def test_each_check_that_is_not_green_is_named() -> None:
-    run = checks([("ci-ok", "failure"), ("ci-ok", "success")], [("ci-ok", "pending")])
+    run = checks([("lint", "failure"), ("lint", "success")], [("lint", "pending")])
 
     _, red = unchecked(PULL, SHA, run=run)
 
-    assert red == ["ci-ok (failure)", "ci-ok (pending)"]
+    assert red == ["lint (failure)", "lint (pending)"]
 
 
 def test_every_check_green_lets_apply_write() -> None:
-    run = checks([("ci-ok", "success"), ("ci-ok", "success")], [("lint", "success")])
+    run = checks([("lint", "success"), ("lint", "success")], [("tests", "success")])
 
     assert unchecked(PULL, SHA, run=run) == (None, [])
 
@@ -87,10 +112,106 @@ def test_every_check_green_lets_apply_write() -> None:
 def test_a_failed_status_on_the_second_page_counts() -> None:
     """31 statuses: 30 green, then one failed past the forge's first page."""
     green = [(f"lint-{at}", "success") for at in range(30)]
-    run = checks([("ci-ok", "success")], [*green, ("deploy", "failure")])
+    run = checks([("tests", "success")], [*green, ("deploy", "failure")])
 
     why, red = unchecked(PULL, SHA, run=run)
 
     assert red == ["deploy (failure)"]
     assert why is not None
     assert "deploy (failure)" in why
+
+
+def test_ci_ok_red_only_for_the_snapshot_and_the_approval_does_not_refuse() -> None:
+    """Ruling 9 of #96: the aggregate is red while the checks left out are."""
+    left_out = [(SNAPSHOT_GATE, "failure"), (MERGE_APPROVAL, "failure")]
+    run = checks([("lint", "success"), *left_out, (AGGREGATE, "failure")])
+
+    assert unchecked(PULL, SHA, run=run) == (None, [])
+
+
+def test_a_status_named_as_a_check_left_out_is_left_out_too() -> None:
+    run = checks([("lint", "success")], [(AGGREGATE, "failure")])
+
+    assert unchecked(PULL, SHA, run=run) == (None, [])
+
+
+def test_another_red_check_refuses_beside_a_red_ci_ok() -> None:
+    run = checks([("lint", "failure"), (AGGREGATE, "failure")])
+
+    why, red = unchecked(PULL, SHA, run=run)
+
+    assert red == ["lint (failure)"]
+    assert why is not None
+    assert AGGREGATE not in why.split(":", 1)[1]
+
+
+def test_a_missing_merge_approval_does_not_refuse() -> None:
+    """Ruling 10 of #96, approve last: the pull request is approved after apply."""
+    run = checks([("lint", "success"), (MERGE_APPROVAL, "failure")])
+
+    assert unchecked(PULL, SHA, run=run) == (None, [])
+
+
+def test_a_check_suite_in_progress_refuses_and_is_named() -> None:
+    """What ci-ok waited for: a workflow still running, its checks all green."""
+    run = checks([("lint", "success")], suites=[(1, "completed"), (5, "in_progress")])
+
+    why, red = unchecked(PULL, SHA, run=run)
+
+    assert red == ["suite 5 of GitHub Actions (in_progress)"]
+    assert why is not None
+    assert "not every check suite" in why
+    assert "suite 5 of GitHub Actions (in_progress)" in why
+    assert "--force" in why
+
+
+def test_a_queued_suite_without_checks_yet_refuses() -> None:
+    """A workflow that has not started: its suite is there before any of its runs."""
+    run = checks([("lint", "success")], suites=[(1, "completed"), (9, "queued")])
+
+    _, red = unchecked(PULL, SHA, run=run)
+
+    assert red == ["suite 9 of GitHub Actions (queued)"]
+
+
+def test_a_red_check_and_a_running_suite_are_both_named() -> None:
+    run = checks([("lint", "failure")], suites=[(5, "in_progress")])
+
+    why, red = unchecked(PULL, SHA, run=run)
+
+    assert red == ["lint (failure)", "suite 5 of GitHub Actions (in_progress)"]
+    assert why is not None
+    assert "lint (failure)" in why
+    assert "suite 5" in why
+
+
+def test_a_head_without_any_check_is_refused_without_override() -> None:
+    run = checks([], suites=[])
+
+    why, red = unchecked(PULL, SHA, run=run)
+
+    assert why is not None
+    assert "no check ran" in why
+    assert "--force" not in why
+    assert red == []
+
+
+def test_a_head_with_only_the_checks_left_out_is_refused() -> None:
+    """Nothing apply counts has tested the config."""
+    run = checks([(MERGE_APPROVAL, "success"), (AGGREGATE, "success")])
+
+    why, red = unchecked(PULL, SHA, run=run)
+
+    assert why is not None
+    assert "no check ran" in why
+    assert red == []
+
+
+def test_no_check_yet_while_a_suite_runs_says_to_wait_for_it() -> None:
+    run = checks([], suites=[(9, "queued")])
+
+    why, red = unchecked(PULL, SHA, run=run)
+
+    assert why is not None
+    assert "wait for suite 9 of GitHub Actions (queued)" in why
+    assert red == []
