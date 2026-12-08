@@ -17,6 +17,7 @@ from pandoscope.org.orgsection import (
     Variable,
 )
 from pandoscope.org.plan import Repo
+from pandoscope.org.planfile import read_plan
 from pandoscope.org.reconcile import Outcome
 from pandoscope.org.rulesetbodies import BODIES
 from pandoscope.org.syncdecl import SETTINGS, declared, private
@@ -160,3 +161,53 @@ def test_one_repositorys_dry_run_narrows_every_reconciler_to_it(tmp_path: Path) 
         " to set it from"
     ) in outcomes[2].lines
     assert forge.writes() == []
+
+
+# The org file as the CLI writes it: what the reconcilers' private check reads.
+ORG_FILE = """\
+org: o
+approvers: [human]
+repos:
+  - name: "vault"
+    kind: plain
+    purpose: Quoted, private by default.
+  - name: site
+    kind: plain
+    purpose: "Says private: false, and is private all the same."
+  - name: webapp
+    kind: plain
+    purpose: Public.
+    private: false
+  - name: docs
+    kind: plain
+    purpose: Public, as YAML 1.1 reads no.
+    private: no
+  - name: board
+    kind: plain
+    purpose: Public, in capitals.
+    private: False
+"""
+
+
+def test_the_org_file_declares_private_what_it_does_not_say_is_public(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "org.yml"
+    path.write_text(ORG_FILE)
+    assert private(read_plan(path, "o")) == ("vault", "site")
+
+
+def test_a_quoted_false_is_refused_not_read_as_public(tmp_path: Path) -> None:
+    path = tmp_path / "org.yml"
+    path.write_text(ORG_FILE.replace("    private: false\n", '    private: "false"\n'))
+    with pytest.raises(ValueError, match=r"repo='webapp' has private='false'"):
+        read_plan(path, "o")
+
+
+def test_an_org_file_for_another_org_is_refused_not_read_as_no_private_repo(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "org.yml"
+    path.write_text(ORG_FILE.replace("org: o\n", "org: other\n"))
+    with pytest.raises(ValueError, match=r"is for org='other', not org='o'"):
+        read_plan(path, "o")
