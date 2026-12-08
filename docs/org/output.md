@@ -34,6 +34,8 @@ and so where a difference is `DRIFT` and where it is a `NOTE`.
 
 `apply` prints each phase under a heading line of its own, such as `plan:` or `result:`.
 A refusal's reason stands first, under `refused:`, and the plan it refuses follows.
+A **stamp** is one line of the report: what copier and the template's tasks print is not shown,
+unless the **stamp** fails, and then its last lines go with the failure.
 
 ## Grades
 

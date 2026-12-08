@@ -51,12 +51,12 @@ from pandoscope.org.orgrun import CreateBot, Tools
 from pandoscope.org.orgsection import FORGE_PLANS, PROTECTIONS
 from pandoscope.org.orgstatus import read_config, status_org
 from pandoscope.org.planfile import LOGIN
+from pandoscope.org.quietstamp import quiet_stamp
 from pandoscope.org.records import Record, render_json
 from pandoscope.org.seed import Stamp
 from pandoscope.org.signer import AGENT_GITCONFIG
 from pandoscope.org.verbs import print_records, terminal_ask, terminal_confirm
 from pandoscope.org.wizard import no_terminal
-from pandoscope.stamp import stamp
 
 
 def add_init_org_parser(
@@ -291,7 +291,7 @@ def run_apply_org(
     *,
     run: forge.Run = forge.run,
     git: forge.Run = forge.run,
-    stamp_with: Stamp = stamp,
+    stamp_with: Stamp = quiet_stamp,
     ask: Ask | None = None,
     as_token: TokenRun = token_run,
     create_bot: CreateBot | None = None,

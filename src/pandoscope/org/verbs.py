@@ -23,6 +23,7 @@ from pandoscope.org.apply import Confirm, Show, apply_repo
 from pandoscope.org.configpull import adding, config_repo
 from pandoscope.org.effective import screen
 from pandoscope.org.member import ORG_FILE, Member, resolve
+from pandoscope.org.quietstamp import quiet_stamp
 from pandoscope.org.reconcilers import config_org
 from pandoscope.org.records import Record, render_json, render_text
 from pandoscope.org.seed import Stamp
@@ -37,7 +38,6 @@ from pandoscope.org.wizard import (
     unanswered,
     write_draft,
 )
-from pandoscope.stamp import stamp
 
 # The flags of the org commands' generated confs, which a member's reconcile refuses.
 GENERATED_FLAGS = ("secrets", "release_bot_app", "release_bot_client_id", "board_url")
@@ -169,7 +169,7 @@ def run_apply_repo(
     run: forge.Run = forge.run,
     git: forge.Run = forge.run,
     exec_: reconcile.Exec = reconcile.run_script,
-    stamp_with: Stamp = stamp,
+    stamp_with: Stamp = quiet_stamp,
     now: Callable[[], datetime] = utc_now,
     confirm: Confirm | None = None,
 ) -> int:
