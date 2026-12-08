@@ -67,45 +67,26 @@ two shortcodes for one repository are an error, and so is a key written twice.
 
 A session that an order fired leaves its result in the waybill as `results/<name>.json`,
 beside `orders/<name>.yml` on the order's branch.
-The file is JSON.
-It must fit one schema, whatever role the order names: `src/pandoscope/reinset/schemas/result.json`.
-The schema allows a top-level field it does not name, so the result can grow.
-It takes the order's id, its role and the form of a ticket from the order schema.
+The file is JSON, and the schema `src/pandoscope/reinset/schemas/result.json` states its fields;
+the schema's `description` of each field says what the field holds.
+One schema covers the result of every role an order names.
+The schema allows a top-level field it does not name, so the result can grow,
+but a result that holds `session_url` fails: a link to the session repeats the session's id.
 
-Every result holds the fields that the driver writes at session start:
+The driver writes the file when the session starts:
 
-| Field | Rule |
-| --- | --- |
-| `order_id` | the order's `id` |
-| `role` | the order's `role` |
-| `session_id` | the session's id, as `session_…` |
-| `checkouts` | a list: per checkout, its `repository` as `owner/repo` and the `commit` it stands on |
-| `state` | `incomplete`, `complete`, `failed` or `blocked` |
-
-A result holds no link to its session, because the link repeats `session_id`.
-The schema allows other top-level fields it does not name, but a result that holds `session_url` fails.
-
-A result whose `state` is not `incomplete` adds two fields:
-
-| Field | Rule |
-| --- | --- |
-| `tickets_read` | the tickets the session read, as `owner/repo#n` |
-| `discoveries` | work outside the task: a ticket as `owner/repo#n`, or text; an empty list when there is none |
-
-A complete reviewer result adds the fields that the review driver's schema requires,
-in that schema's form: `pr`, `head`, `pass`, `model_tier` and `findings`.
-Each finding has the review driver's fields:
-`file`, `line`, `rule`, `input`, `finding_basis`, `confidence` and `finding`, and no other.
-
-A complete implementer result whose `pass` is `fix` adds `dispositions`,
-one entry for each finding the session was given:
-
-| Field | Rule |
-| --- | --- |
-| `finding` | the finding's position in the findings, counted from 0 |
-| `disposition` | `addressed` or `declined` |
-| `commit` | the commit that fixes the finding; required when `addressed` |
-| `reason` | why the finding is declined; required when `declined` |
+```json
+{
+  "order_id": "implement_build_opus_pando120_2",
+  "role": "implementer",
+  "session_id": "session_01Rat4teS4Q263fYtWVL1Pix",
+  "checkouts": [
+    {"repository": "pandoscope/pandoscope", "commit": "ece2d72a3c4a2b3f0f56d71b1b1d1ea6c8a6bd10"},
+    {"repository": "pandoscope/waybill", "commit": "0ffe517e73008929cea4d1588530295dc446e6fa"}
+  ],
+  "state": "incomplete"
+}
+```
 
 ## `pandoscope result check FILE...`
 

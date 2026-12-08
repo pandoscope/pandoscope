@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -309,20 +310,80 @@ def test_every_failure_is_named() -> None:
 ROOT = Path(__file__).parents[3]
 
 
-def test_the_readme_names_the_schema_and_the_command() -> None:
-    readme = (ROOT / "README.md").read_text()
-    line = next(
-        line for line in readme.splitlines() if "`pandoscope result check" in line
-    )
-    assert "(docs/orders.md#pandoscope-result-check-file)" in line
-    assert "`src/pandoscope/reinset/schemas/result.json`" in readme
-
-
-def test_the_orders_page_names_every_field_of_the_schema() -> None:
-    page = (ROOT / "docs" / "orders.md").read_text()
+def schema_fields() -> set[str]:
+    """The fields the result schema names, at the top level and in its objects."""
     schema = json.loads(SCHEMA_PATH.read_text())
     named = set(schema["properties"])
-    for definition in ("checkout", "disposition"):
+    for definition in ("checkout", "disposition", "finding"):
         named |= set(schema["$defs"][definition]["properties"])
-    for field in sorted(named):
-        assert f"`{field}`" in page, field
+    return named
+
+
+def readme_item(name: str) -> str:
+    """The README's list item on a command, with its continuation lines."""
+    lines = (ROOT / "README.md").read_text().splitlines()
+    first = next(i for i, line in enumerate(lines) if f"`{name}" in line)
+    item = [lines[first]]
+    for line in lines[first + 1 :]:
+        if not line.startswith("  "):
+            break
+        item.append(line)
+    return "\n".join(item)
+
+
+def test_the_readme_refers_to_the_schema_without_restating_its_fields() -> None:
+    item = readme_item("pandoscope result check")
+    assert "(docs/orders.md#pandoscope-result-check-file)" in item
+    assert "`src/pandoscope/reinset/schemas/result.json`" in item
+    prose = re.sub(r"`[^`]*`|\([^)]*\)", "", item)
+    words = set(re.findall(r"[a-z_]+", prose.lower()))
+    assert sorted(words & (schema_fields() - {"role"})) == []
+
+
+def orders_page_section(title: str) -> str:
+    """The section of the orders page under a level-two title, up to the next."""
+    page = (ROOT / "docs" / "orders.md").read_text()
+    return page.split(f"## {title}\n", 1)[1].split("\n## ", 1)[0]
+
+
+def test_the_orders_page_refers_to_the_result_schema_without_restating_it() -> None:
+    section = orders_page_section("The result file")
+    assert "`src/pandoscope/reinset/schemas/result.json`" in section
+    prose = re.sub(r"```.*?```", "", section, flags=re.DOTALL)
+    assert [line for line in prose.splitlines() if line.startswith("|")] == []
+    named = {field for field in schema_fields() if f"`{field}`" in prose}
+    assert named == {"session_url"}
+
+
+def test_the_orders_page_shows_the_start_file_of_the_driver() -> None:
+    section = orders_page_section("The result file")
+    examples = re.findall(r"```json\n(.*?)```", section, flags=re.DOTALL)
+    assert len(examples) == 1
+    example = json.loads(examples[0])
+    assert example["state"] == "incomplete"
+    assert set(example) == set(START)
+    assert validate_result(example) == []
+
+
+def described(schema: dict[str, Any], node: dict[str, Any]) -> bool:
+    """Whether a field carries a description, or its local reference does."""
+    if "description" in node:
+        return True
+    ref = node.get("$ref", "")
+    if ref.startswith("#/$defs/"):
+        return described(schema, schema["$defs"][ref.removeprefix("#/$defs/")])
+    return False
+
+
+def test_every_field_of_the_schema_says_what_it_holds() -> None:
+    schema = json.loads(SCHEMA_PATH.read_text())
+    objects = [schema] + [
+        schema["$defs"][name] for name in ("checkout", "disposition", "finding")
+    ]
+    bare = [
+        field
+        for node in objects
+        for field, rule in node["properties"].items()
+        if not described(schema, rule)
+    ]
+    assert bare == []

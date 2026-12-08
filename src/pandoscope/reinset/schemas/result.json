@@ -50,7 +50,7 @@
       "required": ["finding", "disposition"],
       "properties": {
         "finding": {"type": "integer", "minimum": 0, "description": "the position of the finding in the findings the worker was given, counted from 0"},
-        "disposition": {"enum": ["addressed", "declined"]},
+        "disposition": {"enum": ["addressed", "declined"], "description": "`addressed` when a commit fixes the finding, `declined` when the session answers it without one"},
         "commit": {"$ref": "#/$defs/commit", "description": "the commit that fixes the finding"},
         "reason": {"type": "string", "minLength": 1, "description": "why the finding is declined"}
       },
