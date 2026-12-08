@@ -7,8 +7,6 @@ import os
 import sys
 from pathlib import Path
 
-import yaml
-
 from pandoscope import __version__
 from pandoscope.org.orgverbs import (
     add_apply_org_parser,
@@ -28,14 +26,12 @@ from pandoscope.org.verbs import (
 from pandoscope.reinset.compose import Composition, compose, declare
 from pandoscope.reinset.order import (
     ShortcodeError,
-    find_shortcodes,
     guard_one_map,
     load_shortcodes,
-    validate_order,
 )
+from pandoscope.reinset.order_check import run_order_check
 from pandoscope.reinset.result import add_result_parser, run_result_check
 from pandoscope.reinset.role import RoleRefused
-from pandoscope.reinset.worklist import WorkListError, fix_violations
 from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp
 
 # `pandoscope compose --declare` exits with this code when the role line
@@ -314,40 +310,6 @@ def run_verb(args: argparse.Namespace) -> int:
     if args.kind == "org":
         return run_apply_org(args)
     return run_apply_repo(args)
-
-
-def run_order_check(files: list[str]) -> int:
-    """
-    Validate each order file. Print every violation. Return 1 when any file fails.
-
-    Each file is ``<waybill>/orders/<name>.yml``; the subject's shortcode
-    comes from ``<waybill>/shortcodes.json``, and a file without it fails.
-    A fix order that validates fails when its work list is empty,
-    or when it names a review without findings (``worklist.fix_violations``),
-    and fails as one that cannot be checked
-    when a source of its work list cannot be read.
-    """
-    failed = 0
-    for name in files:
-        path = Path(name)
-        waybill = path.resolve().parent.parent
-        try:
-            data = yaml.safe_load(path.read_text())
-            shortcodes = load_shortcodes(find_shortcodes(waybill))
-            violations = validate_order(data, path.stem, shortcodes)
-            if not violations:
-                violations = fix_violations(data, waybill)
-        except (OSError, yaml.YAMLError, ShortcodeError, WorkListError) as error:
-            print(f"{path}: cannot check: {error}")
-            failed += 1
-            continue
-        if violations:
-            failed += 1
-            for violation in violations:
-                print(f"{path}: {violation}")
-        else:
-            print(f"{path}: ok")
-    return 1 if failed else 0
 
 
 def run_compose(session_root: str | None) -> Composition:
