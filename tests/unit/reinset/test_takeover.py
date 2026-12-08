@@ -7,7 +7,6 @@ import pytest
 from pandoscope.reinset.takeover import TAKEN_OVER, Aside
 
 
-@pytest.mark.xfail(strict=True, reason="red: Aside is a stub")
 def test_keep_moves_a_directory_aside_under_its_place_below_claude(home: Path) -> None:
     target = home / ".claude" / "skills" / "handing-off"
     target.mkdir(parents=True)
@@ -19,7 +18,6 @@ def test_keep_moves_a_directory_aside_under_its_place_below_claude(home: Path) -
     assert aside.parts[-2:] == ("skills", "handing-off")
 
 
-@pytest.mark.xfail(strict=True, reason="red: Aside is a stub")
 def test_one_run_keeps_every_target_beside_the_others(home: Path) -> None:
     render = home / ".claude" / "CLAUDE.md"
     render.write_text("hand-written\n")
@@ -32,13 +30,11 @@ def test_one_run_keeps_every_target_beside_the_others(home: Path) -> None:
     assert kept_render.parent == kept_skill.parent.parent
 
 
-@pytest.mark.xfail(strict=True, reason="red: Aside is a stub")
 def test_an_aside_that_keeps_nothing_writes_nothing(home: Path) -> None:
     Aside(home)
     assert not (home / TAKEN_OVER).exists()
 
 
-@pytest.mark.xfail(strict=True, reason="red: Aside is a stub")
 def test_keeping_a_path_twice_in_one_run_raises_and_moves_nothing(home: Path) -> None:
     target = home / ".claude" / "skills" / "handing-off"
     target.mkdir(parents=True)
@@ -51,7 +47,6 @@ def test_keeping_a_path_twice_in_one_run_raises_and_moves_nothing(home: Path) ->
     assert (target / "SKILL.md").read_text() == "second\n"
 
 
-@pytest.mark.xfail(strict=True, reason="red: Aside is a stub")
 def test_a_path_outside_claude_is_refused(home: Path, tmp_path: Path) -> None:
     stranger = tmp_path / "elsewhere"
     stranger.mkdir()

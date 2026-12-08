@@ -97,8 +97,11 @@ def install_bundle(
     Without a profile, the session has no role and names no skill.
 
     A skill with no source is an error in the report, and the step skips it.
-    So is a target directory without the marker.
-    Nothing raises.
+    So is a target directory without the marker,
+    unless ``take_over`` is given: the principal's safety switch
+    (pandoscope#127) sets such a directory aside with ``take_over.keep``,
+    records it in the report's ``taken_over``, and installs over it.
+    Nothing raises but ``take_over.keep``.
     With ``prune``, the step removes every marked directory
     that the profile does not name.
     """
@@ -107,7 +110,9 @@ def install_bundle(
     wanted: list[str] = []
     if profile is not None:
         wanted = [str(name) for name in profile.data.get("skills") or []]
-        _install_skills(profile, wanted, session_root, repos, skills_dir, report)
+        _install_skills(
+            profile, wanted, session_root, repos, skills_dir, report, take_over
+        )
     if prune and skills_dir.is_dir():
         for entry in sorted(skills_dir.iterdir()):
             if entry.is_dir() and _managed(entry) and entry.name not in wanted:
@@ -123,6 +128,7 @@ def _install_skills(
     repos: list[dict[str, Any]],
     skills_dir: Path,
     report: InstallReport,
+    take_over: Aside | None,
 ) -> None:
     """Copy each skill in ``wanted`` into ``skills_dir``; add to ``report``."""
     for name in wanted:
@@ -132,6 +138,9 @@ def _install_skills(
             report.errors.append(f"skill {name!r} has no source; searched {searched}")
             continue
         target = skills_dir / name
+        if target.exists() and not _managed(target) and take_over is not None:
+            aside = take_over.keep(target)
+            report.taken_over.append({"target": str(target), "aside": str(aside)})
         if target.exists() and not _managed(target):
             report.errors.append(
                 f"{target} exists and is not managed by pandoscope compose "

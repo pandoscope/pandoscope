@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 import yaml
 
 from pandoscope.reinset.install import (
@@ -112,7 +111,6 @@ def test_install_refuses_an_unmanaged_directory(session_root: Path, home: Path) 
     assert (target / "SKILL.md").read_text() == "hand-written\n"
 
 
-@pytest.mark.xfail(strict=True, reason="red: install_bundle ignores take_over")
 def test_take_over_sets_an_unmanaged_directory_aside_and_installs(
     session_root: Path, home: Path
 ) -> None:
