@@ -106,6 +106,9 @@ class FakeForge:
         self.signers = {"ssh-keygen"}
         # The OAuth scopes of gh's token; None for a token that names none.
         self.scopes: list[str] | None = ["repo", "read:org", "workflow"]
+        # Each repository's first commit on main: its author's login and whether
+        # the forge verified it; by default the agent's signed stamp.
+        self.first_commits: dict[str, tuple[str | None, bool]] = {}
 
     def __call__(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
         cmd = tuple(cmd)
@@ -178,6 +181,15 @@ class FakeForge:
         path, rest = args[0], args[1:]
         if path == "user":
             return f"{LOGIN}\n"
+        if args[0] == "--include" and "/commits?" in args[1]:
+            name = args[1].split("/")[2]
+            author, verified = self.first_commits.get(name, ("helper-bot", True))
+            commit = {
+                "sha": "f" * 40,
+                "author": {"login": author} if author else None,
+                "commit": {"verification": {"verified": verified}},
+            }
+            return "HTTP/2.0 200 OK\n\n" + json.dumps([commit])
         if args == ["--include", "user"]:
             named = [] if self.scopes is None else [", ".join(self.scopes)]
             headers = [f"X-Oauth-Scopes: {scopes}" for scopes in named]

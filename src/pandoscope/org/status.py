@@ -169,16 +169,53 @@ def repo_records(
     in_git: bool = True,
     secrets_once: bool = False,
     reconcile: StepReport | None = None,
+    first_snapshot: bool = False,
 ) -> list[Record]:
     """
     Return the records of ``member`` against live, read as ``login``.
 
-    The drift of live from the committed snapshot, then what ``apply`` would do.
+    The drift of live from the committed snapshot (``repo_drift``),
+    then what ``apply`` would do.
     ``conf`` and ``env`` are the confs the reconcilers run with
-    (None: meta's own, ``plan``); ``in_git`` False reads no committed snapshot,
-    for a config not committed yet; ``secrets_once`` leaves out each secret
+    (None: meta's own, ``plan``); ``in_git`` and ``first_snapshot`` go to
+    ``repo_drift``; ``secrets_once`` leaves out each secret
     file a reconcile needs, for a caller that reports them once for the org;
     ``reconcile`` is reported in place of a reconcile that cannot run.
+    Raises what the reads raise.
+    """
+    _, records = repo_drift(
+        member, conf, login, run=run, git=git, in_git=in_git, first=first_snapshot
+    )
+    reports = plan(
+        member,
+        run=run,
+        exec_=exec_,
+        workdir=workdir,
+        conf=conf,
+        env=env,
+        secrets_once=secrets_once,
+        reconcile=reconcile,
+    )
+    return records + planned_records(member, reports, records)
+
+
+def repo_drift(
+    member: Member,
+    conf: OrgConf,
+    login: str,
+    *,
+    run: Run,
+    git: Run,
+    in_git: bool = True,
+    first: bool = False,
+) -> tuple[dict[str, Any], list[Record]]:
+    """
+    Return live as read for ``member``, and its drift from the committed snapshot.
+
+    ``in_git`` False reads no committed snapshot, for a config not committed yet.
+    ``first`` marks an org's first run, before any snapshot is committed:
+    a repository live holds and no snapshot names is then one INFO line,
+    "no snapshot yet", not drift (finding 3 of the real run of #96).
     Raises what the reads raise.
     """
     name = member.repo.name
@@ -192,6 +229,10 @@ def repo_records(
             " config declares it"
         )
         records.append(Record(member.full, "CHANGE", text, "present", "not visible"))
+    elif first and committed is None:
+        records += unread_records(member, live)
+        text = "no snapshot yet: apply writes the first"
+        records.append(Record(f"{member.full} snapshot", "INFO", text))
     else:
         # A section that could not be read is UNREAD, not a difference.
         unread = unread_sections(live)
@@ -203,19 +244,19 @@ def repo_records(
         records += unread_records(member, live)
         records += drift_records(conf, member, found)
         records += secret_notes(conf, member, live)
-    records += _newer_snapshot(member, committed)
-    reports = plan(
-        member,
-        run=run,
-        exec_=exec_,
-        workdir=workdir,
-        conf=conf,
-        env=env,
-        secrets_once=secrets_once,
-        reconcile=reconcile,
-    )
+    return live, records + _newer_snapshot(member, committed)
+
+
+def planned_records(
+    member: Member, reports: list[StepReport], drift: list[Record]
+) -> list[Record]:
+    """
+    Return the records of ``member``'s planned steps, after its ``drift`` records.
+
+    A repository the drift already called absent is "would create", once.
+    """
     planned = from_steps(member.full, reports, planned=True)
-    if records and records[0].text.startswith("absent in the snapshot"):
+    if drift and drift[0].text.startswith("absent in the snapshot"):
         # Section 5 of the #86 review: the first record said it; say it once.
         planned = [
             replace(record, text="would create")
@@ -223,7 +264,7 @@ def repo_records(
             else record
             for record in planned
         ]
-    return records + planned
+    return planned
 
 
 def _newer_snapshot(member: Member, committed: dict[str, Any] | None) -> list[Record]:

@@ -306,3 +306,65 @@ def test_an_installed_but_unrecorded_release_bot_is_manual_and_its_key_not_extra
     assert bot[0].startswith("MANUAL   o release bot: the GitHub App o-release-bot")
     assert "would create" not in bot[0]
     assert "RELEASE_BOT_PRIVATE_KEY: on the forge, not declared" not in text
+
+
+def test_a_first_run_without_any_snapshot_is_no_drift(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 3 of the real run of #96: a repository says "no snapshot yet" once."""
+    forge = OrgForge()
+    meta = config_checkout(tmp_path, forge)
+
+    _, lines, _ = status(meta, forge, capsys)
+
+    text = "\n".join(lines)
+    assert "created outside the tool" not in text
+    said = [line for line in lines if line.startswith("o/lean snapshot")]
+    assert said == ["o/lean snapshot: no snapshot yet: apply writes the first"]
+    assert (
+        "o snapshot: no snapshot/org.yml is committed: apply writes the first" in text
+    )
+
+
+def test_a_first_commit_that_is_not_the_agents_signed_stamp_is_a_note(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 4 of the real run of #96: "not stamped again" hid who made main."""
+    forge = OrgForge()
+    meta = config_checkout(tmp_path, forge)
+    forge.first_commits["lean"] = ("principal", False)
+
+    _, lines, _ = status(meta, forge, capsys)
+
+    said = [line for line in lines if line.startswith("NOTE     o/lean first commit")]
+    assert len(said) == 1, said
+    assert "is by principal, unverified: not helper-bot's signed stamp" in said[0]
+
+
+def test_the_agents_signed_stamp_as_first_commit_says_nothing_more(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = config_checkout(tmp_path, forge)
+
+    _, lines, _ = status(meta, forge, capsys)
+
+    assert not [line for line in lines if line.startswith("NOTE     o/lean first")]
+
+
+def test_the_plans_limits_are_said_once_for_the_org(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 5 of the real run of #96: not once per repository."""
+    meta, forge = fresh(tmp_path)
+
+    _, lines, _ = status(meta, forge, capsys)
+
+    limits = [line for line in lines if "a limit of the plan" in line]
+    assert limits, lines
+    assert all(line.startswith("NOTE     o plan limits: on ") for line in limits)
+    assert len(limits) == len(set(limits))
+    first_repo = next(
+        i for i, line in enumerate(lines) if line[9:].startswith("o/meta ")
+    )
+    assert all(lines.index(line) < first_repo for line in limits)

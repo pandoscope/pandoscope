@@ -20,6 +20,7 @@ from pandoscope.org.account import Acting
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, Member
 from pandoscope.org.orgconfs import render_confs, write_confs
+from pandoscope.org.orgfold import first_commit, fold
 from pandoscope.org.orgsecrets import secret_records
 from pandoscope.org.orgsection import (
     MERGE_BOT,
@@ -119,7 +120,8 @@ def status_org(
     require_listed(org, config.plan, config.meta / ORG_FILE, run)
     live = orgsnapshot.take(org, run)
     records = org_records(config, live, account.login)
-    records += _org_drift(config, live, git)
+    records += org_drift(config, live, git)
+    first = first_run(config, git)
     missing = [
         record.what.rsplit(" ", 1)[1]
         for record in records
@@ -151,12 +153,14 @@ def status_org(
                 in_git=config.in_git,
                 secrets_once=True,
                 reconcile=stand_in,
+                first_snapshot=first,
             )
             records += [
-                record for record in found if not _about_missing(record, missing)
+                record for record in found if not about_missing(record, missing)
             ]
+            records += stamped_by(member, found, run)
             unread += [f"{repo.name} {name}" for name in not_read_names(member, found)]
-    return _graded(config, live, records, unread)
+    return _graded(config, live, fold(org, records), unread)
 
 
 def org_records(config: OrgConfig, live: dict[str, Any], login: str) -> list[Record]:
@@ -311,7 +315,32 @@ def _variables(org: str, section: OrgSection, variables: Any) -> list[Record]:
     return records
 
 
-def _org_drift(config: OrgConfig, live: dict[str, Any], git: Run) -> list[Record]:
+def first_run(config: OrgConfig, git: Run) -> bool:
+    """Whether the org's config commits no ``snapshot/org.yml`` yet: its first run."""
+    if not config.in_git:
+        return True
+    return orgsnapshot.committed(config.meta, git) is None
+
+
+def stamped_by(member: Member, records: list[Record], run: Run) -> list[Record]:
+    """
+    Return a NOTE when ``member``'s main, not stamped again, was not the agent's stamp.
+
+    Only for a repository whose first commit step found main with commits
+    (``orgfold.first_commit``).
+    """
+    present = any(
+        record.what == f"{member.full} first commit"
+        and record.text.startswith("main has commits")
+        for record in records
+    )
+    if not present:
+        return []
+    note = first_commit(member.full, member.agent, run)
+    return [] if note is None else [note]
+
+
+def org_drift(config: OrgConfig, live: dict[str, Any], git: Run) -> list[Record]:
     """
     Return the drift of the org from the committed ``snapshot/org.yml``.
 
@@ -387,7 +416,7 @@ def _no_reconcilers(meta: Path) -> StepReport | None:
     return StepReport("reconcile", "skipped", [line])
 
 
-def _about_missing(record: Record, missing: list[str]) -> bool:
+def about_missing(record: Record, missing: list[str]) -> bool:
     """Whether ``record`` is a reconciler's line about a secret whose file is empty."""
     return (
         record.what.endswith(" reconcile")
