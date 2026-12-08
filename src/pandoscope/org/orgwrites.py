@@ -75,6 +75,16 @@ def board(org: str, section: OrgSection, run: Run) -> tuple[str, Record]:
     return url, Record(f"{org} board", "DONE", f"{event} {url}; {said}", url)
 
 
+def _unread(section: Any) -> bool:
+    """Return whether ``section`` is the forge's refusal, not a listing."""
+    return isinstance(section, dict) and "unreadable" in section
+
+
+def _skipped(org: str, name: str, section: dict[str, Any]) -> Record:
+    text = f"not written: the forge did not show them ({section['unreadable']})"
+    return Record(f"{org} {name}", "UNREAD", text, grade="unknown")
+
+
 def write_org_level(
     org: str,
     section: OrgSection,
@@ -94,10 +104,18 @@ def write_org_level(
     Returns one DONE record per write; reading back is ``read_back``'s.
     Raises what ``run`` raises.
     """
-    records = []
+    records: list[Record] = []
     variables = live.get("variables") or {}
     secrets = live.get("secrets") or {}
-    wanted = dict(_declared(section))
+    # A section the forge refused to show is never written over: a name missing
+    # from a listing it did not give is unknown, not absent.
+    if _unread(variables):
+        records.append(_skipped(org, "variables", variables))
+        variables = None
+    if _unread(secrets):
+        records.append(_skipped(org, "secrets", secrets))
+        secrets = None
+    wanted = dict(_declared(section)) if variables is not None else {}
     for name, (value, scope) in wanted.items():
         visibility = _visibility(scope, plan)
         if visibility is None or variables.get(name) == value:
@@ -105,7 +123,7 @@ def write_org_level(
         cmd = ["gh", "variable", "set", name, "--org", org, "--body", value]
         run([*cmd, *visibility], None)
         records.append(Record(f"{org} variables {name}", "DONE", f"set to {value}"))
-    for secret in section.all_secrets():
+    for secret in section.all_secrets() if secrets is not None else []:
         visibility = _visibility(secret.scope, plan)
         path = meta / SECRETS_DIR / secret.file
         if visibility is None or file_state(path) != "filled":

@@ -8,13 +8,14 @@ At org level ``orgsecrets`` reports the planned replacement and
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
 import pytest
 
 from pandoscope.org.orgsection import Board, OrgSection, ReleaseBot, Secret
-from pandoscope.org.orgwrites import REPLACED, read_back
+from pandoscope.org.orgwrites import REPLACED, read_back, write_org_level
 from pandoscope.org.records import Record
 
 from .metafixture import open_config_pull
@@ -125,3 +126,32 @@ def test_a_replaced_secret_whose_update_time_did_not_move_is_drift_not_done() ->
     assert kept.state == "DRIFT"
     assert f"still updated {UPDATED} after the run: not taken" in kept.text
     assert taken.state == "DONE"
+
+
+def test_a_section_the_forge_did_not_show_is_never_written_over(tmp_path: Path) -> None:
+    """A name missing from a listing the forge refused is unknown, not absent."""
+    secrets = tmp_path / ".secrets"
+    secrets.mkdir()
+    material(secrets / "LABELS_TOKEN", AFTER)
+    section = OrgSection(
+        "free",
+        "merge-bot",
+        Board("o"),
+        ReleaseBot("o-release-bot"),
+        secrets=[Secret("LABELS_TOKEN")],
+    )
+    refused = {"unreadable": "HTTP 403"}
+    calls: list[list[str]] = []
+
+    def run(cmd: Sequence[str], cwd: Path | None = None) -> str:
+        calls.append(list(cmd))
+        return ""
+
+    live = {"variables": refused, "secrets": refused}
+    records = write_org_level("o", section, [], live, tmp_path, run)
+
+    assert calls == []
+    assert [(record.what, record.state) for record in records] == [
+        ("o variables", "UNREAD"),
+        ("o secrets", "UNREAD"),
+    ]
