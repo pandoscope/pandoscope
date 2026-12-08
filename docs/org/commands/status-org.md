@@ -34,13 +34,22 @@ Then it prints one line per record, the **org** first:
   a variable on the forge that `org.yml` does not declare is `MANUAL`;
 - each secret once: a file that is empty or missing is `MISSING`,
   naming the file, its purpose and the secrets directory, and nothing else is said of that secret;
-- the [drift](../README.md#drift) of the **org** from `snapshot/org.yml`.
+- the [drift](../README.md#drift) of the **org** from `snapshot/org.yml`;
+  before the first one is committed, one line says that `apply` writes the first.
+- the forge plan's limits, once for the **org**, with the repositories they hold for:
+  rulesets and settings that the plan does not hold on a private repository.
 
 Then each repository of `org.yml`, in its order, as [`status repo`](status-repo.md) reports it,
 with the reconcilers' confs generated from `org.yml`.
+Before the **org**'s first snapshot, a repository on the forge says once that it has no snapshot yet,
+instead of drift.
+A repository whose `main` has commits is not **stamped** again;
+where its first commit is not the agent's, verified by the forge, a `NOTE` says who made it.
 A reconciler's line about a secret whose file is empty is left out:
 the secret's own record says it once.
-Where `DIR` holds no reconcilers, each repository's reconcile is `SKIPPED`.
+A check's count of its points is left out where the one line below it says the same.
+Where `DIR` holds no reconcilers, the confs that the tool ships stand in for the plan,
+and the reconcile of a repository that exists is `SKIPPED`.
 
 The generated confs go to a temporary directory and are removed after the run.
 

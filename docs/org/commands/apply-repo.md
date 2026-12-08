@@ -4,8 +4,10 @@
 pandoscope apply repo NAME --meta META [--json] [--force] [--workdir DIR]
 ```
 
-The only command that writes to the forge.
+One of the two commands that write to the forge, with [`apply org`](apply-org.md).
 The owner runs it at a terminal, from the branch of the config pull request, before the merge.
+A terminal is a standard input that is one; the output may go through a pipe such as `tee`.
+`apply org` runs the same steps for every repository of an [org](../../glossary/org.md).
 
 ## What `apply` does, in order
 

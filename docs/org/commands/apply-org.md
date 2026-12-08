@@ -1,0 +1,114 @@
+# `pandoscope apply org --meta DIR`
+
+```text
+pandoscope apply org --meta DIR [--json] [--workdir DIR] [--as LOGIN]
+```
+
+The only org command that writes to the forge.
+It brings a whole [org](../../glossary/org.md) to its `org.yml`:
+the org section first, then every repository of the file,
+each with the same steps as [`apply repo`](apply-repo.md).
+The owner runs it at a terminal.
+
+`DIR` is a checkout of the **org**'s config repository, on the branch of a config pull request;
+on the **org**'s first run it is the directory that [`init org`](init-org.md) wrote, which is no git checkout:
+that run is [the bootstrap](#the-bootstrap).
+
+## The account it acts as
+
+Its first line names the account it acts as and the account its commits carry,
+as [`init org`](init-org.md#the-account-it-acts-as) chooses and checks it.
+The token must hold the `repo`, `admin:org` and `workflow` scopes:
+the **org**'s variables and secrets need the second, the **stamps**' workflow files the third.
+Creating the board needs the `project` scope as well.
+
+## What `apply org` does, in order
+
+1. From a checkout, it refuses uncommitted changes, a branch that lacks the newest commit of the default branch,
+   and a config without reconcilers that narrow a run,
+   then prints the config commit it applies, the branch and its pull request.
+   On the bootstrap it says so on this line instead.
+2. It reads the **org** and each repository as [`status org`](status-org.md) does,
+   with the reconcilers' confs generated from `org.yml` and their state kept in `DIR/.secrets/state`.
+3. It refuses, before any write, on [drift](../README.md#drift) anywhere in the **org**:
+   of the **org** from `snapshot/org.yml`, or of any repository from `snapshot/<repo>.yml`,
+   whether or not this run would write it.
+   The refusal updates the snapshots with what the forge holds,
+   and prints the drift and the commands that commit the snapshots, ready to review.
+   Before the **org**'s first snapshot is committed nothing is drift:
+   each repository says once that it has no snapshot yet.
+4. It shows the plan: the **org**'s lines first, then each repository's.
+   The forge plan's limits are said once for the **org**, with the repositories they hold for.
+5. It refuses, before any write, a plan whose **stamps** the token may not push,
+   or whose commits the agent cannot sign, as `apply repo` refuses them.
+6. From a checkout, it writes nothing until every check on the config pull request's head is green,
+   as `apply repo` waits for them.
+7. Above the approval it prints a summary:
+   how many creations, changes and deletions the plan makes, and every `DELETE` line again.
+   It asks once for the whole plan.
+   Without a deletion, type `yes`; with deletions, type their number.
+   Without a terminal it stops after the plan, and says approval is needed.
+8. It writes, in this order:
+   - [the release bot](#the-release-bot), where `org.yml` names one that does not exist yet;
+   - the board, which it creates where the **org** has none, and records in `PROJECT_BOARD_URL`;
+   - on the bootstrap, `meta` and its first config commit;
+   - the **org**'s variables and secrets: each one the **org** lacks or holds otherwise is set,
+     and a secret the **org** holds already is left alone;
+   - every repository, in the order of `org.yml`, with the steps of `apply repo`.
+9. It reads back every write: a variable, secret or setting that the forge did not take is `DRIFT`, not `DONE`.
+10. A step that fails stops the run, and a `SKIPPED` line names the repositories it did not reach.
+11. It writes `snapshot/org.yml` and each `snapshot/<repo>.yml`.
+    From a checkout, it prints the commands that commit them onto the config pull request's branch,
+    as the agent, signed; where the run recorded the release bot or the board in `org.yml`,
+    the command that commits `org.yml` comes first.
+
+## Secrets
+
+A secret whose file in `DIR/.secrets` is empty stops nothing.
+The run writes everything else, says once that the secret's file is `MISSING`,
+naming the file and its purpose, and exits 1.
+Put the material into the file, and run `apply org` again to set it.
+
+## The release bot
+
+Where `org.yml` names the release bot's app without a slug,
+and no app of that name is installed on the **org**,
+`apply org` creates it through GitHub's app-manifest flow, first among its writes:
+
+1. It opens a local page in the browser that sends the app's manifest to GitHub.
+2. On GitHub, check that the page creates the app for the **org**, then confirm.
+3. GitHub opens the **org**'s apps page with a code in its address: paste that address at the terminal.
+   It is not shown.
+4. The command exchanges the code for the app's credentials,
+   checks that the app is the **org**'s, carries the wanted name and exactly the release bot's permissions,
+   keeps its private key as `DIR/.secrets/RELEASE_BOT_PRIVATE_KEY.pem`,
+   and writes the app's slug and client ID into `org.yml`, its comments and order kept.
+5. It opens the app's install page: install it on all repositories.
+
+An app of that name that is installed but not recorded in `org.yml` is not created again:
+[`status org`](status-org.md) says to record it.
+A run that stops after GitHub created the app says where the app is and what to do with it.
+
+## The bootstrap
+
+The **org**'s first run goes from the directory that `init org` wrote.
+It applies when no config repository of the **org** holds `org.yml` yet,
+and is refused, naming the clone to make, once `meta` holds it.
+The approval at the terminal is its only gate: there is no pull request to check.
+
+It writes the reconcilers that the tool ships into `DIR/scripts`, with their confs retargeted at the **org**,
+and plans with them.
+After the release bot and the board, it creates `meta` and **stamps** it as the agent, signed.
+It then commits `org.yml`, the `.gitignore` line that keeps `.secrets/` out of git, and the reconcilers into `meta`,
+as the agent's signed commit, and pushes it to `main`.
+Then the **org**'s variables and secrets, and every other repository.
+At the end it commits the first snapshots into `meta` the same way.
+Nothing under `DIR/.secrets` is ever committed.
+
+Its last line names the clone to make:
+move `DIR/.secrets` into a clone of `meta`, and run every later command from that clone.
+
+## What `apply org` refuses
+
+It refuses what [`status org`](status-org.md#what-status-org-refuses) refuses,
+and each refusal of the steps above.

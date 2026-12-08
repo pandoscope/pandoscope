@@ -9,6 +9,7 @@ and [output.md](../output.md) describes what `status` and `apply` print and how 
 
 - [`pandoscope init org ORG --meta DIR`](init-org.md) writes the first config of an **org** that exists into a new directory, and changes nothing on the forge.
 - [`pandoscope status org --meta DIR`](status-org.md) shows how a whole **org** stands against its config, and changes nothing.
+- [`pandoscope apply org --meta DIR`](apply-org.md) brings a whole **org** to its config on the forge: the release bot, the board, the variables and secrets, then every repository, which it creates, [stamps](../../glossary/template-stamp.md) and reconciles.
 - [`pandoscope org init ORG`](org-init.md) creates the **org**'s repositories, [stamps](../../glossary/template-stamp.md) them and reconciles their settings.
 - [`pandoscope org sync ORG`](org-sync.md) brings an **org** that `org init` set up back to its `org.yml`.
 - [`pandoscope org release-bot ORG`](org-release-bot.md) creates the **org**'s release-bot GitHub App and keeps its key.

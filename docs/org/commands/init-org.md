@@ -44,7 +44,9 @@ Above the repositories, the org section `org_settings` holds:
 - `plan`, the forge plan that the protection was chosen for: `free`, `team` or `enterprise`;
 - `protection`, how `main` is protected:
   `rulesets` (a paid plan, or public repositories),
-  `merge-bot` (the merge-bot workflow, which works on the free plan with private repositories),
+  `merge-bot` (the merge-bot workflow, which works on the free plan with private repositories:
+  nothing on the forge holds `main` there, the collaborator settings keep people at triage,
+  so only the bot and the **org**'s owners can write to it),
   or `none`, knowingly;
 - `board`, the project board, by title until it exists, then by URL;
 - `release_bot`, the release-bot GitHub App, by its wanted name only;
@@ -78,4 +80,5 @@ A run that lacks a flag for a question ends with a `not written` line that names
 and exits 2, as for refused input.
 A run with every flag shows the screen and writes nothing.
 
-Its last line is the `status org` command to run next.
+Its last line is the `status org` command to run next;
+[`apply org`](apply-org.md) then writes the config to the forge.

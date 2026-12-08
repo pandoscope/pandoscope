@@ -11,6 +11,7 @@ ORG_SECTION = "## Managing an org on GitHub"
 ORG_COMMANDS = [
     "pandoscope init org",
     "pandoscope status org",
+    "pandoscope apply org",
     "pandoscope org init",
     "pandoscope org sync",
     "pandoscope org release-bot",
@@ -170,11 +171,12 @@ def test_init_org_s_page_names_every_key_plan_and_protection_of_the_org_section(
 
 
 def test_the_org_pages_name_the_scopes_each_command_checks() -> None:
-    from pandoscope.org.account import INIT_SCOPES, STATUS_SCOPES
+    from pandoscope.org.account import APPLY_SCOPES, INIT_SCOPES, STATUS_SCOPES
 
     for page, scopes in (
         ("init-org.md", INIT_SCOPES),
         ("status-org.md", STATUS_SCOPES),
+        ("apply-org.md", APPLY_SCOPES),
     ):
         text = (COMMANDS / page).read_text()
         for scope in scopes:
