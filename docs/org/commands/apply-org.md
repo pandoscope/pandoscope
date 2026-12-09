@@ -111,8 +111,13 @@ and is refused, naming the clone to make, once `meta` holds it.
 The approval at the terminal is its only gate: there is no pull request to check.
 
 After the release bot and the board, it creates `meta` and **stamps** it as the agent, signed.
-It then commits `org.yml` and the `.gitignore` line that keeps `.secrets/` out of git into `meta`,
-as the agent's signed commit, and pushes it to `main`.
+It then commits `org.yml`, the `.gitignore` line that keeps `.secrets/` out of git,
+and `.github/workflows/snapshot.yml` into `meta`, as the agent's signed commit, and pushes it to `main`.
+That workflow is the snapshot check: on every pull request its job `pandoscope snapshot` checks out the head
+with the whole history and runs `pandoscope status snapshot --meta .`, so a config pull request stays red
+until it carries its snapshots. It installs `pandoscope` from its repository on GitHub, pinned to what the running tool
+was installed from: the commit of a git install, the commit a local checkout has out, or else the release of its version.
+The first line of the plan names the pin.
 Then the **org**'s variables and secrets, and every other repository.
 At the end it commits the first snapshots into `meta` the same way.
 Nothing under `DIR/.secrets` is ever committed.

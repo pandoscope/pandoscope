@@ -28,7 +28,12 @@ from pandoscope.org.bootstrap import (
     require_bootstrap,
     url_of,
 )
-from pandoscope.org.configpull import ConfigPull, config_pull, unchecked
+from pandoscope.org.configpull import (
+    SNAPSHOT_GATE,
+    ConfigPull,
+    config_pull,
+    unchecked,
+)
 from pandoscope.org.drift import unread_written
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, config_commit
@@ -55,6 +60,7 @@ from pandoscope.org.reconcilers import Reconcilers
 from pandoscope.org.records import VERIFIED, Record, exit_code
 from pandoscope.org.reposync import WORKFLOW_SCOPE, scope_missing
 from pandoscope.org.signer import Signer, SignerSetup, agent_signer
+from pandoscope.org.snapshotflow import WORKFLOW, tool_pin
 from pandoscope.org.status import plan, planned_records, repo_drift
 
 
@@ -162,12 +168,14 @@ def _source(config: OrgConfig, run: Run, tools: Tools) -> Source:
     org, meta = config.org, config.meta
     if not config.in_git:
         require_bootstrap(org, config.plan, meta, run)
+        pin = tool_pin(tools.git)
         tools.show(
             f"{org}: bootstrap from {meta}, which is no git checkout: no config"
             f" repository of {org} holds {ORG_FILE} yet; apply creates {org}/{CONFIG}"
-            " first and commits the config into it as the org's agent, signed, then"
-            " the other repositories; approved at this terminal only,"
-            " with no pull-request checks",
+            " first and commits the config into it as the org's agent, signed,"
+            f" with {WORKFLOW}, the snapshot check {SNAPSHOT_GATE!r}, which runs"
+            f" pandoscope at {pin.how}; then the other repositories; approved at"
+            " this terminal only, with no pull-request checks",
             [],
         )
         return Source(None, None)

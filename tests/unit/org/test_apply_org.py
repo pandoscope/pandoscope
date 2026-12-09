@@ -103,6 +103,8 @@ def test_without_a_terminal_the_bootstrap_shows_its_plan_and_writes_nothing(
     assert code == 1
     assert lines[1].startswith(f"o: bootstrap from {meta}, which is no git checkout")
     assert "no pull-request checks" in lines[1]
+    assert "with .github/workflows/snapshot.yml, the snapshot check" in lines[1]
+    assert "'pandoscope snapshot', which runs pandoscope at " in lines[1]
     assert lines[-1].startswith("APPROVAL o: approval needed")
     assert forge.writes() == []
 
@@ -131,6 +133,10 @@ def test_the_bootstrap_creates_meta_first_then_commits_the_config_as_the_agent(
     stamp_dir = tmp_path / "work" / "stamps" / "meta"
     assert (stamp_dir / "org.yml").is_file()
     assert ".secrets/" in (stamp_dir / ".gitignore").read_text().splitlines()
+    # The config commit gives meta its snapshot check.
+    workflow = ".github/workflows/snapshot.yml"
+    assert any(workflow in cmd and "org.yml" in cmd for cmd in added)
+    assert "pandoscope status snapshot --meta ." in (stamp_dir / workflow).read_text()
     assert (stamp_dir / "snapshot" / "org.yml").is_file()
     # The release bot and the board are recorded in org.yml.
     section = yaml.safe_load((meta / "org.yml").read_text())["org_settings"]

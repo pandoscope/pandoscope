@@ -36,6 +36,7 @@ from pandoscope.org.orgwrites import (
 from pandoscope.org.records import Record, from_steps
 from pandoscope.org.reposync import StepReport
 from pandoscope.org.signer import Signer
+from pandoscope.org.snapshotflow import WORKFLOW, tool_pin, workflow_text
 
 
 def write_all(
@@ -94,7 +95,10 @@ def write_all(
         results += from_steps(f"{org}/{CONFIG}", steps, planned=False)
         if any(step.state == "FAILED" for step in steps):
             return [*written, *results, _unreached(org, order[1:])], done
-        paths = config_paths([])
+        workflow = meta / WORKFLOW
+        workflow.parent.mkdir(parents=True, exist_ok=True)
+        workflow.write_text(workflow_text(tool_pin(tools.git)))
+        paths = config_paths([WORKFLOW])
         try:
             commit_into(
                 org,
