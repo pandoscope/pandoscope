@@ -23,6 +23,9 @@ def add_schema_parser(
         action="store_true",
         help="write nothing; exit 1 when a table differs from what it would write",
     )
+    table.set_defaults(
+        handler=lambda args: run_schema_table(args.docs, check=args.check)
+    )
 
 
 def run_schema_table(docs: list[str], *, check: bool) -> int:

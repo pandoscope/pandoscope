@@ -39,6 +39,7 @@ from pandoscope.reinset.order import (
 )
 from pandoscope.reinset.result import add_result_parser
 from pandoscope.reinset.role import RoleRefused
+from pandoscope.schema_table.command import add_schema_parser
 from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp
 
 # `pandoscope compose --declare` exits with this code when the role line
@@ -110,6 +111,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     check_parser.add_argument("files", nargs="+", help="orders/<name>.yml files")
     add_result_parser(subparsers)
+    add_schema_parser(subparsers)
     shortcodes_parser = subparsers.add_parser(
         "shortcodes", help="the waybill's shortcode map (pandoscope#59)"
     )
