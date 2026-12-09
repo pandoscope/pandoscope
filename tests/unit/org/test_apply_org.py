@@ -16,7 +16,14 @@ from pandoscope.org.forge import run as local_git
 from pandoscope.org.orgverbs import run_apply_org
 
 from .forgefake import LiveRepo
-from .metafixture import AGENT_KEY, ORG_YML, commit_all, make_meta, open_config_pull
+from .metafixture import (
+    AGENT_KEY,
+    ORG_YML,
+    commit_all,
+    git,
+    make_meta,
+    open_config_pull,
+)
 from .orgfake import ORG_SECTION, OrgForge
 from .synchelp import BEFORE, UPDATED, material
 from .test_apply import stamp_answers
@@ -321,3 +328,41 @@ def test_a_run_that_creates_the_release_bot_sets_its_key_at_org_level_too(
     sets = [cmd for cmd in forge.calls if "RELEASE_BOT_PRIVATE_KEY" in cmd]
     assert sets
     assert all("-----KEY-----" not in " ".join(cmd) for cmd in forge.calls)
+
+
+def test_red_checks_refuse_first_and_name_no_force(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The third real run of #96: the gate's reason stood last; and no --force here."""
+    forge = OrgForge()
+    meta = checkout(tmp_path, forge)
+    open_config_pull(meta, forge, checks={"lint": "failure", "tests": "success"})
+
+    code, lines = apply(meta, forge, capsys)
+
+    assert code == 1
+    assert lines[2] == "refused:"
+    assert lines[3].startswith("APPROVAL o: not every check on the head")
+    assert "lint (failure)" in lines[3]
+    assert lines[4] == "plan:"
+    assert all("--force" not in line for line in lines)
+    assert forge.writes() == []
+
+
+def test_a_branch_without_a_pull_request_is_refused_first(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = checkout(tmp_path, forge)
+    git(meta, "switch", "-q", "-c", "config-lean")
+    forge.default_head = git(meta, "rev-parse", "origin/main")
+
+    code, lines = apply(meta, forge, capsys)
+
+    assert code == 1
+    assert lines[2] == "refused:"
+    assert lines[3].startswith(
+        "APPROVAL o: no open pull request of o/meta for branch config-lean"
+    )
+    assert lines[4] == "plan:"
+    assert forge.writes() == []

@@ -187,7 +187,9 @@ def config_pull(
     )
 
 
-def unchecked(pull: ConfigPull, sha: str, *, run: Run) -> tuple[str | None, list[str]]:
+def unchecked(
+    pull: ConfigPull, sha: str, *, run: Run, override: bool = True
+) -> tuple[str | None, list[str]]:
     """
     Return why ``pull`` does not let apply write, and each check that holds it.
 
@@ -202,7 +204,9 @@ def unchecked(pull: ConfigPull, sha: str, *, run: Run) -> tuple[str | None, list
     left out. A head with no other check is refused: nothing has tested it.
     The checks are named, as ``<name> (<state>)``, and the suites, as
     ``suite <id> of <app> (<status>)``, only when they are the reason:
-    they alone can be overridden (``--force``).
+    they alone can be overridden (``apply repo --force``). ``override`` False
+    leaves the override out of the reason: ``apply org`` has none (ruling 10
+    of #96).
     Raises what ``run`` raises.
     """
     if pull.number is None:
@@ -251,10 +255,9 @@ def unchecked(pull: ConfigPull, sha: str, *, run: Run) -> tuple[str | None, list
         )
     if not reasons:
         return None, []
-    why = (
-        f"{'; '.join(reasons)}; apply writes to live only once they are"
-        " (the principal may override this with --force)"
-    )
+    why = f"{'; '.join(reasons)}; apply writes to live only once they are"
+    if override:
+        why += " (the principal may override this with --force)"
     return why, red + running
 
 

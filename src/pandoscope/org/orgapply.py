@@ -111,9 +111,12 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
         return 1
     changes = any(record.state in ("CHANGE", "DELETE") for record in shown)
     if changes and source.pull is not None and source.commit is not None:
-        why, _ = unchecked(source.pull, source.commit.sha, run=run)
+        # Ruling 10 of #96: apply org has no --force, so its reason names none;
+        # it stands first, as the refusals above (the third real run of #96).
+        why, _ = unchecked(source.pull, source.commit.sha, run=run, override=False)
         if why:
-            tools.show("plan", [*shown, Record(org, "APPROVAL", why)])
+            tools.show("refused", [Record(org, "APPROVAL", why)])
+            tools.show("plan", shown)
             return 1
     if changes and tools.ask is None:
         text = (

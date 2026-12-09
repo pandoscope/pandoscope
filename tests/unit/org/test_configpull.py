@@ -360,3 +360,15 @@ def test_the_workflow_runs_are_read_only_when_two_runs_share_a_name() -> None:
 
     assert unchecked(PULL, SHA, run=run) == (None, [])
     assert not any("actions/runs" in " ".join(cmd) for cmd, _ in run.calls)
+
+
+def test_without_an_override_the_reason_names_no_force() -> None:
+    """``apply org`` has no --force (ruling 10 of #96); ``apply repo`` keeps it."""
+    run = checks([("lint", "failure")], suites=[(5, "in_progress")])
+
+    why, red = unchecked(PULL, SHA, run=run, override=False)
+
+    assert why is not None
+    assert "--force" not in why
+    assert why.endswith("apply writes to live only once they are")
+    assert red == ["lint (failure)", "suite 5 of GitHub Actions (in_progress)"]

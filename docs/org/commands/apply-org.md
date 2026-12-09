@@ -41,7 +41,8 @@ Creating the board needs the `project` scope as well.
 5. It refuses, before any write, a plan whose **stamps** the token may not push,
    or whose commits the agent cannot sign, as `apply repo` refuses them.
 6. From a checkout, it writes nothing until every check on the config pull request's head is green,
-   as `apply repo` waits for them.
+   as `apply repo` waits for them; `apply org` has no `--force`.
+   This refusal, as each one above, stands under the first lines, before the plan it refuses.
 7. Above the approval it prints a summary:
    how many creations, changes and deletions the plan makes, and every `DELETE` line again.
    It asks once for the whole plan.
