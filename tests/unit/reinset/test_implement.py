@@ -306,7 +306,6 @@ def composed(session_root: Path, home: Path, path_dirs: list[Path], pass_: str) 
         "thread-ledger": (),
         "handoff-finishing": ("nudge.sh",),
         "handoff-persisting": ("guard.sh", "verify.sh"),
-        "handing-off": ("guard.sh", "verify.sh"),
     }
     for skill, scripts in bundle.items():
         source = session_root / "skills" / "original" / skill

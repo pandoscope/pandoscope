@@ -10,8 +10,6 @@ so this file does not name it either.
 import subprocess
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
 RETIRED = ("handing" + "-off",)
 
@@ -37,7 +35,6 @@ def tracked_files() -> list[Path]:
     return [ROOT / name for name in listing.split("\0") if name]
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#119")
 def test_no_tracked_file_names_a_retired_skill() -> None:
     naming = []
     for path in tracked_files():

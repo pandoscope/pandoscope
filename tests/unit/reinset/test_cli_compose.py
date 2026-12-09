@@ -69,7 +69,6 @@ def cli_env(
         "thread-ledger": (),
         "handoff-finishing": ("nudge.sh",),
         "handoff-persisting": ("guard.sh", "verify.sh"),
-        "handing-off": ("guard.sh", "verify.sh"),
     }
     for name, scripts in bundle.items():
         skill = session_root / "skills" / "original" / name

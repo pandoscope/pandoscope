@@ -243,7 +243,6 @@ def _bundles(session_root: Path) -> None:
     _skill(session_root, "grilling")
     _skill(session_root, "handoff-finishing", "nudge.sh")
     _skill(session_root, "handoff-persisting", "guard.sh", "verify.sh")
-    _skill(session_root, "handing-off", "guard.sh", "verify.sh")
 
 
 IMPLEMENTER_ORDER = (
@@ -252,7 +251,6 @@ IMPLEMENTER_ORDER = (
 )
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#119")
 def test_role_install_follows_the_profile(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -273,7 +271,6 @@ def test_role_install_follows_the_profile(
     assert not (home / ".claude" / "skills" / "grilling").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#119")
 def test_missing_bundle_skill_is_a_composer_error(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -289,7 +286,6 @@ def test_missing_bundle_skill_is_a_composer_error(
     assert not (home / ".claude" / "skills" / "thread-ledger").exists()
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#119")
 def test_a_session_without_an_order_prunes_what_a_role_left(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -317,7 +313,6 @@ def _handoff_hooks(home: Path) -> dict[str, list[dict[str, str]]]:
     }
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#119")
 def test_role_hooks_render_beside_the_answers(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -336,7 +331,6 @@ def test_role_hooks_render_beside_the_answers(
     assert result.answers["hooks"] == hooks
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#119")
 def test_the_orchestrator_renders_the_hooks_of_both_handoff_skills(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
