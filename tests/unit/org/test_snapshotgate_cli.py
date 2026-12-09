@@ -39,7 +39,10 @@ def test_it_prints_its_first_line_then_a_line_per_record(
     assert lines[1].startswith(
         "MISSING  o/app: snapshot/app.yml is not part of the pull request"
     )
-    assert len(lines) == 2
+    assert lines[2].startswith(
+        "MISSING  o org: snapshot/org.yml is not part of the pull request"
+    )
+    assert len(lines) == 3
 
 
 def test_refused_input_exits_2_naming_why(
