@@ -346,6 +346,50 @@ def test_the_composed_instructions_say_once_that_the_ticket_body_is_the_spec(
     assert len(said) == 1, said
 
 
+# pandoscope#133: implementers wrote a lowercase "advances #N" or a negated
+# "does not close #N" into PR bodies, and a commit message's keyword closed a
+# ticket past the gate.
+TICKET_REFERENCE_RULE = (
+    "A ticket reference in a PR body carries ADVANCES, CLOSES or FIXES in capitals,"
+    " or no keyword at all.",
+    "No other word that a forge reads as a keyword, such as close, fix or resolve,"
+    " stands directly before a ticket reference, even in a negation.",
+    "Closing keywords stand only in the PR body, never in a commit message;"
+    " a commit names a ticket by its plain reference.",
+)
+# pandoscope#133: a fix worker committed its order's disposition file to the
+# waybill's main.
+OWN_BRANCH_RULE = (
+    "Push only your own branch.",
+    "Write nothing to the waybill: its orders and dispositions are the orchestrator's.",
+)
+
+
+def flowing(text: str) -> str:
+    """The text with its whitespace runs made one space: a rule reads across lines."""
+    return " ".join(text.split())
+
+
+@pytest.mark.xfail(strict=True)
+@pytest.mark.parametrize("pass_", ["build", "fix"])
+def test_the_composed_instructions_say_how_a_pr_body_references_its_tickets(
+    session_root: Path, home: Path, path_dirs: list[Path], pass_: str
+) -> None:
+    text = flowing(composed(session_root, home, path_dirs, pass_))
+    for sentence in TICKET_REFERENCE_RULE:
+        assert text.count(sentence) == 1, sentence
+
+
+@pytest.mark.xfail(strict=True)
+@pytest.mark.parametrize("pass_", ["build", "fix"])
+def test_the_composed_instructions_say_an_implementer_pushes_only_its_own_branch(
+    session_root: Path, home: Path, path_dirs: list[Path], pass_: str
+) -> None:
+    text = flowing(composed(session_root, home, path_dirs, pass_))
+    for sentence in OWN_BRANCH_RULE:
+        assert text.count(sentence) == 1, sentence
+
+
 def sentences(text: str) -> set[str]:
     """The lines of a text that carry words, without list markers."""
     lines = (line.strip().removeprefix("- ").strip() for line in text.splitlines())
