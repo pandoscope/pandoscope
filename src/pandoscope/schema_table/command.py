@@ -1,0 +1,36 @@
+"""The CLI of ``pandoscope schema table`` (pandoscope#131)."""
+
+from __future__ import annotations
+
+import argparse
+
+
+def add_schema_parser(
+    subparsers: argparse._SubParsersAction[argparse.ArgumentParser],
+) -> None:
+    """Add ``pandoscope schema table`` to the CLI's ``subparsers``."""
+    schema_parser = subparsers.add_parser(
+        "schema", help="JSON schemas in docs (pandoscope#131)"
+    )
+    schema_sub = schema_parser.add_subparsers(dest="schema_command", required=True)
+    table = schema_sub.add_parser(
+        "table",
+        help="write each schema's fields as tables between the doc's markers",
+    )
+    table.add_argument("docs", nargs="+", help="markdown files that hold markers")
+    table.add_argument(
+        "--check",
+        action="store_true",
+        help="write nothing; exit 1 when a table differs from what it would write",
+    )
+
+
+def run_schema_table(docs: list[str], *, check: bool) -> int:
+    """
+    Regenerate the tables of each doc, or with ``check`` only compare them.
+
+    Returns 0 when every doc is current or was written,
+    1 under ``check`` when a table is not current,
+    and 2 when a doc cannot be regenerated.
+    """
+    raise NotImplementedError

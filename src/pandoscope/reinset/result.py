@@ -68,7 +68,7 @@ def add_result_parser(
     Add ``pandoscope result check`` to the CLI's ``subparsers``.
 
     The command takes one or more result files, ``results/<name>.json``;
-    ``run_result_check`` runs it.
+    ``run_result_check`` runs it, as the parsed arguments' ``handler``.
     """
     result_parser = subparsers.add_parser(
         "result", help="the results of waybill orders (pandoscope#120)"
@@ -78,6 +78,7 @@ def add_result_parser(
         "check", help="validate result files against the result schema"
     )
     result_check.add_argument("files", nargs="+", help="results/<name>.json files")
+    result_check.set_defaults(handler=lambda args: run_result_check(args.files))
 
 
 def run_result_check(files: list[str]) -> int:
