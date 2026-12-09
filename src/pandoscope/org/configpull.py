@@ -194,8 +194,10 @@ def unchecked(pull: ConfigPull, sha: str, *, run: Run) -> tuple[str | None, list
     ``sha`` is the config commit checked out. The reason is None when the pull
     request's head is ``sha``, every check on it is green and every check suite
     on it has completed.
-    Every check run and every status counts, several of one name too:
-    a name is green only when each of them is.
+    Every check counts, several of one name too: a name is green only when
+    each check of that name is. A check that ran again on the head counts by its
+    newest run, a rerun replacing the run before it (``_newest``); a status by
+    its newest, as the forge's combined status gives it.
     A pending check counts as one that failed; the checks of ``LEFT_OUT`` are
     left out. A head with no other check is refused: nothing has tested it.
     The checks are named, as ``<name> (<state>)``, and the suites, as
@@ -271,9 +273,12 @@ def _states(repo: str, sha: str, run: Run) -> list[tuple[str, str]]:
     runs = _pages(
         f"repos/{repo}/commits/{sha}/check-runs?per_page=100", "check_runs", run
     )
-    # Finding 3 of the mythos review of #86: every run and every status counts,
-    # so one of a name never hides another of that name; finding 1 of the
-    # second: a status past the first page counts too.
+    # Finding 3 of the mythos review of #86: every check and every status
+    # counts, so one of a name never hides another of that name; only a
+    # check's own earlier run is replaced (``_newest``, the second real run of
+    # #96: a check rerun after an edit stayed red). Finding 1 of the second
+    # review: a status past the first page counts too.
+    # The combined status holds the newest status of each context only.
     statuses = _pages(
         f"repos/{repo}/commits/{sha}/status?per_page=100", "statuses", run
     )
@@ -282,10 +287,71 @@ def _states(repo: str, sha: str, run: Run) -> list[tuple[str, str]]:
             str(item["name"]),
             str(item["conclusion"]) if item["status"] == "completed" else "pending",
         )
-        for item in runs
+        for item in _newest(repo, sha, runs, run)
     ]
     states += [(str(item["context"]), str(item["state"])) for item in statuses]
     return [(name, state) for name, state in states if name not in LEFT_OUT]
+
+
+def _newest(
+    repo: str, sha: str, runs: list[dict[str, object]], run: Run
+) -> list[dict[str, object]]:
+    """
+    Return the newest run of each check on ``sha``, in the order the forge lists them.
+
+    A check is a name of one app, and for GitHub Actions of one workflow on one
+    event: the workflow's path and the event of the workflow run whose check
+    suite holds the run (``repos/<repo>/actions/runs?head_sha=``). A workflow
+    that ran again on the head, after an edit of the pull request or by a
+    rerun, opens a new suite or a new attempt, and its runs replace the
+    earlier ones; two workflows, two events or two apps that name a check
+    alike are two checks, and each counts (finding 3 of the mythos review of
+    #86). The newest is the run with the highest id, which the forge assigns
+    in the order it creates runs. A run without an id, or of an Actions suite
+    no workflow run names, is a check of its own.
+    The workflow runs are read only when two runs share a name.
+    """
+    names = [item.get("name") for item in runs]
+    if len(set(names)) == len(names):
+        return runs
+    workflows = {
+        workflow.get("check_suite_id"): (workflow.get("path"), workflow.get("event"))
+        for workflow in _pages(
+            f"repos/{repo}/actions/runs?head_sha={sha}&per_page=100",
+            "workflow_runs",
+            run,
+        )
+    }
+    newest: dict[object, dict[str, object]] = {}
+    for index, item in enumerate(runs):
+        key = _check_of(item, workflows, index)
+        held = newest.get(key)
+        if held is None or _id(item) > _id(held):
+            newest[key] = item
+    kept = {id(item) for item in newest.values()}
+    return [item for item in runs if id(item) in kept]
+
+
+def _check_of(
+    item: dict[str, object], workflows: dict[object, tuple[object, object]], index: int
+) -> tuple[object, ...]:
+    """Return what tells the check of the run ``item`` from others of its name."""
+    if not isinstance(item.get("id"), int):
+        return ("run", index)
+    app = item.get("app")
+    slug = app.get("slug") if isinstance(app, dict) else None
+    suite = item.get("check_suite")
+    suite_id = suite.get("id") if isinstance(suite, dict) else None
+    if slug != ACTIONS_APP:
+        return (slug, item.get("name"))
+    if suite_id not in workflows:
+        return (slug, "suite", suite_id, item.get("name"))
+    return (slug, *workflows[suite_id], item.get("name"))
+
+
+def _id(item: dict[str, object]) -> int:
+    found = item.get("id")
+    return found if isinstance(found, int) else -1
 
 
 def _running(repo: str, sha: str, run: Run) -> list[str]:
