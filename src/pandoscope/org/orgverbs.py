@@ -34,6 +34,7 @@ from pandoscope.org.account import (
     token_run,
 )
 from pandoscope.org.apply import Confirm
+from pandoscope.org.bootstrap import bootstrapped_from, clone_instead, holds_config
 from pandoscope.org.botflow import create_release_bot
 from pandoscope.org.initorg import (
     OrgGiven,
@@ -49,7 +50,7 @@ from pandoscope.org.member import ORG_FILE
 from pandoscope.org.orgapply import apply_org
 from pandoscope.org.orgrun import CreateBot, Tools
 from pandoscope.org.orgsection import FORGE_PLANS, PROTECTIONS
-from pandoscope.org.orgstatus import read_config, status_org
+from pandoscope.org.orgstatus import NoOrgFile, OrgConfig, read_config, status_org
 from pandoscope.org.planfile import LOGIN
 from pandoscope.org.quietstamp import quiet_stamp
 from pandoscope.org.records import Record, render_json
@@ -263,9 +264,8 @@ def run_status_org(
     Raises ValueError for refused input and RuntimeError, as one line,
     for a forge call that fails.
     """
-    meta = Path(args.meta)
-    config = read_config(meta, git)
     ask = ask or terminal_ask()
+    config = _read_config(args, run, git, ask, as_token)
     account = _account(args, run, ask, as_token)
     _show(config.org, first_line(account, config.agent), as_json=args.json)
     require_owner(config.org, account, "status org")
@@ -308,9 +308,8 @@ def run_apply_org(
     Raises ValueError for refused input and RuntimeError, as one line,
     for a forge call that fails before the writes.
     """
-    meta = Path(args.meta)
-    config = read_config(meta, git)
     ask = ask or terminal_ask()
+    config = _read_config(args, run, git, ask, as_token)
     account = _account(args, run, ask, as_token)
     _show(config.org, first_line(account, config.agent), as_json=args.json)
     require_owner(config.org, account, "apply org")
@@ -331,6 +330,45 @@ def run_apply_org(
         except RuntimeError as error:
             remedy = f"act as an owner of {config.org} with a token that may write it"
             raise RuntimeError(one_line(error, remedy)) from None
+
+
+def _read_config(
+    args: argparse.Namespace,
+    run: forge.Run,
+    git: forge.Run,
+    ask: Ask | None,
+    as_token: TokenRun,
+) -> OrgConfig:
+    """
+    Return the config in ``--meta``, refusing a directory without ``org.yml``.
+
+    Where that directory is no git checkout but the clone the bootstrap's last
+    line names (``bootstrap.bootstrapped_from``), and the org's ``meta`` on the
+    forge holds ``org.yml``, the refusal says to clone it, not to run
+    ``init org`` (the third real run of #96).
+    Raises ValueError, and what the forge's read raises.
+    """
+    meta = Path(args.meta)
+    try:
+        return read_config(meta, git)
+    except NoOrgFile:
+        found = None if _is_checkout(meta, git) else bootstrapped_from(meta)
+        if found is None:
+            raise
+        org, source = found
+        account = _account(args, run, ask, as_token)
+        if not holds_config(org, account.run):
+            raise
+        raise ValueError(clone_instead(meta, org, source, account.login)) from None
+
+
+def _is_checkout(meta: Path, git: forge.Run) -> bool:
+    """Whether ``meta`` is a git checkout with a commit."""
+    try:
+        git(["git", "-C", str(meta), "rev-parse", "--verify", "HEAD"], None)
+    except (RuntimeError, OSError):
+        return False
+    return True
 
 
 def _browser_bot(org: str, name: str, secrets: Path) -> dict[str, object]:

@@ -60,6 +60,8 @@ A check's count of its points is left out where the one line below it says the s
 ## What `status org` refuses
 
 - a `DIR` without `org.yml`, or an `org.yml` without the org section or the agent;
+  where `DIR` is no git checkout but the clone that the bootstrap's last line names (`<init dir>-clone`),
+  and the **org**'s `meta` holds `org.yml`, the refusal gives the command that clones it, not `init org`;
 - an `org.yml` that leaves out a repository of the **org**'s live listing;
 - an account that is not an owner of the **org**, or a token that lacks a scope it needs.
 

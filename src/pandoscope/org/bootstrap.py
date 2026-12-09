@@ -17,6 +17,8 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
+import yaml
+
 from pandoscope.org import forge
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, SECRETS_DIR
@@ -79,6 +81,48 @@ def holds_config(org: str, run: Run) -> bool:
             return False
         raise
     return True
+
+
+def bootstrapped_from(meta: Path) -> tuple[str, Path] | None:
+    """
+    Return the org and the bootstrap's directory whose clone ``meta`` is meant to be.
+
+    The bootstrap's last line names the clone ``<init dir>-clone``
+    (``orgsnaps._next``): a ``meta`` of that name, beside an ``init org``
+    directory whose ``org.yml`` names its org, is that clone, made or not.
+    None for any other ``meta``.
+    """
+    if not meta.name.endswith("-clone"):
+        return None
+    source = meta.with_name(meta.name.removesuffix("-clone"))
+    try:
+        data = yaml.safe_load((source / ORG_FILE).read_text())
+    except (OSError, yaml.YAMLError):
+        return None
+    org = data.get("org") if isinstance(data, dict) else None
+    return (org, source) if isinstance(org, str) else None
+
+
+def clone_instead(meta: Path, org: str, source: Path, login: str) -> str:
+    """
+    Say that ``org``'s config is on the forge already, and how to clone it.
+
+    ``source`` is the bootstrap's directory, which holds the secrets
+    directory to move into the clone.
+    """
+    commands = clone_command(org, login, meta)
+    if (source / SECRETS_DIR).is_dir() and not (meta / SECRETS_DIR).exists():
+        commands += f" && mv {source / SECRETS_DIR} {meta}/"
+    aside = ""
+    if meta.exists() and any(meta.iterdir()):
+        aside = (
+            f" {meta} is not empty, so git clones nothing into it: move it aside first;"
+        )
+    return (
+        f"{meta} holds no {ORG_FILE} and is no git checkout, but {org}/{CONFIG}"
+        f" holds {ORG_FILE}: the bootstrap is done, and the config lives there;"
+        f"{aside} clone it as {login}, `{commands}`, then run the command again"
+    )
 
 
 def url_of(org: str) -> str:

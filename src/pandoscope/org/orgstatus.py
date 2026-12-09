@@ -38,6 +38,10 @@ from pandoscope.org.snapshotflow import check_record, tool_pin
 from pandoscope.org.status import Report, not_read_names, repo_records
 
 
+class NoOrgFile(ValueError):
+    """The ``--meta`` directory holds no ``org.yml`` (``read_config``)."""
+
+
 @dataclass(frozen=True)
 class OrgConfig:
     """
@@ -60,8 +64,9 @@ def read_config(meta: Path, git: Run) -> OrgConfig:
     """
     Return the config in ``meta``.
 
-    Raises ValueError for a ``meta`` without ``org.yml``, an org file without
-    the org section or the agent, and what ``read_plan`` refuses.
+    Raises NoOrgFile, a ValueError, for a ``meta`` without ``org.yml``;
+    ValueError for an org file without the org section or the agent,
+    and what ``read_plan`` refuses.
     """
     path = meta / ORG_FILE
     if not path.exists():
@@ -69,7 +74,7 @@ def read_config(meta: Path, git: Run) -> OrgConfig:
             f"{meta} has no {ORG_FILE}:"
             f" `pandoscope init org ORG --meta {meta}` writes an org's first one"
         )
-        raise ValueError(msg)
+        raise NoOrgFile(msg)
     data = orgsnapshot.read_text(path.read_text())
     org = str(data.get("org"))
     plan = read_plan(path, org)

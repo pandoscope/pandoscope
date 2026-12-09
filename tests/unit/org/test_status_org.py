@@ -390,3 +390,44 @@ def test_the_snapshot_check_the_bootstrap_writes_is_ok(
     assert any(
         line.startswith("OK       o snapshot check: o/meta runs") for line in lines
     )
+
+
+def test_the_bootstrap_s_clone_not_made_yet_is_told_to_clone_not_to_init(
+    tmp_path: Path,
+) -> None:
+    """The third real run of #96: the clone failed, and status pointed at init org."""
+    meta, forge = fresh(tmp_path)
+    forge.repos["meta"] = LiveRepo("meta", private=True, description="Org config.")
+    forge.files["o/meta/org.yml"] = "org: o\n"
+    clone = tmp_path / "meta-clone"
+
+    with pytest.raises(ValueError, match="the bootstrap is done") as error:
+        run_status_org(parsed(clone), run=forge, git=local_git)
+
+    said = str(error.value)
+    assert "init org" not in said
+    assert (
+        "GH_TOKEN=$(gh auth token --user principal) git -c credential.helper="
+        " -c 'credential.helper=!gh auth git-credential'"
+        f" clone https://github.com/o/meta.git {clone}"
+        f" && mv {meta}/.secrets {clone}/"
+    ) in said
+    assert forge.writes() == []
+
+
+def test_a_clone_directory_the_forge_has_no_config_for_points_at_init_org(
+    tmp_path: Path,
+) -> None:
+    _, forge = fresh(tmp_path)
+
+    with pytest.raises(ValueError, match="init org ORG") as error:
+        run_status_org(parsed(tmp_path / "meta-clone"), run=forge, git=local_git)
+
+    assert "the bootstrap is done" not in str(error.value)
+
+
+def test_a_directory_without_an_org_file_of_no_bootstrap_points_at_init_org(
+    tmp_path: Path,
+) -> None:
+    with pytest.raises(ValueError, match="init org ORG"):
+        run_status_org(parsed(tmp_path / "elsewhere"), run=OrgForge(), git=local_git)
