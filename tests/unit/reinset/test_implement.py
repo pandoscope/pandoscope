@@ -370,7 +370,6 @@ def flowing(text: str) -> str:
     return " ".join(text.split())
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("pass_", ["build", "fix"])
 def test_the_composed_instructions_say_how_a_pr_body_references_its_tickets(
     session_root: Path, home: Path, path_dirs: list[Path], pass_: str
@@ -380,7 +379,6 @@ def test_the_composed_instructions_say_how_a_pr_body_references_its_tickets(
         assert text.count(sentence) == 1, sentence
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("pass_", ["build", "fix"])
 def test_the_composed_instructions_say_an_implementer_pushes_only_its_own_branch(
     session_root: Path, home: Path, path_dirs: list[Path], pass_: str
