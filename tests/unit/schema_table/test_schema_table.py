@@ -67,7 +67,6 @@ def table(doc: Path) -> list[str]:
     return lines[lines.index(BEGIN.strip()) + 1 : lines.index(END.strip())]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_marker_pair_gets_one_row_per_field(tmp_path: Path) -> None:
     write_schema(tmp_path, SCHEMA)
     doc = write_doc(tmp_path)
@@ -81,7 +80,6 @@ def test_a_marker_pair_gets_one_row_per_field(tmp_path: Path) -> None:
     assert text.endswith(END + AFTER)
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_second_run_changes_nothing(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -95,7 +93,6 @@ def test_a_second_run_changes_nothing(
     assert capsys.readouterr().out == f"{doc}: ok\n"
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_nested_object_gets_a_table_of_its_own_linked_from_its_parent_row(
     tmp_path: Path,
 ) -> None:
@@ -119,7 +116,6 @@ def test_a_nested_object_gets_a_table_of_its_own_linked_from_its_parent_row(
     )
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_nested_object_inside_a_nested_object_gets_a_table_too(
     tmp_path: Path,
 ) -> None:
@@ -136,7 +132,6 @@ def test_a_nested_object_inside_a_nested_object_gets_a_table_too(
     assert "| `id` | no | its id |" in lines
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_ref_into_a_sibling_schema_resolves_against_that_file(
     tmp_path: Path,
 ) -> None:
@@ -150,7 +145,6 @@ def test_a_ref_into_a_sibling_schema_resolves_against_that_file(
     assert "| `kind` | no | the kind |" in table(doc)
 
 
-@pytest.mark.xfail(strict=True)
 def test_check_fails_on_a_changed_description_naming_the_doc_and_the_schema(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -169,7 +163,6 @@ def test_check_fails_on_a_changed_description_naming_the_doc_and_the_schema(
     assert doc.read_text() == written
 
 
-@pytest.mark.xfail(strict=True)
 def test_check_passes_on_a_doc_whose_tables_are_current(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -183,7 +176,6 @@ def test_check_passes_on_a_doc_whose_tables_are_current(
     assert doc.read_text() == written
 
 
-@pytest.mark.xfail(strict=True)
 def test_check_fails_on_a_doc_never_written(tmp_path: Path) -> None:
     write_schema(tmp_path, SCHEMA)
     doc = write_doc(tmp_path)
@@ -191,7 +183,6 @@ def test_check_fails_on_a_doc_never_written(tmp_path: Path) -> None:
     assert doc.read_text() == BEFORE + BEGIN + END + AFTER
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_marker_naming_a_missing_schema_fails_naming_its_line(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -204,7 +195,6 @@ def test_a_marker_naming_a_missing_schema_fails_naming_its_line(
     assert doc.read_text() == text + "<!-- /schema-table: missing.json -->\n"
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("text", "line"),
     [
@@ -224,7 +214,6 @@ def test_an_unpaired_marker_fails_naming_its_line(
     assert doc.read_text() == text
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_field_without_a_description_fails_naming_the_schema_and_the_field(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -238,7 +227,6 @@ def test_a_field_without_a_description_fails_naming_the_schema_and_the_field(
     assert "checkouts.commit" in out
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_ref_to_nothing_fails_naming_the_ref(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -250,7 +238,6 @@ def test_a_ref_to_nothing_fails_naming_the_ref(
     assert "#/$defs/nobody" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True)
 def test_markers_inside_a_code_fence_are_text(tmp_path: Path) -> None:
     write_schema(tmp_path, SCHEMA)
     text = BEFORE + "```markdown\n" + BEGIN + "```\n" + AFTER
@@ -259,7 +246,6 @@ def test_markers_inside_a_code_fence_are_text(tmp_path: Path) -> None:
     assert doc.read_text() == text
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_doc_without_a_heading_gets_nested_headings_of_level_two(
     tmp_path: Path,
 ) -> None:
@@ -269,7 +255,6 @@ def test_a_doc_without_a_heading_gets_nested_headings_of_level_two(
     assert "## `checkouts` in `thing.json`" in table(doc)
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_table_declares_its_source_and_how_to_update_it(tmp_path: Path) -> None:
     write_schema(tmp_path, SCHEMA)
     doc = write_doc(tmp_path)

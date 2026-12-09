@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
+
+from pandoscope.schema_table.doc import regenerate
+from pandoscope.schema_table.render import SchemaTableError
 
 
 def add_schema_parser(
@@ -35,5 +39,36 @@ def run_schema_table(docs: list[str], *, check: bool) -> int:
     Returns 0 when every doc is current or was written,
     1 under ``check`` when a table is not current,
     and 2 when a doc cannot be regenerated.
+    Prints ``<doc>: ok`` for a doc whose tables are current;
+    ``<doc>: wrote <schema>, ...`` for a doc it wrote;
+    under ``check``, ``<doc>: the table of <schema> is not current ...``
+    for each stale table;
+    and ``error: <doc>:<line>: <message>`` for a doc it cannot regenerate,
+    or ``error: <schema>: <message>`` when the fault is in the schema.
+    A doc that cannot be read raises OSError.
     """
-    raise NotImplementedError
+    failed = False
+    broken = False
+    for name in docs:
+        path = Path(name)
+        try:
+            regeneration = regenerate(path)
+        except SchemaTableError as error:
+            print(f"error: {error}")
+            broken = True
+            continue
+        if not regeneration.stale:
+            print(f"{path}: ok")
+        elif check:
+            failed = True
+            for schema in regeneration.stale:
+                print(
+                    f"{path}: the table of {schema} is not current;"
+                    f" run `pandoscope schema table {path}`"
+                )
+        else:
+            path.write_text(regeneration.text)
+            print(f"{path}: wrote {', '.join(regeneration.stale)}")
+    if broken:
+        return 2
+    return 1 if failed else 0
