@@ -394,6 +394,8 @@ def test_a_run_from_main_without_a_snapshot_finishes_the_bootstrap(
     assert lines[1].startswith("o: finishes the bootstrap: no snapshot is committed")
     assert "approved at this terminal only, with no pull-request checks" in lines[1]
     assert "CHANGE   o bootstrap: would commit the first snapshots to main" in text
+    # A meta of a bootstrap before the snapshot check: said, with the remedy.
+    assert "MANUAL   o snapshot check: o/meta holds no snapshot check" in text
     assert "APPROVAL" not in text
     # No pull request's checks are read.
     assert not any("check-runs" in " ".join(cmd) for cmd in forge.calls)

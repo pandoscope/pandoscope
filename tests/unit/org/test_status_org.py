@@ -14,6 +14,7 @@ from pandoscope.org import orgsnapshot
 from pandoscope.org.forge import run as local_git
 from pandoscope.org.member import uncommitted
 from pandoscope.org.orgverbs import run_init_org, run_status_org
+from pandoscope.org.snapshotflow import WORKFLOW, tool_pin, workflow_text
 
 from .forgefake import LiveRepo
 from .metafixture import ORG_YML, commit_all, make_meta
@@ -358,3 +359,34 @@ def test_the_plans_limits_are_said_once_for_the_org(
         i for i, line in enumerate(lines) if line[9:].startswith("o/meta ")
     )
     assert all(lines.index(line) < first_repo for line in limits)
+
+
+def test_a_config_repository_without_the_snapshot_check_is_manual(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The third real run of #96: the merge bot merged before apply had run."""
+    forge = OrgForge()
+    meta = config_checkout(tmp_path, forge)
+
+    code, lines = status(meta, forge, capsys)
+
+    said = [line for line in lines if line.startswith("MANUAL   o snapshot check")]
+    assert len(said) == 1
+    assert "nothing holds a config pull request until apply has run" in said[0]
+    assert "add .github/workflows/snapshot.yml in a config pull request" in said[0]
+    assert code == 1
+
+
+def test_the_snapshot_check_the_bootstrap_writes_is_ok(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = config_checkout(tmp_path, forge)
+    pin = tool_pin(local_git)
+    forge.files[f"o/meta/{WORKFLOW}"] = workflow_text(pin)
+
+    _, lines = status(meta, forge, capsys)
+
+    assert any(
+        line.startswith("OK       o snapshot check: o/meta runs") for line in lines
+    )

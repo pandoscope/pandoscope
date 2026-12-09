@@ -38,6 +38,8 @@ Then it prints one line per record, the **org** first:
   and a `CHANGE` where its file is newer than the forge's secret:
   `apply` would replace it from that file;
 - the agent's membership of the **org** ([The agent's access](../README.md#the-agents-access));
+- from a checkout, whether `meta` runs the snapshot check, the job `pandoscope snapshot` of `.github/workflows/snapshot.yml` that runs `pandoscope status snapshot` on every pull request:
+  without it nothing holds a config pull request until `apply` has run, which is `MANUAL`, with the job to add;
 - the [drift](../README.md#drift) of the **org** from `snapshot/org.yml`;
   before the first one is committed, one line says that `apply` writes the first.
 - the forge plan's limits, once for the **org**, with the repositories they hold for:

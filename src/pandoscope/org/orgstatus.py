@@ -34,6 +34,7 @@ from pandoscope.org.reconcilers import org_reconcilers
 from pandoscope.org.records import NOT_VERIFIED, VERIFIED, Record
 from pandoscope.org.releasebot import install_url
 from pandoscope.org.snapshot import Difference
+from pandoscope.org.snapshotflow import check_record, tool_pin
 from pandoscope.org.status import Report, not_read_names, repo_records
 
 
@@ -104,8 +105,9 @@ def status_org(
     Report how the org of ``config`` stands, read as ``account``.
 
     Org-level records first: the plan, the protection, the board, the release bot,
-    the variables and the secrets, each secret file once, and the agent's
-    membership of the org (``orgagent``); then the drift of the
+    the variables and the secrets, each secret file once, the agent's
+    membership of the org (``orgagent``) and, from a checkout, whether the
+    config repository runs the snapshot check (``snapshotflow``); then the drift of the
     org from ``snapshot/org.yml``; then each repository, in the org file's order.
     A reconcile line about a secret whose file is empty is left out:
     the secret's own record names it, once.
@@ -118,6 +120,8 @@ def status_org(
     records = org_records(config, live, account.login)
     state = membership_state(org, config.agent, run)
     records.append(membership(org, config.agent, state))
+    if config.in_git:
+        records.append(check_record(org, run, tool_pin(git)))
     records += org_drift(config, live, git)
     first = first_run(config, git)
     missing = [

@@ -60,7 +60,7 @@ from pandoscope.org.reconcilers import Reconcilers
 from pandoscope.org.records import VERIFIED, Record, exit_code
 from pandoscope.org.reposync import WORKFLOW_SCOPE, scope_missing
 from pandoscope.org.signer import Signer, SignerSetup, agent_signer
-from pandoscope.org.snapshotflow import WORKFLOW, tool_pin
+from pandoscope.org.snapshotflow import WORKFLOW, check_record, tool_pin
 from pandoscope.org.status import plan, planned_records, repo_drift
 
 
@@ -81,6 +81,8 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     org_recs = org_records(config, live, account.login)
     state = membership_state(org, config.agent, run)
     org_recs.append(membership(org, config.agent, state))
+    if config.in_git:
+        org_recs.append(check_record(org, run, tool_pin(tools.git)))
     if source.finishing:
         org_recs.append(_finish(config, source))
     drift = [] if source.commit is None else org_drift(config, live, tools.git)
