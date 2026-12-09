@@ -241,6 +241,8 @@ def _bundles(session_root: Path) -> None:
     """Every skill and hook script that the implementer and orchestrator name."""
     _skill(session_root, "thread-ledger")
     _skill(session_root, "grilling")
+    _skill(session_root, "handoff-finishing", "nudge.sh")
+    _skill(session_root, "handoff-persisting", "guard.sh", "verify.sh")
     _skill(session_root, "handing-off", "guard.sh", "verify.sh")
 
 
@@ -250,26 +252,28 @@ IMPLEMENTER_ORDER = (
 )
 
 
+@pytest.mark.xfail(strict=True, reason="red: pandoscope#119")
 def test_role_install_follows_the_profile(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
-    # The shipped implementer profile names thread-ledger and handing-off.
-    for name in ("thread-ledger", "handing-off", "grilling"):
-        _skill(session_root, name)
-    for script in ("guard.sh", "verify.sh"):
-        (session_root / "skills" / "original" / "handing-off" / script).write_text(
-            "#!/bin/bash\n"
-        )
+    # The shipped implementer profile names thread-ledger and both handoff skills.
+    _bundles(session_root)
     write_pass_and_order(session_root, IMPLEMENTER_ORDER, IMPLEMENT_NAME)
     env = {**ENV_RUN7_FIRED, **IMPLEMENT_FIRE}
     result = compose(env, session_root, home, path_dirs)
     assert result.errors == []
-    assert result.answers["installed"] == ["thread-ledger", "handing-off"]
-    assert (home / ".claude" / "skills" / "handing-off" / "SKILL.md").is_file()
+    assert result.answers["installed"] == [
+        "thread-ledger",
+        "handoff-finishing",
+        "handoff-persisting",
+    ]
+    for name in ("handoff-finishing", "handoff-persisting"):
+        assert (home / ".claude" / "skills" / name / "SKILL.md").is_file()
+        assert f"- {name}" in result.render_text
     assert not (home / ".claude" / "skills" / "grilling").exists()
-    assert "- handing-off" in result.render_text
 
 
+@pytest.mark.xfail(strict=True, reason="red: pandoscope#119")
 def test_missing_bundle_skill_is_a_composer_error(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -278,36 +282,49 @@ def test_missing_bundle_skill_is_a_composer_error(
     result = compose(env, session_root, home, path_dirs)
     # meta#195: a composer error leaves the session without a role.
     assert result.answers["resolved"]["role"] is None
-    assert any("handing-off" in error for error in result.errors)
+    assert any("handoff-finishing" in error for error in result.errors)
     assert "COMPOSER ERROR" in result.render_text
     assert result.answers["errors"] == result.errors
     assert not result.hooks_path.exists()
     assert not (home / ".claude" / "skills" / "thread-ledger").exists()
 
 
+@pytest.mark.xfail(strict=True, reason="red: pandoscope#119")
 def test_a_session_without_an_order_prunes_what_a_role_left(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
     _bundles(session_root)
     write_pass_and_order(session_root, IMPLEMENTER_ORDER, IMPLEMENT_NAME)
     compose({**ENV_RUN7_FIRED, **IMPLEMENT_FIRE}, session_root, home, path_dirs)
-    assert (home / ".claude" / "skills" / "handing-off").is_dir()
+    assert (home / ".claude" / "skills" / "handoff-persisting").is_dir()
     # A fresh SessionStart with no source composes no role
     # and prunes what an earlier role left (meta#195).
     compose(ENV_RUN5_UI, session_root, home, path_dirs)
-    assert not (home / ".claude" / "skills" / "handing-off").exists()
+    assert not (home / ".claude" / "skills" / "handoff-persisting").exists()
 
 
+def _handoff_hooks(home: Path) -> dict[str, list[dict[str, str]]]:
+    """The hooks that the implementer and orchestrator render (pandoscope#119)."""
+    skills = home / ".claude" / "skills"
+    persisting = skills / "handoff-persisting"
+    finishing = skills / "handoff-finishing"
+    return {
+        "PreCompact": [{"command": str(persisting / "guard.sh")}],
+        "SessionStart": [
+            {"matcher": "compact", "command": str(persisting / "verify.sh")}
+        ],
+        "UserPromptSubmit": [{"command": str(finishing / "nudge.sh")}],
+    }
+
+
+@pytest.mark.xfail(strict=True, reason="red: pandoscope#119")
 def test_role_hooks_render_beside_the_answers(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
-    # The shipped implementer profile carries the handing-off hooks.
-    for name in ("thread-ledger", "handing-off"):
-        _skill(session_root, name)
-    for script in ("guard.sh", "verify.sh"):
-        (session_root / "skills" / "original" / "handing-off" / script).write_text(
-            "#!/bin/bash\n"
-        )
+    # The shipped implementer profile carries the hooks of both handoff skills:
+    # handoff-persisting owns the compaction hooks (decision 181),
+    # and handoff-finishing adds its reminder to each prompt (decision 180).
+    _bundles(session_root)
     write_pass_and_order(session_root, IMPLEMENTER_ORDER, IMPLEMENT_NAME)
     hooks_path = home / "elsewhere" / "hooks.json"
     env = {**ENV_RUN7_FIRED, **IMPLEMENT_FIRE, "REINSET_HOOKS": str(hooks_path)}
@@ -315,10 +332,21 @@ def test_role_hooks_render_beside_the_answers(
     assert result.errors == []
     assert result.hooks_path == hooks_path
     hooks = json.loads(hooks_path.read_text())
-    guard = str(home / ".claude" / "skills" / "handing-off" / "guard.sh")
-    assert hooks["PreCompact"] == [{"command": guard}]
-    assert hooks["SessionStart"][0]["matcher"] == "compact"
+    assert _handoff_hooks(home).items() <= hooks.items()
     assert result.answers["hooks"] == hooks
+
+
+@pytest.mark.xfail(strict=True, reason="red: pandoscope#119")
+def test_the_orchestrator_renders_the_hooks_of_both_handoff_skills(
+    session_root: Path, home: Path, path_dirs: list[Path]
+) -> None:
+    _bundles(session_root)
+    result = declare("orchestrator", PRINCIPAL, session_root, home, path_dirs)
+    assert result.errors == []
+    for name in ("handoff-finishing", "handoff-persisting"):
+        assert (home / ".claude" / "skills" / name / "SKILL.md").is_file()
+    hooks = json.loads(result.hooks_path.read_text())
+    assert _handoff_hooks(home).items() <= hooks.items()
 
 
 def test_a_session_without_a_role_has_no_hooks_file(
@@ -339,13 +367,12 @@ def test_another_harness_installs_no_claude_code_bundle(
     # resolved.harness selects the skill format (skills#179 §4).
     # Only Claude Code's is known.
     # Any other harness gets no bundle and an error that names the harness.
-    for name in ("thread-ledger", "handing-off"):
-        _skill(session_root, name)
+    _bundles(session_root)
     write_pass_and_order(session_root, IMPLEMENTER_ORDER, IMPLEMENT_NAME)
     env = {"CLAUDE_CODE_SESSION_ID": "sess-other-0001", **IMPLEMENT_FIRE}
     result = compose(env, session_root, home, path_dirs)
     assert result.answers["resolved"]["harness"] != "claude-code"
-    assert not (home / ".claude" / "skills" / "handing-off").exists()
+    assert not (home / ".claude" / "skills" / "handoff-persisting").exists()
     assert result.answers["installed"] == []
     assert any("harness" in error for error in result.errors)
     assert result.role is None

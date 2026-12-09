@@ -302,7 +302,12 @@ def composed(session_root: Path, home: Path, path_dirs: list[Path], pass_: str) 
     name, text = {"build": (BUILD, BUILD_ORDER), "fix": (FIX, FIX_ORDER)}[pass_]
     write_waybill_order(session_root, name, text)
     # meta#195: a bundle skill without a source leaves the session without a role.
-    bundle = {"thread-ledger": (), "handing-off": ("guard.sh", "verify.sh")}
+    bundle = {
+        "thread-ledger": (),
+        "handoff-finishing": ("nudge.sh",),
+        "handoff-persisting": ("guard.sh", "verify.sh"),
+        "handing-off": ("guard.sh", "verify.sh"),
+    }
     for skill, scripts in bundle.items():
         source = session_root / "skills" / "original" / skill
         source.mkdir(parents=True, exist_ok=True)
