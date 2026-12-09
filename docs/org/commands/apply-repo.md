@@ -35,7 +35,11 @@ A terminal is a standard input that is one; the output may go through a pipe suc
 8. It writes nothing until the pull request's head is the config checked out,
    every check on that head is green,
    and every check suite of GitHub Actions on that head has completed.
-   Each check run and each status counts, several of one name too.
+   Each check and each status counts, several of one name too.
+   A check that ran again on the head counts by its newest run: a rerun, or a run after an edit of the pull request,
+   replaces the one before it. A check is a name of one app, and for GitHub Actions of one workflow on one event,
+   so two workflows, two events or two apps that name a check alike are two checks, and each counts.
+   A status counts by its newest, as the forge's combined status gives it.
    Three checks turn green only after `apply`, so they are left out:
    - `pandoscope snapshot`, the snapshot gate;
    - `merge approval`, since an approver approves the pull request after `apply`;
