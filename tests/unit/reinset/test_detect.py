@@ -89,7 +89,7 @@ def test_a_skill_the_composer_installed_is_not_a_detected_tool(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
     # meta#194: a composition must not depend on the role composed before it.
-    managed = home / ".claude" / "skills" / "handing-off"
+    managed = home / ".claude" / "skills" / "handoff-persisting"
     managed.mkdir(parents=True)
     (managed / MARKER_FILE).write_text("managedBy: pandoscope compose\n")
     (home / ".claude" / "skills" / "grilling").mkdir()

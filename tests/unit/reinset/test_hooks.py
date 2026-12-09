@@ -25,19 +25,19 @@ def profile(hooks: list[dict[str, str]], *skills: str) -> Profile:
 
 
 def test_hooks_resolve_to_the_installed_skill_scripts(home: Path) -> None:
-    skill = installed(home, "handing-off", "guard.sh", "verify.sh")
+    skill = installed(home, "handoff-persisting", "guard.sh", "verify.sh")
     target = home / ".claude" / "reinset" / "hooks.json"
     rendered, errors = render_hooks(
         profile(
             [
-                {"event": "PreCompact", "command": "handing-off/guard.sh"},
+                {"event": "PreCompact", "command": "handoff-persisting/guard.sh"},
                 {
                     "event": "SessionStart",
                     "matcher": "compact",
-                    "command": "handing-off/verify.sh",
+                    "command": "handoff-persisting/verify.sh",
                 },
             ],
-            "handing-off",
+            "handoff-persisting",
         ),
         home,
         target,
@@ -51,16 +51,16 @@ def test_hooks_resolve_to_the_installed_skill_scripts(home: Path) -> None:
 
 
 def test_a_hook_outside_the_bundle_or_missing_on_disk_is_an_error(home: Path) -> None:
-    installed(home, "handing-off", "guard.sh")
+    installed(home, "handoff-persisting", "guard.sh")
     target = home / ".claude" / "reinset" / "hooks.json"
     rendered, errors = render_hooks(
         profile(
             [
                 {"event": "PreCompact", "command": "grilling/check.sh"},
-                {"event": "PreCompact", "command": "handing-off/absent.sh"},
-                {"event": "PreCompact", "command": "handing-off/guard.sh"},
+                {"event": "PreCompact", "command": "handoff-persisting/absent.sh"},
+                {"event": "PreCompact", "command": "handoff-persisting/guard.sh"},
             ],
-            "handing-off",
+            "handoff-persisting",
         ),
         home,
         target,
@@ -74,11 +74,12 @@ def test_a_hook_outside_the_bundle_or_missing_on_disk_is_an_error(home: Path) ->
 
 
 def test_an_unknown_event_is_an_error(home: Path) -> None:
-    installed(home, "handing-off", "guard.sh")
+    installed(home, "handoff-persisting", "guard.sh")
     target = home / ".claude" / "reinset" / "hooks.json"
     rendered, errors = render_hooks(
         profile(
-            [{"event": "OnCoffee", "command": "handing-off/guard.sh"}], "handing-off"
+            [{"event": "OnCoffee", "command": "handoff-persisting/guard.sh"}],
+            "handoff-persisting",
         ),
         home,
         target,
@@ -102,13 +103,18 @@ def test_a_profile_without_hooks_renders_an_empty_file(
 
 
 def test_a_hook_script_escaping_its_skill_is_an_error(home: Path) -> None:
-    installed(home, "handing-off", "guard.sh")
+    installed(home, "handoff-persisting", "guard.sh")
     installed(home, "grilling", "check.sh")
     target = home / ".claude" / "reinset" / "hooks.json"
     rendered, errors = render_hooks(
         profile(
-            [{"event": "PreCompact", "command": "handing-off/../grilling/check.sh"}],
-            "handing-off",
+            [
+                {
+                    "event": "PreCompact",
+                    "command": "handoff-persisting/../grilling/check.sh",
+                }
+            ],
+            "handoff-persisting",
         ),
         home,
         target,
