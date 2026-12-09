@@ -43,66 +43,88 @@ def test_find_skill_prefers_meta_then_original_then_derived_then_vendored(
     session_root: Path,
 ) -> None:
     repos = repos_in(session_root)
-    assert find_skill("handing-off", session_root, repos) is None
+    assert find_skill("handoff-persisting", session_root, repos) is None
     vendored = make_skill(
-        session_root / "meta" / ".agents" / "skills" / "handing-off", "handing-off"
+        session_root / "meta" / ".agents" / "skills" / "handoff-persisting",
+        "handoff-persisting",
     )
-    assert find_skill("handing-off", session_root, repos) == vendored
+    assert find_skill("handoff-persisting", session_root, repos) == vendored
     derived = make_skill(
-        session_root / "skills" / "derived" / "handing-off", "handing-off"
+        session_root / "skills" / "derived" / "handoff-persisting", "handoff-persisting"
     )
-    assert find_skill("handing-off", session_root, repos) == derived
+    assert find_skill("handoff-persisting", session_root, repos) == derived
     original = make_skill(
-        session_root / "skills" / "original" / "handing-off", "handing-off"
+        session_root / "skills" / "original" / "handoff-persisting",
+        "handoff-persisting",
     )
-    assert find_skill("handing-off", session_root, repos) == original
+    assert find_skill("handoff-persisting", session_root, repos) == original
     override = make_skill(
-        session_root / "meta" / "reinset" / "skills" / "handing-off", "handing-off"
+        session_root / "meta" / "reinset" / "skills" / "handoff-persisting",
+        "handoff-persisting",
     )
-    assert find_skill("handing-off", session_root, repos) == override
+    assert find_skill("handoff-persisting", session_root, repos) == override
 
 
 def test_install_copies_the_skill_executable_and_marked(
     session_root: Path, home: Path
 ) -> None:
-    make_skill(session_root / "skills" / "original" / "handing-off", "handing-off")
-    report = install_bundle(
-        profile("handing-off"), session_root, home, repos_in(session_root), prune=True
+    make_skill(
+        session_root / "skills" / "original" / "handoff-persisting",
+        "handoff-persisting",
     )
-    assert report.installed == ["handing-off"]
+    report = install_bundle(
+        profile("handoff-persisting"),
+        session_root,
+        home,
+        repos_in(session_root),
+        prune=True,
+    )
+    assert report.installed == ["handoff-persisting"]
     assert report.errors == []
-    target = home / ".claude" / "skills" / "handing-off"
+    target = home / ".claude" / "skills" / "handoff-persisting"
     assert (target / "SKILL.md").is_file()
     assert (target / "nested" / "ref.md").is_file()
     # The source is not executable; the hooks call this copy by path.
     assert (target / "guard.sh").stat().st_mode & 0o111
     marker = yaml.safe_load((target / MARKER_FILE).read_text())
     assert marker["role"] == "orchestrator"
-    assert marker["source"] == str(session_root / "skills" / "original" / "handing-off")
+    assert marker["source"] == str(
+        session_root / "skills" / "original" / "handoff-persisting"
+    )
 
 
 def test_install_replaces_a_managed_copy_whole(session_root: Path, home: Path) -> None:
-    make_skill(session_root / "skills" / "original" / "handing-off", "handing-off")
+    make_skill(
+        session_root / "skills" / "original" / "handoff-persisting",
+        "handoff-persisting",
+    )
     repos = repos_in(session_root)
-    install_bundle(profile("handing-off"), session_root, home, repos, prune=True)
-    target = home / ".claude" / "skills" / "handing-off"
+    install_bundle(profile("handoff-persisting"), session_root, home, repos, prune=True)
+    target = home / ".claude" / "skills" / "handoff-persisting"
     (target / "guard.sh").write_text("stale\n")
     (target / "gone.md").write_text("orphan\n")
     report = install_bundle(
-        profile("handing-off"), session_root, home, repos, prune=True
+        profile("handoff-persisting"), session_root, home, repos, prune=True
     )
-    assert report.installed == ["handing-off"]
+    assert report.installed == ["handoff-persisting"]
     assert (target / "guard.sh").read_text() != "stale\n"
     assert not (target / "gone.md").exists()
 
 
 def test_install_refuses_an_unmanaged_directory(session_root: Path, home: Path) -> None:
-    make_skill(session_root / "skills" / "original" / "handing-off", "handing-off")
-    target = home / ".claude" / "skills" / "handing-off"
+    make_skill(
+        session_root / "skills" / "original" / "handoff-persisting",
+        "handoff-persisting",
+    )
+    target = home / ".claude" / "skills" / "handoff-persisting"
     target.mkdir(parents=True)
     (target / "SKILL.md").write_text("hand-written\n")
     report = install_bundle(
-        profile("handing-off"), session_root, home, repos_in(session_root), prune=True
+        profile("handoff-persisting"),
+        session_root,
+        home,
+        repos_in(session_root),
+        prune=True,
     )
     assert report.installed == []
     assert len(report.errors) == 1
@@ -114,33 +136,40 @@ def test_missing_skill_is_an_error_naming_the_layers(
     session_root: Path, home: Path
 ) -> None:
     report = install_bundle(
-        profile("handing-off"), session_root, home, repos_in(session_root), prune=True
+        profile("handoff-persisting"),
+        session_root,
+        home,
+        repos_in(session_root),
+        prune=True,
     )
     assert report.installed == []
     assert len(report.errors) == 1
-    assert "handing-off" in report.errors[0]
+    assert "handoff-persisting" in report.errors[0]
     assert "original" in report.errors[0]
 
 
 def test_prune_removes_managed_skills_the_role_no_longer_names(
     session_root: Path, home: Path
 ) -> None:
-    make_skill(session_root / "skills" / "original" / "handing-off", "handing-off")
+    make_skill(
+        session_root / "skills" / "original" / "handoff-persisting",
+        "handoff-persisting",
+    )
     make_skill(session_root / "skills" / "original" / "grilling", "grilling")
     repos = repos_in(session_root)
     install_bundle(
-        profile("handing-off", "grilling"), session_root, home, repos, prune=True
+        profile("handoff-persisting", "grilling"), session_root, home, repos, prune=True
     )
     # A hand-installed skill without the marker is never touched.
     foreign = home / ".claude" / "skills" / "mine"
     foreign.mkdir()
     (foreign / "SKILL.md").write_text("mine\n")
     report = install_bundle(
-        profile("handing-off"), session_root, home, repos, prune=True
+        profile("handoff-persisting"), session_root, home, repos, prune=True
     )
     assert report.removed == ["grilling"]
     assert not (home / ".claude" / "skills" / "grilling").exists()
-    assert (home / ".claude" / "skills" / "handing-off").is_dir()
+    assert (home / ".claude" / "skills" / "handoff-persisting").is_dir()
     assert (foreign / "SKILL.md").is_file()
 
 
@@ -148,14 +177,17 @@ def test_no_prune_keeps_managed_skills_from_an_earlier_pass(
     session_root: Path, home: Path
 ) -> None:
     # Without prune, an install only adds.
-    make_skill(session_root / "skills" / "original" / "handing-off", "handing-off")
+    make_skill(
+        session_root / "skills" / "original" / "handoff-persisting",
+        "handoff-persisting",
+    )
     make_skill(session_root / "skills" / "original" / "grilling", "grilling")
     repos = repos_in(session_root)
     install_bundle(
-        profile("handing-off", "grilling"), session_root, home, repos, prune=True
+        profile("handoff-persisting", "grilling"), session_root, home, repos, prune=True
     )
     report = install_bundle(
-        profile("handing-off"), session_root, home, repos, prune=False
+        profile("handoff-persisting"), session_root, home, repos, prune=False
     )
     assert report.removed == []
     assert (home / ".claude" / "skills" / "grilling").is_dir()
@@ -165,27 +197,30 @@ def test_no_profile_with_prune_leaves_no_managed_skill(
     session_root: Path, home: Path
 ) -> None:
     # D15: the unconfigured state has no role and installs nothing.
-    make_skill(session_root / "skills" / "original" / "handing-off", "handing-off")
+    make_skill(
+        session_root / "skills" / "original" / "handoff-persisting",
+        "handoff-persisting",
+    )
     repos = repos_in(session_root)
-    install_bundle(profile("handing-off"), session_root, home, repos, prune=True)
+    install_bundle(profile("handoff-persisting"), session_root, home, repos, prune=True)
     report = install_bundle(None, session_root, home, repos, prune=True)
-    assert report.removed == ["handing-off"]
-    assert not (home / ".claude" / "skills" / "handing-off").exists()
+    assert report.removed == ["handoff-persisting"]
+    assert not (home / ".claude" / "skills" / "handoff-persisting").exists()
 
 
 def test_remove_bundle_removes_every_managed_skill_and_nothing_else(
     session_root: Path, home: Path
 ) -> None:
     # meta#195: a session without a role keeps nothing an earlier role installed.
-    for name in ("handing-off", "grilling"):
+    for name in ("handoff-persisting", "grilling"):
         make_skill(session_root / "skills" / "original" / name, name)
     repos = repos_in(session_root)
     install_bundle(
-        profile("handing-off", "grilling"), session_root, home, repos, prune=True
+        profile("handoff-persisting", "grilling"), session_root, home, repos, prune=True
     )
     hand_made = home / ".claude" / "skills" / "mine"
     hand_made.mkdir()
-    assert remove_bundle(home) == ["grilling", "handing-off"]
+    assert remove_bundle(home) == ["grilling", "handoff-persisting"]
     assert sorted(p.name for p in (home / ".claude" / "skills").iterdir()) == ["mine"]
 
 

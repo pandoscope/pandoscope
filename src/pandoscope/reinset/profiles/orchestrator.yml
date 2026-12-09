@@ -7,11 +7,15 @@ stores:
   optional: [decision-memory, evidence-memory]
 skills:
   - thread-ledger
-  - handing-off
+  - handoff-finishing
+  - handoff-persisting
   - grilling
 hooks:
-  - {event: PreCompact, command: handing-off/guard.sh}
-  - {event: SessionStart, matcher: compact, command: handing-off/verify.sh}
+  # pandoscope#119: handoff-persisting owns the compaction hooks (decision 181);
+  # handoff-finishing reminds each prompt while finishing is active (decision 180).
+  - {event: PreCompact, command: handoff-persisting/guard.sh}
+  - {event: SessionStart, matcher: compact, command: handoff-persisting/verify.sh}
+  - {event: UserPromptSubmit, command: handoff-finishing/nudge.sh}
 prose: |
   Every turn is declared on the ledger. Workers get everything at spawn;
   steering after spawn is not part of the contract.

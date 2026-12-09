@@ -65,12 +65,17 @@ def cli_env(
     monkeypatch.setenv("CLAUDE_CODE_REMOTE", "true")
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "sess-cli-0001")
     monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "remote")
-    for name in ("thread-ledger", "handing-off"):
+    bundle = {
+        "thread-ledger": (),
+        "handoff-finishing": ("nudge.sh",),
+        "handoff-persisting": ("guard.sh", "verify.sh"),
+    }
+    for name, scripts in bundle.items():
         skill = session_root / "skills" / "original" / name
         skill.mkdir(parents=True)
         (skill / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
-    for script in ("guard.sh", "verify.sh"):
-        (session_root / "skills" / "original" / "handing-off" / script).write_text("")
+        for script in scripts:
+            (skill / script).write_text("")
     return answers
 
 

@@ -7,10 +7,14 @@ stores:
   optional: [session-memory, decision-memory, evidence-memory]
 skills:
   - thread-ledger
-  - handing-off
+  - handoff-finishing
+  - handoff-persisting
 hooks:
-  - {event: PreCompact, command: handing-off/guard.sh}
-  - {event: SessionStart, matcher: compact, command: handing-off/verify.sh}
+  # pandoscope#119: handoff-persisting owns the compaction hooks (decision 181);
+  # handoff-finishing reminds each prompt while finishing is active (decision 180).
+  - {event: PreCompact, command: handoff-persisting/guard.sh}
+  - {event: SessionStart, matcher: compact, command: handoff-persisting/verify.sh}
+  - {event: UserPromptSubmit, command: handoff-finishing/nudge.sh}
 # The standing rules of every implementer, whatever its pass (pandoscope#57).
 # A rule of one pass stands in that pass's file under tasks/implementer/
 # (decision 137), and the render puts it after these.
