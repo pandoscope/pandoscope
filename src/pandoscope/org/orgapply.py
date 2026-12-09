@@ -76,7 +76,7 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     whose org holds its config already; and what the steps raise.
     """
     org, run, meta = config.org, account.run, config.meta
-    source = _source(config, run, tools)
+    source = _source(config, account, tools)
     live = orgsnapshot.take(org, run)
     org_recs = org_records(config, live, account.login)
     state = membership_state(org, config.agent, run)
@@ -165,11 +165,11 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     return exit_code(VERIFIED, [*kept, *result])
 
 
-def _source(config: OrgConfig, run: Run, tools: Tools) -> Source:
+def _source(config: OrgConfig, account: Acting, tools: Tools) -> Source:
     """Show the first line; return the config's commit and pull request, or neither."""
-    org, meta = config.org, config.meta
+    org, meta, run = config.org, config.meta, account.run
     if not config.in_git:
-        require_bootstrap(org, config.plan, meta, run)
+        require_bootstrap(org, config.plan, meta, run, login=account.login)
         pin = tool_pin(tools.git)
         tools.show(
             f"{org}: bootstrap from {meta}, which is no git checkout: no config"

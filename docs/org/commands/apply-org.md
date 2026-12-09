@@ -124,10 +124,13 @@ Nothing under `DIR/.secrets` is ever committed.
 A snapshot commit's message counts the run's lines by state and names what each is about,
 never their texts, which may name paths on the owner's device.
 When that commit fails, one line names the hooks that refused it,
-and the next `apply org` from the clone writes the snapshots.
+and the next `apply org` from the clone's `main` [finishes the bootstrap](#finishing-the-bootstrap).
 
 Its last line names the clone to make:
 move `DIR/.secrets` into a clone of `meta`, and run every later command from that clone.
+It gives the exact command, which clones over HTTPS with the token `gh` holds for the account the run acted as,
+whichever account `gh` has active and whatever credential helper git has:
+the agent's account has no access to the **org**'s repositories until it is a member with write.
 
 ## Finishing the bootstrap
 

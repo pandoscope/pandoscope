@@ -100,6 +100,7 @@ def test_a_refused_snapshot_commit_says_which_hook_in_a_line_and_how_to_finish(
     after = lines[lines.index(failed[0]) + 1]
     assert after.startswith("o: next: the config lives in https://github.com/o/meta")
     assert after.endswith(
-        "apply org from that clone; that apply writes the first snapshots"
+        "apply org from that clone's main, which finishes the bootstrap and commits"
+        " the first snapshots"
     )
     assert not any("COMMIT_EDITMSG" in line or "include.path" in line for line in lines)

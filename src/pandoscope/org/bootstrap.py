@@ -33,14 +33,17 @@ CONFIG_MESSAGE = (
 IGNORED = f"{SECRETS_DIR}/"
 
 
-def require_bootstrap(org: str, plan: list[Repo], meta: Path, run: Run) -> None:
+def require_bootstrap(
+    org: str, plan: list[Repo], meta: Path, run: Run, *, login: str
+) -> None:
     """
     Refuse a bootstrap from ``meta`` when the org's config is already on the forge.
 
     The plan must name the config repository ``meta``; the forge's ``meta``,
     when it exists, must not hold ``org.yml`` on its default branch yet
     (a run that stopped after creating it goes on from where it stopped).
-    Raises ValueError naming what to do instead, and what ``run`` raises.
+    Raises ValueError naming what to do instead, the clone as ``login`` makes
+    it (``clone_command``), and what ``run`` raises.
     """
     if not any(repo.name == CONFIG for repo in plan):
         msg = (
@@ -48,25 +51,55 @@ def require_bootstrap(org: str, plan: list[Repo], meta: Path, run: Run) -> None:
             f" the org's config repository {CONFIG} first; add its entry"
         )
         raise ValueError(msg)
-    if not forge.repo_present(org, CONFIG, run):
+    if not holds_config(org, run):
         return
+    clone = Path(f"{meta}-clone")
+    msg = (
+        f"{org}/{CONFIG} holds {ORG_FILE} already, so {meta} is no bootstrap:"
+        f" clone it, `{clone_command(org, login, clone)}`,"
+        f" move {meta / SECRETS_DIR} into the clone (`mv {meta / SECRETS_DIR}"
+        f" {clone}/`), and run apply org from the clone's branch of a config"
+        " pull request"
+    )
+    raise ValueError(msg)
+
+
+def holds_config(org: str, run: Run) -> bool:
+    """
+    Return whether ``org``'s config repository on the forge holds ``org.yml``.
+
+    Raises what ``run`` raises for any answer but "not found".
+    """
+    if not forge.repo_present(org, CONFIG, run):
+        return False
     try:
         run(["gh", "api", f"repos/{org}/{CONFIG}/contents/{ORG_FILE}"], None)
     except RuntimeError as error:
         if "HTTP 404" in str(error):
-            return
+            return False
         raise
-    msg = (
-        f"{org}/{CONFIG} holds {ORG_FILE} already, so {meta} is no bootstrap:"
-        f" clone {url_of(org)}, move {meta / SECRETS_DIR} into the clone,"
-        " and run apply org from the clone's branch of a config pull request"
-    )
-    raise ValueError(msg)
+    return True
 
 
 def url_of(org: str) -> str:
     """Return the config repository's HTTPS URL."""
     return f"https://github.com/{org}/{CONFIG}.git"
+
+
+def clone_command(org: str, login: str, directory: Path | str) -> str:
+    """
+    Return the command that clones ``org``'s config repository as ``login``.
+
+    Over HTTPS with ``login``'s token from gh, whichever account gh has active
+    and whatever credential helper git has: the agent account, which gh may
+    have active, has no access to a new org's repositories until it is a
+    member with write (the third real run of #96).
+    """
+    helpers = " ".join(GH_CREDENTIAL[:3]) + f" '{GH_CREDENTIAL[3]}'"
+    return (
+        f"GH_TOKEN=$(gh auth token --user {login}) git {helpers}"
+        f" clone {url_of(org)} {directory}"
+    )
 
 
 def commit_into(

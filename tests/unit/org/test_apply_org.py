@@ -155,6 +155,14 @@ def test_the_bootstrap_creates_meta_first_then_commits_the_config_as_the_agent(
     assert "this plan makes" in text
     assert "DONE     o/meta config: committed org.yml, .gitignore" in text
     assert "next: the config lives in https://github.com/o/meta.git" in text
+    # The clone as the account the run acted as, whichever gh has active.
+    clone = (
+        "GH_TOKEN=$(gh auth token --user principal) git -c credential.helper="
+        " -c 'credential.helper=!gh auth git-credential'"
+        f" clone https://github.com/o/meta.git {meta}-clone"
+        f" && mv {meta}/.secrets {meta}-clone/`"
+    )
+    assert clone in text
     assert (meta / "snapshot" / "lean.yml").is_file()
     # pandoscope's own reconcilers placed what org.yml declares: a private
     # repository's own copies, the merge bot's switch where it merges only.
@@ -205,6 +213,7 @@ def test_a_bootstrap_whose_org_holds_its_config_already_is_refused(
         run_apply_org(parsed(meta), run=forge, git=local_git, ask=lambda _: "yes")
 
     assert "clone https://github.com/o/meta.git" in str(error.value)
+    assert "GH_TOKEN=$(gh auth token --user principal) git" in str(error.value)
     assert forge.writes() == []
 
 

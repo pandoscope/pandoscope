@@ -15,6 +15,7 @@ from pandoscope.org.apply import (
 )
 from pandoscope.org.bootstrap import (
     CONFIG,
+    clone_command,
     commit_into,
     push_commit,
     url_of,
@@ -151,14 +152,15 @@ def _bootstrap_snapshots(
         )
     except (RuntimeError, ValueError) as error:
         failed = Record(f"{org}/{CONFIG} snapshot", "FAILED", _not_committed(error))
-        return [failed, _next(org, meta, "; that apply writes the first snapshots")]
+        then = "'s main, which finishes the bootstrap and commits the first snapshots"
+        return [failed, _next(org, meta, account.login, then)]
     done = Record(
         f"{org}/{CONFIG} snapshot",
         "DONE",
         f"committed the first snapshots into {url_of(org)} as {signer.login},"
         " signed, and pushed them to main",
     )
-    return [done, _next(org, meta, "")]
+    return [done, _next(org, meta, account.login, "")]
 
 
 def _finish_snapshots(
@@ -196,13 +198,19 @@ def _finish_snapshots(
     return [done]
 
 
-def _next(org: str, meta: Path, then: str) -> Record:
-    """Where the config lives after the bootstrap, and how to go on from there."""
-    clone = f"{meta}-clone"
+def _next(org: str, meta: Path, login: str, then: str) -> Record:
+    """
+    Where the config lives after the bootstrap, and how to go on from there.
+
+    The clone is made as ``login``, the account the run acted as
+    (``bootstrap.clone_command``).
+    """
+    clone = Path(f"{meta}-clone")
     return Record(
         org,
         "INFO",
-        f"next: the config lives in {url_of(org)}: `git clone {url_of(org)} {clone}"
+        f"next: the config lives in {url_of(org)}:"
+        f" `{clone_command(org, login, clone)}"
         f" && mv {meta / SECRETS_DIR} {clone}/`, then run status org and"
         f" apply org from that clone{then}",
     )
