@@ -13,6 +13,7 @@ The owner runs it at a terminal.
 `DIR` is a checkout of the **org**'s config repository, on the branch of a config pull request;
 on the **org**'s first run it is the directory that [`init org`](init-org.md) wrote, which is no git checkout:
 that run is [the bootstrap](#the-bootstrap).
+While no `snapshot/org.yml` is committed, a checkout on `main` [finishes the bootstrap](#finishing-the-bootstrap).
 
 ## The account it acts as
 
@@ -122,6 +123,17 @@ and the next `apply org` from the clone writes the snapshots.
 
 Its last line names the clone to make:
 move `DIR/.secrets` into a clone of `meta`, and run every later command from that clone.
+
+## Finishing the bootstrap
+
+A bootstrap that stopped before its first snapshots were committed leaves `meta` holding `org.yml` but no `snapshot/org.yml`.
+Run `apply org` from a clone of `meta` on `main` then, with no pull request open for it:
+its first line says that it finishes the bootstrap, because no snapshot is committed yet.
+As on the bootstrap, the approval at the terminal is its only gate, with no pull-request checks,
+and it commits the first snapshots onto `main` of the clone, as the agent's signed commit, and pushes them.
+The clone's `main` must be the forge's: a `main` with commits the forge lacks is refused,
+since its config would reach live unchecked.
+Once `snapshot/org.yml` is committed, every run goes through a config pull request again.
 
 ## What `apply org` refuses
 

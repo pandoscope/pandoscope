@@ -106,6 +106,27 @@ def commit_into(
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, target)
+    push_commit(org, checkout, paths, signer=signer, message=message, run=run)
+
+
+def push_commit(
+    org: str,
+    checkout: Path,
+    paths: list[str],
+    *,
+    signer: Signer,
+    message: str,
+    run: Run,
+) -> None:
+    """
+    Commit ``paths`` of ``checkout`` as ``signer``, signed, and push it to ``main``.
+
+    ``checkout`` is a clone of the config repository on ``main``: the stamp's
+    directory, or, when a run from ``main`` finishes the bootstrap, the
+    owner's clone itself, so that it holds the commit it pushed.
+    Raises what ``run`` and ``seed.commit_as`` raise; nothing is pushed unless
+    the commit is ``signer``'s, signed.
+    """
     run(["git", "add", "--", *paths], checkout)
     commit_as(checkout, signer, message, run)
     run(["git", *GH_CREDENTIAL, "push", url_of(org), "HEAD:main"], checkout)

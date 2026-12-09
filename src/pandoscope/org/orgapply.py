@@ -2,7 +2,8 @@
 ``apply org``: the only org command that writes to live (#96).
 
 In order: the config pull request and its checks as ``apply repo`` reads them,
-or, on the bootstrap, none (``bootstrap``); the org-level records and every
+or, on the bootstrap and on its finish from ``main``, none (``bootstrap``,
+``_source``); the org-level records and every
 repository's, as ``status org`` makes them; a refusal before any write on any
 drift anywhere in the org, with the snapshots updated to review (ruling 6);
 the plan, org-level first, then each repository; the summary and the one
@@ -15,6 +16,8 @@ the snapshots last.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from pandoscope.org import orgsnapshot
 from pandoscope.org.account import Acting
 from pandoscope.org.agentcommit import as_agent
@@ -23,8 +26,9 @@ from pandoscope.org.approval import approve, summary
 from pandoscope.org.bootstrap import (
     CONFIG,
     require_bootstrap,
+    url_of,
 )
-from pandoscope.org.configpull import config_pull, unchecked
+from pandoscope.org.configpull import ConfigPull, config_pull, unchecked
 from pandoscope.org.drift import unread_written
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, config_commit
@@ -71,6 +75,8 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     org_recs = org_records(config, live, account.login)
     state = membership_state(org, config.agent, run)
     org_recs.append(membership(org, config.agent, state))
+    if source.finishing:
+        org_recs.append(_finish(config, source))
     drift = [] if source.commit is None else org_drift(config, live, tools.git)
     reconcilers = reconcilers_of(config, account)
     conf = reconcilers.conf
@@ -102,7 +108,7 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     if any(record.state == "FAILED" for record in shown):
         tools.show("plan", shown)
         return 1
-    refusal = _refusal(config, repos, run, tools.git)
+    refusal = _refusal(config, repos, run, tools.git, finishing=source.finishing)
     if isinstance(refusal, Record):
         # The reason first, then the plan it refuses (finding 2 of the second
         # real run of #96: the reason stood last, after the whole plan).
@@ -110,9 +116,10 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
         tools.show("plan", shown)
         return 1
     changes = any(record.state in ("CHANGE", "DELETE") for record in shown)
-    if changes and source.pull is not None and source.commit is not None:
+    if changes and source.pull is not None and not source.finishing:
         # Ruling 10 of #96: apply org has no --force, so its reason names none;
         # it stands first, as the refusals above (the third real run of #96).
+        assert source.commit is not None  # noqa: S101 - set with the pull
         why, _ = unchecked(source.pull, source.commit.sha, run=run, override=False)
         if why:
             tools.show("refused", [Record(org, "APPROVAL", why)])
@@ -168,6 +175,17 @@ def _source(config: OrgConfig, run: Run, tools: Tools) -> Source:
     commit = config_commit(meta, tools.git)
     member = member_of(config, CONFIG)
     pull = config_pull(member, commit, run=run, git=tools.git)
+    if _finishes(config, pull, tools.git):
+        _require_forge_main(meta, commit.sha, pull)
+        tools.show(
+            f"{org}: finishes the bootstrap: no snapshot is committed yet;"
+            f" applies config {commit.sha} of {meta}, branch {pull.branch} as the"
+            f" forge holds it; approved at this terminal only, with no pull-request"
+            f" checks; the first snapshots go to {pull.branch} as the org's agent's"
+            " signed commit",
+            [],
+        )
+        return Source(commit, pull, finishing=True)
     head = f"{org}: applies config {commit.sha} of {meta}"
     if pull.url:
         head += f", branch {pull.branch} of pull request {pull.url}"
@@ -175,6 +193,55 @@ def _source(config: OrgConfig, run: Run, tools: Tools) -> Source:
         head += f", branch {pull.branch}; no open pull request of {pull.repo} for it"
     tools.show(head, [])
     return Source(commit, pull)
+
+
+def _finishes(config: OrgConfig, pull: ConfigPull, git: Run) -> bool:
+    """
+    Whether a run from ``pull``'s branch finishes the bootstrap.
+
+    The rule of the bootstrap (ruling 1 of #96), extended to its unfinished
+    state (the third real run of #96: a bootstrap whose first snapshots were
+    not committed left an org that only a config pull request could go on
+    from, and its merge bot merged that before apply ran): the clone is on the
+    default branch, no pull request is open for it, and it commits no
+    ``snapshot/org.yml``. Once that file is committed, the normal path applies.
+    """
+    return (
+        pull.number is None
+        and pull.default is not None
+        and pull.branch == pull.default
+        and first_run(config, git)
+    )
+
+
+def _require_forge_main(meta: Path, sha: str, pull: ConfigPull) -> None:
+    """
+    Refuse a finish from a default branch that holds commits the forge's lacks.
+
+    Its config goes to live with no pull request's checks, so it must be the
+    config the forge holds. Raises ValueError naming what to do.
+    """
+    if sha == pull.newest:
+        return
+    msg = (
+        f"{pull.branch} in {meta} holds commits the forge's {pull.branch} lacks"
+        f" ({sha} here, {pull.newest} there): apply finishes the bootstrap only"
+        f" from the config the forge holds; reset {pull.branch} to"
+        f" origin/{pull.branch}, or open a config pull request for them"
+    )
+    raise ValueError(msg)
+
+
+def _finish(config: OrgConfig, source: Source) -> Record:
+    """The plan's line for the commit that finishes the bootstrap."""
+    assert source.pull is not None  # noqa: S101 - a finish has its pull
+    text = (
+        f"would commit the first snapshots to {source.pull.branch} of"
+        f" {url_of(config.org)} as {config.agent}, signed, and push them:"
+        " this run finishes the bootstrap; every later run goes through a config"
+        " pull request"
+    )
+    return Record(f"{config.org} bootstrap", "CHANGE", text, "snapshots", "absent")
 
 
 def _repo_plan(
@@ -211,13 +278,19 @@ def _repo_plan(
 
 
 def _refusal(
-    config: OrgConfig, repos: list[RepoPlan], run: Run, git: Run
+    config: OrgConfig,
+    repos: list[RepoPlan],
+    run: Run,
+    git: Run,
+    *,
+    finishing: bool = False,
 ) -> Record | Signer | None:
     """
     Return why the plan cannot be written, or the agent that signs its commits.
 
-    A stamp gh's token may not push, and a stamp or bootstrap commit the agent
-    cannot sign, are refused before any write, as ``apply repo`` refuses them.
+    A stamp gh's token may not push, and a stamp, bootstrap or finishing commit
+    the agent cannot sign, are refused before any write, as ``apply repo``
+    refuses them.
     """
     org = config.org
     planned = [report for item in repos for report in item.planned]
@@ -228,7 +301,7 @@ def _refusal(
         )
         return Record(org, "INFO", text)
     stamps = any(report.state == "would stamp" for report in planned)
-    if not (stamps or not config.in_git):
+    if not (stamps or finishing or not config.in_git):
         return None
     try:
         return agent_signer(config.meta, config.agent, run=run, git=git)

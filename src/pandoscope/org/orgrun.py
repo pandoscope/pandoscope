@@ -51,10 +51,16 @@ class RepoPlan:
 
 @dataclass(frozen=True)
 class Source:
-    """Where the config comes from: a commit and its pull request, or neither."""
+    """
+    Where the config comes from: a commit and its pull request, or neither.
+
+    ``finishing`` is a run from the default branch of a clone of meta while no
+    ``snapshot/org.yml`` is committed: it finishes the bootstrap (``orgapply``).
+    """
 
     commit: ConfigCommit | None
     pull: ConfigPull | None
+    finishing: bool = False
 
     @property
     def sha(self) -> str:

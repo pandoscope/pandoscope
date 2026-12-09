@@ -16,6 +16,7 @@ from pandoscope.org.apply import (
 from pandoscope.org.bootstrap import (
     CONFIG,
     commit_into,
+    push_commit,
     url_of,
 )
 from pandoscope.org.member import ORG_FILE, SECRETS_DIR
@@ -111,6 +112,8 @@ def snapshots(
     )
     if source.commit is None:
         return _bootstrap_snapshots(config, account, tools, message)
+    if source.finishing:
+        return _finish_snapshots(config, account, tools, message, agent)
     assert source.pull is not None  # noqa: S101 - set with the commit
     records = []
     changed = tools.git(
@@ -156,6 +159,41 @@ def _bootstrap_snapshots(
         " signed, and pushed them to main",
     )
     return [done, _next(org, meta, "")]
+
+
+def _finish_snapshots(
+    config: OrgConfig, account: Acting, tools: Tools, message: str, agent: AsAgent
+) -> list[Record]:
+    """
+    Commit the first snapshots onto ``main`` of the owner's clone; push them.
+
+    The finish of a bootstrap (``orgapply._finishes``): the agent's signed
+    commit, as the bootstrap's own, made in the clone itself so that it holds
+    what it pushed. Where it fails, a record names the hooks that refused it
+    and the commands that commit and push the snapshots once that is fixed.
+    """
+    org, meta = config.org, config.meta
+    signer = agent_signer(meta, config.agent, run=account.run, git=tools.git)
+    paths = [snapshot.SNAPSHOT_DIR, ORG_FILE]
+    try:
+        push_commit(org, meta, paths, signer=signer, message=message, run=account.run)
+    except (RuntimeError, ValueError) as error:
+        failed = Record(f"{org}/{CONFIG} snapshot", "FAILED", _not_committed(error))
+        subject = message.splitlines()[0]
+        commands = (
+            commit_command(meta, " ".join(paths), agent, f'-m "{subject}"')
+            + f" && git -C {meta} push origin main"
+        )
+        lead = "once that is fixed, commit and push them as the org's agent"
+        return [failed, commit_record(snapshot.SNAPSHOT_DIR, lead, commands, agent)]
+    done = Record(
+        f"{org}/{CONFIG} snapshot",
+        "DONE",
+        f"committed the first snapshots onto main of {meta} as {signer.login},"
+        f" signed, and pushed them to {url_of(org)}: the bootstrap is finished;"
+        " every later run goes through a config pull request",
+    )
+    return [done]
 
 
 def _next(org: str, meta: Path, then: str) -> Record:

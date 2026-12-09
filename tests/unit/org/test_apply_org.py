@@ -366,3 +366,88 @@ def test_a_branch_without_a_pull_request_is_refused_first(
     )
     assert lines[4] == "plan:"
     assert forge.writes() == []
+
+
+def on_main(tmp_path: Path, forge: OrgForge) -> Path:
+    """A clone of meta on main, as the forge's main holds it: no snapshot committed."""
+    meta = checkout(tmp_path, forge)
+    forge.default_head = git(meta, "rev-parse", "HEAD")
+    return meta
+
+
+def test_a_run_from_main_without_a_snapshot_finishes_the_bootstrap(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The third real run of #96: no pull request could go on from main."""
+    forge = OrgForge()
+    meta = on_main(tmp_path, forge)
+
+    code, lines = apply(meta, forge, capsys)
+
+    text = "\n".join(lines)
+    assert lines[1].startswith("o: finishes the bootstrap: no snapshot is committed")
+    assert "approved at this terminal only, with no pull-request checks" in lines[1]
+    assert "CHANGE   o bootstrap: would commit the first snapshots to main" in text
+    assert "APPROVAL" not in text
+    # No pull request's checks are read.
+    assert not any("check-runs" in " ".join(cmd) for cmd in forge.calls)
+    # The snapshots are the agent's signed commit, pushed to main.
+    assert any("org.yml" in cmd and "snapshot" in cmd for cmd in forge.calls)
+    assert all("user.name=helper-bot" in cmd and "-S" in cmd for cmd in forge.commits)
+    pushes = [cmd for cmd in forge.writes() if cmd[0] == "git"]
+    assert pushes[-1][-2:] == ("https://github.com/o/meta.git", "HEAD:main")
+    assert "DONE     o/meta snapshot: committed the first snapshots onto main" in text
+    assert (meta / "snapshot" / "org.yml").is_file()
+    assert code in (0, 1)
+
+
+def test_finishing_the_bootstrap_is_approved_at_a_terminal_only(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = on_main(tmp_path, forge)
+    forge.calls.clear()
+
+    code, lines = apply(meta, forge, capsys, answer=None)
+
+    assert code == 1
+    assert lines[-1].startswith("APPROVAL o: approval needed")
+    assert forge.writes() == []
+
+
+def test_a_main_ahead_of_the_forge_s_does_not_finish_the_bootstrap(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Its config would go to live unchecked; only the forge's config may."""
+    forge = OrgForge()
+    meta = on_main(tmp_path, forge)
+    (meta / "org.yml").write_text((meta / "org.yml").read_text() + "# local\n")
+    commit_all(meta, "chore: a local change")
+
+    with pytest.raises(ValueError, match="holds commits the forge's main lacks"):
+        apply(meta, forge, capsys)
+
+    assert forge.writes() == []
+
+
+def test_once_a_snapshot_is_committed_main_takes_the_normal_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = checkout(tmp_path, forge)
+    taken = {"by": "apply", "at": "2026-12-08T10:00:00Z"}
+    orgsnapshot.write(meta, "o", orgsnapshot.take("o", forge), taken)
+    for name in ("meta", "waybill", "lean"):
+        snapshot.write(meta, name, snapshot.take("o", name, forge), taken)
+    commit_all(meta, "chore(snapshot): org o")
+    git(meta, "push", "-q", "origin", "main")
+    forge.default_head = git(meta, "rev-parse", "HEAD")
+
+    code, lines = apply(meta, forge, capsys)
+
+    assert code == 1
+    assert lines[1].startswith("o: applies config ")
+    assert lines[3].startswith(
+        "APPROVAL o: no open pull request of o/meta for branch main"
+    )
+    assert forge.writes() == []

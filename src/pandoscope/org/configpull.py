@@ -60,6 +60,8 @@ class ConfigPull:
     ``repo`` is the config repository as ``<owner>/<name>``;
     ``number``, ``url`` and ``head`` (its newest commit on the forge)
     are None when no pull request is open for ``branch``.
+    ``default`` is the default branch's name and ``newest`` its newest commit
+    on the forge, when read.
     """
 
     repo: str
@@ -67,6 +69,8 @@ class ConfigPull:
     number: int | None
     url: str | None
     head: str | None = None
+    default: str | None = None
+    newest: str | None = None
 
 
 def config_repo(meta: Path, git: Run) -> str:
@@ -176,7 +180,7 @@ def config_pull(
     )
     pulls = [pull for page in pages for pull in page]
     if not pulls:
-        return ConfigPull(repo, branch, None, None)
+        return ConfigPull(repo, branch, None, None, None, default, sha)
     first = pulls[0]
     return ConfigPull(
         repo,
@@ -184,6 +188,8 @@ def config_pull(
         int(first["number"]),
         str(first["html_url"]),
         str(first["head"]["sha"]),
+        default,
+        sha,
     )
 
 
