@@ -5,6 +5,7 @@ It names the role, the pass, the model tier, the subject and the tickets of one 
 [`pandoscope compose`](compose.md) reads it when that session starts.
 Two commands check orders and the shortcode map on their own:
 [`order check`](#pandoscope-order-check-file) and [`shortcodes check`](#pandoscope-shortcodes-check-file).
+A third, [`result check`](#pandoscope-result-check-file), checks the [result file](#the-result-file) of an order.
 
 ## The order file
 
@@ -61,6 +62,38 @@ how a shortcode and a repository are written,
 where the map stands, and which keys are comments.
 The loader in `src/pandoscope/reinset/order.py` adds the two rules that a schema cannot state:
 two shortcodes for one repository are an error, and so is a key written twice.
+
+## The result file
+
+A session that an order fired leaves its result in the waybill as `results/<name>.json`,
+beside `orders/<name>.yml` on the order's branch.
+The file is JSON, and the schema `src/pandoscope/reinset/schemas/result.json` states its fields;
+the schema's `description` of each field says what the field holds.
+One schema covers the result of every role an order names.
+The schema allows a top-level field it does not name, so the result can grow,
+but a result that holds `session_url` fails: a link to the session repeats the session's id.
+
+The driver writes the file when the session starts:
+
+```json
+{
+  "order_id": "implement_build_opus_pando120_2",
+  "role": "implementer",
+  "session_id": "session_01Rat4teS4Q263fYtWVL1Pix",
+  "checkouts": [
+    {"repository": "pandoscope/pandoscope", "commit": "ece2d72a3c4a2b3f0f56d71b1b1d1ea6c8a6bd10"},
+    {"repository": "pandoscope/waybill", "commit": "0ffe517e73008929cea4d1588530295dc446e6fa"}
+  ],
+  "state": "incomplete"
+}
+```
+
+## `pandoscope result check FILE...`
+
+Validate result files against the result schema.
+The command prints every violation with its field,
+and a file it cannot read or parse as JSON fails.
+It exits 1 when any file fails.
 
 ## `pandoscope order check FILE...`
 
