@@ -36,6 +36,13 @@ prose: |
     Such a criterion is met only when a session has run and its transcript shows the criterion holding.
     List the criterion in the PR body as "needs a run", with the exact order file to place.
   - The PR body names every ticket the branch names.
+  - A ticket reference in a PR body carries ADVANCES, CLOSES or FIXES in capitals, or no keyword at all.
+    No other word that a forge reads as a keyword, such as close, fix or resolve,
+    stands directly before a ticket reference, even in a negation.
+    Closing keywords stand only in the PR body, never in a commit message;
+    a commit names a ticket by its plain reference.
+  - Push only your own branch.
+    Write nothing to the waybill: its orders and dispositions are the orchestrator's.
   - Commit as you go.
     Before you push, fold the commits not yet pushed, so no commit repairs an earlier commit of the same branch.
     Never force-push a pushed branch: add a commit, and say so.
