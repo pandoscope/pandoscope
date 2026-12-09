@@ -7,19 +7,20 @@
   "additionalProperties": false,
   "required": ["id", "role", "pass", "model_tier", "subject", "tickets"],
   "properties": {
-    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"},
-    "role": {"enum": ["implementer", "reviewer"]},
-    "pass": {"type": "string", "pattern": "^[a-z0-9-]+$"},
-    "model_tier": {"type": "string", "pattern": "^[a-z0-9]+$"},
-    "subject": {"$ref": "#/$defs/ticket"},
-    "base": {"type": "string", "pattern": "^[^\\s~^:?*\\[\\\\]+$"},
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$", "description": "equals the file name"},
+    "role": {"enum": ["implementer", "reviewer"], "description": "`reviewer` or `implementer`"},
+    "pass": {"type": "string", "pattern": "^[a-z0-9-]+$", "description": "the pass, in lowercase"},
+    "model_tier": {"type": "string", "pattern": "^[a-z0-9]+$", "description": "the model tier, in lowercase letters and digits only"},
+    "subject": {"$ref": "#/$defs/ticket", "description": "the issue or the pull request under work, as `owner/repo#n`"},
+    "base": {"type": "string", "pattern": "^[^\\s~^:?*\\[\\\\]+$", "description": "the branch the work starts from, or the base of the pull request under work; the remote's default branch when absent"},
     "checkouts": {
       "type": "object",
       "propertyNames": {"pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$"},
-      "additionalProperties": {"type": "string", "pattern": "^[^\\s]+$"}
+      "additionalProperties": {"type": "string", "pattern": "^[^\\s]+$"},
+      "description": "a map from `owner/repo` to a ref"
     },
-    "tickets": {"type": "array", "items": {"$ref": "#/$defs/ticket"}},
-    "result": {"type": "string", "minLength": 1}
+    "tickets": {"type": "array", "items": {"$ref": "#/$defs/ticket"}, "description": "the tickets of the order, each as `owner/repo#n`"},
+    "result": {"type": "string", "minLength": 1, "description": "a string that is not empty; no code in this repository reads it"}
   },
   "$defs": {
     "ticket": {"type": "string", "pattern": "^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+#[0-9]+$"}

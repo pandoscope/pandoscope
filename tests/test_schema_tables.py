@@ -20,7 +20,6 @@ ORDERS_PAGE = ROOT / "docs" / "orders.md"
 ORDER_SCHEMA = "../src/pandoscope/reinset/schemas/order.json"
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_order_table_in_orders_md_is_generated_and_current(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -31,7 +30,6 @@ def test_the_order_table_in_orders_md_is_generated_and_current(
     assert capsys.readouterr().out == f"{ORDERS_PAGE}: ok\n"
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_prek_hook_checks_the_order_table() -> None:
     # The repo-hooks invariants (tests/test_repo_hooks.py, #87) hold for this
     # hook too: it runs once over the whole tree on every commit, so a schema
