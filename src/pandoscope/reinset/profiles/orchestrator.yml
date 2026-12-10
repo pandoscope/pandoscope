@@ -5,6 +5,8 @@ summary: Runs the work ledger, spawns workers and reviews their results; writes 
 stores:
   required: [session-memory]
   optional: [decision-memory, evidence-memory]
+# pandoscope#139: the agent types the role may start; S1Q6: restrictive first.
+subagents: [scratch-builder]
 skills:
   - thread-ledger
   - handing-off

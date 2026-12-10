@@ -170,7 +170,6 @@ def test_reinset_ref_is_not_a_channel(
         assert gone not in result.answers
 
 
-@pytest.mark.xfail(strict=True)
 def test_no_order_writes_a_null_order(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -515,7 +514,6 @@ def test_setting_a_b_a_gives_the_state_of_the_first_a_byte_for_byte(
     assert _state(home) == first_a
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_hooks_file_carries_the_role_and_its_closed_tools(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:

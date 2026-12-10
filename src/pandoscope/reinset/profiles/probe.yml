@@ -4,6 +4,8 @@ summary: Measures one channel and writes one result file; no forge writes, no ot
 stores:
   required: []
   optional: []
+# pandoscope#139: the agent types the role may start; S1Q6: restrictive first.
+subagents: []
 skills: []
 prose: |
   Never read, print or store a session id, email, uuid, token or store URL.

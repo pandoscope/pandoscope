@@ -9,7 +9,8 @@ that the dispatcher reads at every fire.
 The file changes per role, and the registration stays the same.
 
 The file also carries the role's tool gate under the key ``gate``
-(meta#195, meta#197): ``{"role": <role>, "closed_tools": {<tool>: <group>}}``.
+(meta#195, meta#197, pandoscope#139):
+``{"role": <role>, "closed_tools": {<tool>: <group>}, "subagents": [<type>]}``.
 The file exists exactly when the session has a role,
 so meta's tool gate reads a missing file as no role.
 """

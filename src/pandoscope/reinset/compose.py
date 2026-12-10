@@ -28,6 +28,13 @@ from pandoscope.reinset.role import (
     tool_gate,
 )
 from pandoscope.reinset.stores import StoreError, missing_required
+from pandoscope.reinset.subagents import (
+    SUBAGENTS_KEY,
+    SubagentError,
+    install_subagents,
+    remove_subagents,
+    role_subagents,
+)
 
 ANSWERS_ENV = "REINSET_ANSWERS"
 CLAUDE_CODE = "claude-code"
@@ -89,6 +96,8 @@ def compose(
     a profile whose stores are off the schema,
     a required store of the role without a clone (meta#209),
     a review or implementer error from composing the task,
+    a profile whose subagent list is off the schema (pandoscope#139),
+    an agent definition file that the composer did not write,
     an environment that names a role it may not set,
     a bundle skill or hook with no source, and a harness with no skill format.
     The composer renders its errors and never raises them,
@@ -132,6 +141,7 @@ def compose(
             source = ENVIRONMENT if role is not None else None
     harness = detected.get("harness", UNKNOWN)
     installed: list[str] = []
+    subagents: list[str] = []
     hooks: dict[str, Any] = {}
     profile: Profile | None = None
     if role is not None:
@@ -140,17 +150,27 @@ def compose(
         # before anything is installed.
         try:
             errors += missing_required(profile, env, session_root)
-        except StoreError as error:
+            subagents = role_subagents(profile)
+        except (StoreError, SubagentError) as error:
             errors.append(str(error))
     if profile is not None and not errors:
-        installed, hooks = _install(
-            profile, harness, session_root, home, detected, hooks_path, errors
+        installed, subagents, hooks = _install(
+            profile,
+            subagents,
+            harness,
+            session_root,
+            home,
+            detected,
+            hooks_path,
+            errors,
         )
     if errors:
         # meta#195: a composer error leaves the session without a role.
-        role, source, profile, installed, hooks = None, None, None, [], {}
+        role, source, profile = None, None, None
+        installed, subagents, hooks = [], [], {}
     if role is None:
         remove_bundle(home)
+        remove_subagents(home)
         hooks_path.unlink(missing_ok=True)
     answers: dict[str, Any] = {
         "detected": detected,
@@ -165,6 +185,7 @@ def compose(
         "order": _order_answers(order, session_root),
         "errors": errors,
         "installed": installed,
+        "subagents": subagents,
         "hooks": hooks,
     }
     answers_path.parent.mkdir(parents=True, exist_ok=True)
@@ -179,37 +200,43 @@ def compose(
 
 def _install(
     profile: Profile,
+    subagents: list[str],
     harness: str,
     session_root: Path,
     home: Path,
     detected: dict[str, Any],
     hooks_path: Path,
     errors: list[str],
-) -> tuple[list[str], dict[str, Any]]:
+) -> tuple[list[str], list[str], dict[str, Any]]:
     """
-    Install the role's bundle and render its hooks and gate.
+    Install the role's bundle and subagent types, and render its hooks and gate.
 
     Appends each error to ``errors``.
-    Returns the installed skill names and the rendered hooks file.
+    Returns the installed skill names, the written subagent types
+    and the rendered hooks file.
     """
     # resolved.harness selects the skill format (skills#179 §4).
     # Claude Code's is the only one known, so another harness gets no bundle.
-    gate = tool_gate(profile.role)
+    # Its agent definition format is the only one known too (pandoscope#139).
+    # pandoscope#139: the gate denies an Agent call whose type is not listed.
+    gate = {**tool_gate(profile.role), SUBAGENTS_KEY: subagents}
     if harness != CLAUDE_CODE:
-        if profile.data.get("skills") or profile.data.get("hooks"):
+        if profile.data.get("skills") or profile.data.get("hooks") or subagents:
             errors.append(
                 f"harness {harness!r} has no known skill format; "
                 "the role's bundle is not installed"
             )
-            return [], {}
+            return [], [], {}
         hooks, hook_errors = render_hooks(profile, home, hooks_path, gate)
         errors += hook_errors
-        return [], hooks
+        return [], [], hooks
     report = install_bundle(profile, session_root, home, detected["repos"], prune=True)
     errors += report.errors
+    written, agent_errors = install_subagents(subagents, home)
+    errors += agent_errors
     hooks, hook_errors = render_hooks(profile, home, hooks_path, gate)
     errors += hook_errors
-    return report.installed, hooks
+    return report.installed, written, hooks
 
 
 def _earlier_declaration(answers_path: Path, detected: dict[str, Any]) -> str | None:

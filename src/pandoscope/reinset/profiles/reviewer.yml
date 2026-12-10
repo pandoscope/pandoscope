@@ -5,6 +5,8 @@ summary: Reviews pull requests against the ticket and the conventions; pushes no
 stores:
   required: []
   optional: [session-memory]
+# pandoscope#139: the agent types the role may start; S1Q6: restrictive first.
+subagents: []
 skills:
   - thread-ledger
 prose: |
