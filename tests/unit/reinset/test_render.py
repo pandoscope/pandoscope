@@ -5,7 +5,7 @@ from typing import Any
 
 import pytest
 
-from pandoscope.reinset.profiles import Profile
+from pandoscope.reinset.profiles import Profile, load_profile
 from pandoscope.reinset.render import (
     MARKER,
     NO_ROLE_HEADING,
@@ -103,3 +103,20 @@ def test_a_task_is_rendered_after_the_profile() -> None:
     text = render(answers("reviewer", "order"), reviewer, [], task="Review it.\n")
     assert text.endswith("## Task\n\nReview it.\n")
     assert text.index("# Role: reviewer") < text.index("## Task")
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_orchestrator_render_draws_the_line_at_the_merge(
+    session_root: Path,
+) -> None:
+    # pandoscope#140, rulings S1Q10 and S1Q11 of 2026-12-10:
+    # the orchestrator implements no story, but it may write small code.
+    profile = load_profile("orchestrator", session_root)
+    text = render(answers("orchestrator", "declared"), profile, [])
+    assert "writes no implementation code" not in text
+    assert "implements no ticket and reviews no pull request" in text
+    assert "small code that is never merged" in text
+    assert "a probe, an experiment, an example, a one-off script" in text
+    assert "A ticket's implementation goes to an implementer's order" in text
+    assert "a pull request's review to a reviewer's order" in text
+    assert "only after the principal's explicit confirmation" in text
