@@ -61,7 +61,6 @@ def _compose_role(
     return compose(env, session_root, home, path_dirs)
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("role", sorted(EXPECTED_SUBAGENTS))
 def test_every_profile_renders_its_subagent_list_into_the_gate_data(
     role: str, session_root: Path, home: Path, path_dirs: list[Path]
@@ -75,7 +74,6 @@ def test_every_profile_renders_its_subagent_list_into_the_gate_data(
     assert result.answers["subagents"] == listed
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_composed_orchestrator_offers_a_type_without_connector_tools(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -100,7 +98,6 @@ def test_a_worker_role_writes_no_agent_definition(
     assert not list(_agents(home).glob("*.md"))
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_role_without_the_type_removes_what_an_earlier_role_wrote(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -113,7 +110,6 @@ def test_a_role_without_the_type_removes_what_an_earlier_role_wrote(
     assert stranger.read_text() == "---\nname: stranger\n---\nmine\n"
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_session_without_a_role_removes_the_types_and_keeps_strangers(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -128,7 +124,6 @@ def test_a_session_without_a_role_removes_the_types_and_keeps_strangers(
     assert stranger.read_text() == "mine\n"
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_unmanaged_file_of_the_type_is_refused_and_left_alone(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -150,7 +145,6 @@ def _override(session_root: Path, role: str, text: str) -> None:
 STORES = "stores: {required: [], optional: []}\n"
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_profile_without_a_subagent_list_is_a_composer_error(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -161,7 +155,6 @@ def test_a_profile_without_a_subagent_list_is_a_composer_error(
     assert not result.hooks_path.exists()
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_profile_naming_an_unknown_type_is_a_composer_error(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -177,7 +170,6 @@ def test_a_profile_naming_an_unknown_type_is_a_composer_error(
     assert "scratch-builder" in error
 
 
-@pytest.mark.xfail(strict=True)
 def test_another_harness_writes_no_agent_definition(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -194,7 +186,6 @@ def test_another_harness_writes_no_agent_definition(
     assert not _agents(home).exists()
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("path", sorted(SHIPPED.glob("*.yml")), ids=lambda p: p.stem)
 def test_every_shipped_type_renders_a_marked_definition(path: Path) -> None:
     text = definition(path.stem)
@@ -206,7 +197,6 @@ def test_every_shipped_type_renders_a_marked_definition(path: Path) -> None:
     assert body.strip()
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_type_without_a_source_raises() -> None:
     with pytest.raises(SubagentError, match="no-such-type"):
         definition("no-such-type")

@@ -176,6 +176,7 @@ def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
             "required": ["session-memory"],
             "optional": ["decision-memory", "evidence-memory"],
         },
+        "subagents": ["scratch-builder"],
         "skills": ["thread-ledger", "handing-off", "grilling"],
         "hooks": [
             {"event": "PreCompact", "command": "handing-off/guard.sh"},
