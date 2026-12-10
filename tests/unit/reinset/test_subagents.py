@@ -200,3 +200,15 @@ def test_every_shipped_type_renders_a_marked_definition(path: Path) -> None:
 def test_a_type_without_a_source_raises() -> None:
     with pytest.raises(SubagentError, match="no-such-type"):
         definition("no-such-type")
+
+
+@pytest.mark.parametrize("missing", ["description", "prompt"])
+def test_a_type_without_a_description_or_prompt_raises(
+    missing: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fields = {"description": "d", "prompt": "p"}
+    del fields[missing]
+    (tmp_path / "bare.yml").write_text(yaml.safe_dump(fields))
+    monkeypatch.setattr("pandoscope.reinset.subagents.SHIPPED", tmp_path)
+    with pytest.raises(SubagentError, match=f"has no {missing}"):
+        definition("bare")
