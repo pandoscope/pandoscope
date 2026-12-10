@@ -331,7 +331,6 @@ def composed(session_root: Path, home: Path, path_dirs: list[Path], pass_: str) 
     return result.render_text
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("pass_", "own", "other"),
     [("build", BUILD_RULES, FIX_RULES), ("fix", FIX_RULES, BUILD_RULES)],

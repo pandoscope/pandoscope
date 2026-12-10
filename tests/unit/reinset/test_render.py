@@ -105,7 +105,6 @@ def test_a_task_is_rendered_after_the_profile() -> None:
     assert text.index("# Role: reviewer") < text.index("## Task")
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_orchestrator_render_draws_the_line_at_the_merge(
     session_root: Path,
 ) -> None:
