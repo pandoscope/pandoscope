@@ -250,7 +250,6 @@ def test_a_ledger_role_ends_each_turn_with_the_reference_list(
     assert TURN_END in " ".join(text.split())
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_reviewer_role_does_not_end_its_turns_with_the_reference_list(
     session_root: Path,
 ) -> None:
@@ -262,7 +261,6 @@ def test_the_reviewer_role_does_not_end_its_turns_with_the_reference_list(
     assert "attention lines" not in text
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_reviewer_profile_is_as_it_was_before_the_reference_list(
     session_root: Path,
 ) -> None:
@@ -323,7 +321,6 @@ IMPLEMENTER_REPORT = (
 )
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_implementer_last_reply_has_one_ending_closed_by_the_reference_list(
     session_root: Path,
 ) -> None:
