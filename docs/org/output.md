@@ -26,6 +26,10 @@ A record names what it is about, its state, and who can act on it.
 | `SKIPPED` | a step that did not run | the owner |
 | `APPROVAL` | the plan waits on the owner's approval | the owner |
 
+A record names a file of the secrets directory relative to the config checkout, such as `.secrets/LABELS_TOKEN`.
+A planned reconcile of a repository not created yet counts the most it would set:
+a new repository holds some settings already.
+
 A change that waits on the owner's approval is the owner's.
 A limit of the forge's plan that nobody can change is a `NOTE`,
 such as rulesets or `allow_auto_merge` on a private repository under GitHub Free.
@@ -65,7 +69,7 @@ The first line of `status` names it.
 An `UNREAD` line alone exits 3.
 
 A call to the forge can fail where no record can say so.
-The command then prints `error:` with the cause, and exits 3.
+The command then prints `error:` with the cause, after every line it printed before, and exits 3.
 `init repo` exits the same way.
 In `status`, a failed read of the forge grades the report from the snapshot instead.
 

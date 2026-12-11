@@ -33,6 +33,7 @@ from pandoscope.org.planfile import read_agent, read_approvers, read_plan, read_
 from pandoscope.org.reconcilers import org_reconcilers
 from pandoscope.org.records import NOT_VERIFIED, VERIFIED, Record
 from pandoscope.org.releasebot import install_url
+from pandoscope.org.secretsonce import said_once
 from pandoscope.org.snapshot import Difference
 from pandoscope.org.snapshotflow import check_record, tool_pin
 from pandoscope.org.status import Report, not_read_names, repo_records
@@ -157,7 +158,7 @@ def status_org(
             secrets_once=True,
             first_snapshot=first,
         )
-        records += [record for record in found if not about_missing(record, missing)]
+        records += said_once(org, found, missing)
         records += stamped_by(member, found, run)
         unread += [f"{repo.name} {name}" for name in not_read_names(member, found)]
     return _graded(config, live, fold(org, records), unread)
@@ -409,16 +410,6 @@ def _graded(
             records,
         )
     return Report(VERIFIED, f"{head}; grade: {VERIFIED}", records)
-
-
-def about_missing(record: Record, missing: list[str]) -> bool:
-    """Whether ``record`` is a reconciler's line about a secret whose file is empty."""
-    return (
-        record.what.endswith(" reconcile")
-        and "credentials:" in record.text
-        and record.state in ("MANUAL", "MISSING")
-        and any(name in record.text for name in missing)
-    )
 
 
 def _readable(section: Any) -> bool:

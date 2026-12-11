@@ -133,7 +133,7 @@ def from_steps(
 
     One record per step, then one per line of it;
     a step's only line without a state is in the step's text instead;
-    a reconcile's text counts its lines (``_reconciled``).
+    a reconcile's text counts its lines (``reconciled``).
     A record of a read the caller may not do (UNREAD) is graded unknown.
     ``planned`` marks a dry run: a reconciler's DRIFT is then a pending CHANGE,
     or a DELETE when it deletes.
@@ -188,21 +188,15 @@ def _step_text(report: StepReport, single: str | None) -> str:
 
     Section 5 of the #86 review: never the state word alone.
     A failed step names its first line; a check counts its points;
-    a planned reconcile counts what it would set; a single line follows in brackets.
+    a planned reconcile counts the most it would set; a single line follows in brackets.
     """
     if report.state == "FAILED" and report.lines:
         return f"failed: {report.lines[0]}"
     word = STEP_TEXTS.get((report.step, report.state), report.state)
     if report.step == "check" and report.state in ("OK", "MISSING", "MANUAL"):
-        points = [line.split()[0] for line in report.lines]
-        points = [point for point in points if point in ("OK", "MISSING", "MANUAL")]
-        if report.state == "OK":
-            word = f"all {len(points)} points hold"
-        else:
-            whose = "missing" if report.state == "MISSING" else "for a person to do"
-            word = f"{points.count(report.state)} of {len(points)} points {whose}"
+        word = _points(report)
     if report.step == "reconcile" and report.state != "would reconcile":
-        counted = _reconciled(report.lines)
+        counted = reconciled(report.lines)
         if counted:
             return counted
     if report.state == "would reconcile":
@@ -211,11 +205,39 @@ def _step_text(report: StepReport, single: str | None) -> str:
             for start, noun in WOULD_SET
         ]
         named = [count for count in counts if count]
+        # Finding 3 of #137: a new repository holds some of these by default,
+        # so the plan names the most it would set.
         if len(named) == 1:
-            return f"would set {named[0]}"
+            return f"would set up to {named[0]}"
         if named:
-            return f"would set {', '.join(named[:-1])} and {named[-1]}"
+            return f"would set up to {', '.join(named[:-1])} and {named[-1]}"
     return f"{word} ({single})" if single else word
+
+
+# A check line's leading word that makes it a point: FIXED is a write this run
+# granted that the forge did not show yet (``granted``).
+POINTS = ("OK", "FIXED", "MISSING", "MANUAL", "NOTE")
+
+
+def _points(report: StepReport) -> str:
+    """
+    Count the points of a check that is OK, MISSING or MANUAL, as words.
+
+    Finding 4 of #137: every point counts, its NOTEs too,
+    e.g. "all 3 points hold", "2 of 3 points hold; 1 is a NOTE",
+    "1 of 3 points missing".
+    """
+    points = [line.split()[0] for line in report.lines if line.split()]
+    points = [point for point in points if point in POINTS]
+    if report.state != "OK":
+        whose = "missing" if report.state == "MISSING" else "for a person to do"
+        return f"{points.count(report.state)} of {len(points)} points {whose}"
+    notes = points.count("NOTE")
+    if not notes:
+        return f"all {len(points)} points hold"
+    held = len(points) - notes
+    noted = "1 is a NOTE" if notes == 1 else f"{notes} are NOTEs"
+    return f"{held} of {len(points)} points hold; {noted}"
 
 
 # A reconciler line's leading word that counts in the reconcile's summary,
@@ -228,7 +250,7 @@ COUNTED = {
 }
 
 
-def _reconciled(lines: list[str]) -> str:
+def reconciled(lines: list[str]) -> str:
     """
     Count a reconcile's lines per leading word and reconciler, as words.
 
@@ -314,7 +336,10 @@ SIDES: tuple[tuple[re.Pattern[str], Sides], ...] = (
         lambda m: ("present", "absent" if m["gap"] else "present"),
     ),
     (
-        re.compile(r"\S+ has (?P<o>\S+) on \S+(: it needs (?P<d>\w+))?$"),
+        re.compile(
+            r"\S+ has (?P<o>\S+) on \S+"
+            r"(: it needs (?P<d>\w+)|: write granted in this run)?$"
+        ),
         lambda m: (m["d"] or "write", m["o"]),
     ),
 )
