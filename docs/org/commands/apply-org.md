@@ -1,7 +1,7 @@
 # `pandoscope apply org --meta DIR`
 
 ```text
-pandoscope apply org --meta DIR [--json] [--workdir DIR] [--as LOGIN]
+pandoscope apply org --meta DIR [--patch | --staged] [--json] [--workdir DIR] [--as LOGIN]
 ```
 
 The only org command that writes to the forge.
@@ -28,6 +28,7 @@ without it, `apply org` refuses before any write.
 
 1. From a checkout, it refuses uncommitted changes and a branch that lacks the newest commit of the default branch,
    then prints the config commit it applies, the branch and its pull request.
+   With [`--patch` or `--staged`](#applying-a-part-of-the-plan) it leaves the changes under `snapshot/` alone.
    On the bootstrap it says so on this line instead.
 2. It reads the **org** and prints the line that names its forge plan,
    the recorded protection of `main` with the plan it was chosen for, and the config,
@@ -73,6 +74,39 @@ without it, `apply org` refuses before any write.
     From a checkout, it prints the commands that commit them onto the config pull request's branch,
     as the agent, signed; where the run recorded the release bot or the board in `org.yml`,
     the command that commits `org.yml` comes first.
+
+## Applying a part of the plan
+
+By default the owner approves the whole plan.
+`--patch` applies a part of it, chosen in the snapshots:
+
+1. After the refusals above, and only at a terminal,
+   it writes the snapshots as they would be after the run into the working tree of `DIR`:
+   `snapshot/org.yml` and each `snapshot/<repo>.yml`.
+   Each change of the plan is a line or a block of lines in them:
+   a variable, a secret, a setting, a ruleset, a collaborator,
+   a repository's `present: true`, and its stamp as the line `- first commit stamped` of `taken.steps`.
+2. It runs `git add -p` on them: stage the changes to apply.
+3. It reads the staged changes back, and refuses, before any write, a selection that does not hang together:
+   a value staged in part, a staged change the plan does not make,
+   a created repository without its stamp,
+   anything of a repository without the repository,
+   a part of a created repository, which is reconciled whole,
+   and an **org**-level variable or secret scoped to repositories without those the run creates.
+   Each refusal names the file, the section and the key; the selection stays staged.
+4. It shows the plan cut to the staged changes, asks the one approval for it, and writes exactly it.
+   A change no snapshot shows cannot be chosen, and a `NOTE` names it:
+   the agent's invitation to the **org**, a board adopted into `org.yml`, a managed app's coverage of a repository.
+   `apply org` without `--patch` writes them.
+5. It resets what was left unstaged, and writes the snapshots of what the forge holds after the run,
+   so the snapshot commit records what was applied.
+
+`--staged` does the same with a selection staged by other means, an editor or a GUI.
+Where nothing is staged under `snapshot/` yet, it writes the planned snapshots and stops:
+stage the parts to apply, then run `apply org --staged` again.
+
+Neither runs on [the bootstrap](#the-bootstrap) or [its finish](#finishing-the-bootstrap):
+with no `snapshot/org.yml` committed, there is nothing to diff against.
 
 ## Secrets
 
