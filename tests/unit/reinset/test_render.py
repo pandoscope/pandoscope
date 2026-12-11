@@ -4,8 +4,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
-from pandoscope.reinset.profiles import Profile, load_profile
+from pandoscope.reinset.profiles import SHIPPED, Profile, load_profile
 from pandoscope.reinset.render import (
     MARKER,
     NO_ROLE_HEADING,
@@ -145,6 +146,7 @@ def test_the_orchestrator_render_says_it_checks_its_workers_results(
     assert "reviews their results" not in text
 
 
+@pytest.mark.xfail(strict=True)
 def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
     session_root: Path,
 ) -> None:
@@ -153,6 +155,9 @@ def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
     data = load_profile("orchestrator", session_root).data
     assert data["summary"] == ORCHESTRATOR_SUMMARY
     paragraphs = data["prose"].rstrip().split("\n\n")
+    # pandoscope#146 adds the turn's end after the check.
+    assert " ".join(paragraphs[-1].split()) == TURN_END
+    paragraphs = paragraphs[:-1]
     assert " ".join(paragraphs[-1].split()) == ORCHESTRATOR_CHECK
     assert paragraphs[-2].startswith("The line is the merge (pandoscope#140).")
     assert paragraphs[:-1] == [
@@ -187,3 +192,44 @@ def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
             },
         ],
     }
+
+
+# pandoscope#146, pandoscope/skills#342, ruling S1Q13 of 2026-12-10:
+# a session whose Stop hook runs the thread ledger's checks
+# ends each turn with the turn's reference list.
+# The command is the one pandoscope/skills#346 built.
+REFERENCES_COMMAND = 'node "$LEDGER" references --repos "$HEARTBEAT_REPO_ROOT"'
+TURN_END = (
+    f"Before a turn ends, run `{REFERENCES_COMMAND}`, "
+    "`LEDGER` being the thread-ledger skill's `ledger.mjs` "
+    "and `HEARTBEAT_REPO_ROOT` the directory that holds the session's clones. "
+    "End the reply with the attention lines, "
+    "what the principal must read or answer and nothing that is only information, "
+    "and under them the command's output, verbatim."
+)
+
+
+def ledger_roles() -> list[str]:
+    """The shipped roles whose sessions install the thread ledger's Stop checks."""
+    roles = []
+    for path in sorted(SHIPPED.glob("*.yml")):
+        data = yaml.safe_load(path.read_text())
+        if "thread-ledger" in (data.get("skills") or []):
+            roles.append(data["role"])
+    return roles
+
+
+def test_the_ledger_roles_are_the_orchestrator_and_both_workers() -> None:
+    # The parametrized test below covers no role if this list comes up empty.
+    assert ledger_roles() == ["implementer", "orchestrator", "reviewer"]
+
+
+@pytest.mark.xfail(strict=True)
+@pytest.mark.parametrize("role", ledger_roles())
+def test_a_ledger_role_ends_each_turn_with_the_reference_list(
+    role: str, session_root: Path
+) -> None:
+    profile = load_profile(role, session_root)
+    text = render(answers(role, "order"), profile, [])
+    # The prose breaks its lines at clauses; the words are what must match.
+    assert TURN_END in " ".join(text.split())
