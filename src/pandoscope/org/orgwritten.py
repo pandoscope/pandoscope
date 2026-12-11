@@ -33,6 +33,7 @@ from pandoscope.org.orgwrites import (
     record_in_org_file,
     write_org_level,
 )
+from pandoscope.org.readback import read_back as read_back_repo
 from pandoscope.org.records import Record, from_steps
 from pandoscope.org.reposync import StepReport
 from pandoscope.org.signer import Signer
@@ -141,9 +142,12 @@ def write_all(
             record for record in found if not about_missing(record, _missing(org_recs))
         ]
         live = snapshot.take(org, name, run)
-        results += [*unread_records(member, live), *untaken(found, live, name)]
+        found = untaken(found, live, name)
         if any(step.state == "FAILED" for step in steps):
+            results += [*unread_records(member, live), *found]
             return [*written, *results, _unreached(org, order[index + 1 :])], done
+        found = read_back_repo(member, reconcilers, found, run=run)
+        results += [*unread_records(member, live), *found]
     return [*written, *results], done
 
 

@@ -64,6 +64,9 @@ without it, `apply org` refuses before any write.
    - every repository, in the order of `org.yml`, with the steps of `apply repo`.
 9. It reads back every write: a variable, secret or setting that the forge did not take is `DRIFT`, not `DONE`;
    so is a replaced secret whose update time the forge still names as before.
+   After a repository's writes it reconciles that repository again, dry:
+   a fix of a setting, variable, secret, ruleset, collaborator or app coverage
+   that the dry run would still make did not take, and is `DRIFT`.
    Its result says the forge plan's limits once, as the plan does.
 10. A step that fails stops the run, and a `SKIPPED` line names the repositories it did not reach.
 11. It writes `snapshot/org.yml` and each `snapshot/<repo>.yml`.

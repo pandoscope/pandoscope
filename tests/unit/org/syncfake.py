@@ -71,7 +71,8 @@ def _repo_write(forge: FakeForge, cmd: tuple[str, ...]) -> str:
     name = cmd[3]
     repo = forge.repos[cmd[cmd.index("--repo") + 1].split("/", 1)[1]]
     if cmd[1:3] == ("variable", "set"):
-        repo.variables[name] = cmd[cmd.index("--body") + 1]
+        if (repo.name, name) not in forge.dropped_repo:
+            repo.variables[name] = cmd[cmd.index("--body") + 1]
     elif cmd[1:3] == ("variable", "delete"):
         repo.variables.pop(name, None)
     elif cmd[1:3] == ("secret", "set"):

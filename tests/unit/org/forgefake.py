@@ -116,6 +116,9 @@ class FakeForge:
         # The programs that hold the agent's key: a gpg.ssh.program
         # not among them cannot sign with it.
         self.signers = {"ssh-keygen"}
+        # The repository-level variable writes the forge accepts and drops,
+        # as (repository, variable) pairs (``syncfake``).
+        self.dropped_repo: set[tuple[str, str]] = set()
         # The OAuth scopes of gh's token; None for a token that names none.
         self.scopes: list[str] | None = ["repo", "read:org", "workflow"]
         # Each repository's first commit on main: its author's login and whether

@@ -287,6 +287,25 @@ def test_a_variable_the_forge_drops_is_never_done(
     assert code == 1
 
 
+def test_a_repository_variable_the_forge_drops_is_never_done(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 1 of the sonnet review of #130: per-repo writes are read back too."""
+    forge = OrgForge()
+    meta = checkout(tmp_path, forge)
+    forge.dropped_repo = {("lean", "BOT_MERGE_ENABLED")}
+    open_config_pull(meta, forge)
+
+    code, lines = apply(meta, forge, capsys)
+
+    said = [line for line in lines if "lean var BOT_MERGE_ENABLED" in line]
+    assert said, lines
+    assert not any(line.startswith("DONE") for line in said), said
+    assert said[-1].startswith("DRIFT    o/lean reconcile: credentials: FIXED")
+    assert "not taken" in said[-1]
+    assert code == 1
+
+
 def test_a_run_from_a_config_pull_request_commits_its_snapshots_onto_it(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
