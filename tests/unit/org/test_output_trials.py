@@ -76,7 +76,6 @@ class Piped:
         self.held = ""
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 6")
 def test_an_error_follows_what_stdout_said_before_it(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

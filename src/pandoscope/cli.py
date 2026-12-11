@@ -249,16 +249,27 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return run_verb(args)
         except ValueError as error:
-            print(f"error: {error}", file=sys.stderr)
+            _error(error)
             return 2
         except RuntimeError as error:
             # Point 3 of #97: a forge call failed where nothing handles it,
             # so the run could not check or finish (ruling 6 of #75: exit 3).
-            print(f"error: {error}", file=sys.stderr)
+            _error(error)
             return 3
     if args.command == "shortcodes":
         return run_shortcodes_check(args.file)
     return 0
+
+
+def _error(error: Exception) -> None:
+    """
+    Print ``error`` as one ``error:`` line on stderr, after what stdout holds.
+
+    Finding 6 of #137: a piped stdout is buffered and stderr is not,
+    so stdout is flushed first, or the error stands before the lines it follows.
+    """
+    sys.stdout.flush()
+    print(f"error: {error}", file=sys.stderr)
 
 
 def run_shortcodes_check(file: str) -> int:
