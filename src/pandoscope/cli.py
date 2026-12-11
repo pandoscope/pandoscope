@@ -33,8 +33,9 @@ from pandoscope.reinset.order import (
     load_shortcodes,
     validate_order,
 )
-from pandoscope.reinset.result import add_result_parser, run_result_check
+from pandoscope.reinset.result import add_result_parser
 from pandoscope.reinset.role import RoleRefused
+from pandoscope.schema_table.command import add_schema_parser
 from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp
 
 # `pandoscope compose --declare` exits with this code when the role line
@@ -106,6 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     check_parser.add_argument("files", nargs="+", help="orders/<name>.yml files")
     add_result_parser(subparsers)
+    add_schema_parser(subparsers)
     shortcodes_parser = subparsers.add_parser(
         "shortcodes", help="the waybill's shortcode map (pandoscope#59)"
     )
@@ -243,8 +245,10 @@ def main(argv: list[str] | None = None) -> int:
         print(composition.render_text, end="")
     if args.command == "order":
         return run_order_check(args.files)
-    if args.command == "result":
-        return run_result_check(args.files)
+    # A command whose parser sets a `handler` runs through it, so a new
+    # command adds no line here and the module stays under its cap (#131).
+    if hasattr(args, "handler"):
+        return int(args.handler(args))
     if args.command in ("init", "status", "apply"):
         try:
             return run_verb(args)

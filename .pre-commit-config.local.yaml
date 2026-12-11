@@ -41,3 +41,12 @@ repos:
         language: system
         pass_filenames: false
         require_serial: true
+      # Generated schema tables (#131): a schema change without a
+      # regenerated doc fails the commit. Like every hook here, it runs on
+      # every commit, so a schema change alone still runs it. It checks
+      # the docs it names: a new doc with markers joins the list.
+      - id: schema-table
+        name: pandoscope schema table --check
+        entry: uv run --locked pandoscope schema table --check docs/orders.md
+        language: system
+        pass_filenames: false

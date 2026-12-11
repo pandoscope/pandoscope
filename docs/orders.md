@@ -11,16 +11,25 @@ A third, [`result check`](#pandoscope-result-check-file), checks the [result fil
 
 An order must fit a strict schema, `src/pandoscope/reinset/schemas/order.json`.
 The schema rejects unknown keys.
+[`pandoscope schema table`](schema-table.md) writes its fields into the table below.
 
-| Field | Rule |
-| --- | --- |
-| `id` | equals the file name |
-| `role` | `reviewer` or `implementer` |
-| `pass` | required, in lowercase |
-| `model_tier` | required, in lowercase letters and digits only |
-| `subject` | the issue or the pull request under work, as `owner/repo#n` |
-| `tickets` | a list of the same form |
-| `checkouts` | a map from `owner/repo` to a ref |
+<!-- schema-table: ../src/pandoscope/reinset/schemas/order.json -->
+
+<!-- Generated from the schema by `pandoscope schema table`: edit the schema and rerun it, not this table. -->
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `id` | yes | equals the file name |
+| `role` | yes | `reviewer` or `implementer` |
+| `pass` | yes | the pass, in lowercase |
+| `model_tier` | yes | the model tier, in lowercase letters and digits only |
+| `subject` | yes | the issue or the pull request under work, as `owner/repo#n` |
+| `base` | no | the branch the work starts from, or the base of the pull request under work; the remote's default branch when absent |
+| `checkouts` | no | a map from `owner/repo` to a ref |
+| `tickets` | yes | the tickets of the order, each as `owner/repo#n` |
+| `result` | no | a string that is not empty; no code in this repository reads it |
+
+<!-- /schema-table: ../src/pandoscope/reinset/schemas/order.json -->
 
 The pass names its role's pass file, and the composer fails a pass without one.
 
