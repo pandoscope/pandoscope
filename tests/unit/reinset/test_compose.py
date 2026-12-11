@@ -181,6 +181,7 @@ def test_no_order_writes_a_null_order(
         "order",
         "errors",
         "installed",
+        "subagents",
         "hooks",
     ]
 
@@ -523,6 +524,7 @@ def test_the_hooks_file_carries_the_role_and_its_closed_tools(
     assert on_disk["gate"] == {
         "role": "implementer",
         "closed_tools": WORKER_CLOSED_TOOLS,
+        "subagents": [],
     }
     assert on_disk == result.answers["hooks"]
 

@@ -5,6 +5,8 @@ summary: Delivers one ticket test-first on its own branch and opens the PR.
 stores:
   required: []
   optional: [session-memory, decision-memory, evidence-memory]
+# pandoscope#139: the agent types the role may start; S1Q6: restrictive first.
+subagents: []
 skills:
   - thread-ledger
   - handing-off

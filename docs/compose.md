@@ -99,6 +99,32 @@ The composer renders the profile's hooks to `$REINSET_HOOKS`
 The environment registers one dispatcher per event,
 and the dispatcher reads this file at every fire.
 
+### The role's subagent types
+
+A profile lists the agent types that its role may start as `subagents: [...]`,
+an empty list when the role starts none.
+Only the orchestrator lists a type:
+`scratch-builder`, for code that is never merged,
+such as a probe, an experiment, an example or a one-off script.
+The package ships each type as `src/pandoscope/reinset/subagents/<type>.yml`,
+with its description and its prompt.
+
+The composer writes each listed type to `~/.claude/agents/<type>.md`,
+where the harness reads custom agent types.
+Every type gets the same tools, `SUBAGENT_TOOLS` in `src/pandoscope/reinset/subagents.py`:
+file reading and writing, search and the shell.
+An agent of such a type has no connector tool, no session tool and no Agent tool.
+Each written file carries a marker comment in its frontmatter.
+Each run replaces a marked file and removes the marked files that the role does not list.
+The composer refuses a file of a listed type without the marker and leaves it untouched.
+
+The composer renders the list into the gate data:
+the gate in the hooks file carries it under `subagents`.
+Denying an Agent call whose type is not on the list
+is the work of the tool gate of pandoscope/meta,
+which does not read the list yet.
+A profile without the list, or with a type that has no file, is a composer error.
+
 ### The answers file
 
 The composer records what it found and what it did in the answers file at `$REINSET_ANSWERS`
@@ -111,6 +137,7 @@ The composer records what it found and what it did in the answers file at `$REIN
 | `order` | path, role, pass, model tier, subject and tickets (null without an order) |
 | `errors` | the composer's errors |
 | `installed` | the skills that the role's bundle copied |
+| `subagents` | the agent types that the composer wrote |
 | `hooks` | the hooks rendered to `$REINSET_HOOKS` |
 
 ## Memory stores
