@@ -12,6 +12,7 @@ from pandoscope.org.records import Record
 from pandoscope.org.snapshotgate import ORG_SNAPSHOT, GateReport, snapshot_gate
 
 from .metafixture import ORG_YML, commit_all, git, make_meta
+from .orgfake import ORG_SECTION
 
 APP_ENTRY = """\
   - name: app
@@ -230,10 +231,7 @@ def test_an_org_file_written_another_way_changes_no_entry(tmp_path: Path) -> Non
 
     report = gate(meta)
 
-    assert entries(report) == []
-    assert [(record.what, record.state) for record in report.records] == [
-        ("o org", "MISSING")
-    ]
+    assert (report.code, report.records) == (0, [])
 
 
 def test_a_commit_that_changes_no_config_after_the_snapshot_passes(
@@ -288,8 +286,13 @@ def test_a_settings_file_change_is_a_note(tmp_path: Path) -> None:
 def test_a_change_of_the_org_files_approvers_needs_the_org_s_snapshot(
     tmp_path: Path,
 ) -> None:
-    """Approvers apply to every repository: an apply org writes them, then merges."""
-    meta = make_meta(tmp_path)
+    """
+    Approvers apply to every repository: an apply org writes them, then merges.
+
+    So in a config repository whose org file holds the org section, which
+    ``apply org`` applies.
+    """
+    meta = make_meta(tmp_path, ORG_YML + ORG_SECTION)
     on_branch(meta)
     org_file = meta / "org.yml"
     org_file.write_text(org_file.read_text().replace("[human]", "[human, other]"))
@@ -307,7 +310,7 @@ def test_a_change_of_the_org_files_approvers_needs_the_org_s_snapshot(
 def test_a_change_of_the_org_file_passes_with_the_org_s_snapshot(
     tmp_path: Path,
 ) -> None:
-    meta = make_meta(tmp_path)
+    meta = make_meta(tmp_path, ORG_YML + ORG_SECTION)
     on_branch(meta)
     org_file = meta / "org.yml"
     org_file.write_text(org_file.read_text() + "# A comment changes the file too.\n")
@@ -332,6 +335,42 @@ def test_a_change_of_the_org_file_passes_with_the_org_s_snapshot(
     assert [(record.what, record.state) for record in report.records] == [
         ("o org", "OK")
     ]
+
+
+def test_without_an_org_section_a_change_of_the_org_file_needs_no_org_snapshot(
+    tmp_path: Path,
+) -> None:
+    """
+    Finding 3 of the sonnet review of #130: apply org refuses such a config.
+
+    So no snapshot/org.yml can ever come; the config's own reconcilers apply it.
+    """
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    org_file = meta / "org.yml"
+    org_file.write_text(org_file.read_text() + "# A comment changes the file too.\n")
+    commit_all(meta, "docs: a comment in the org file")
+
+    report = gate(meta)
+
+    assert (report.code, report.records) == (0, [])
+
+
+def test_without_an_org_section_a_change_of_the_approvers_is_a_note(
+    tmp_path: Path,
+) -> None:
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    org_file = meta / "org.yml"
+    org_file.write_text(org_file.read_text().replace("[human]", "[human, other]"))
+    commit_all(meta, "feat: a second approver")
+
+    report = gate(meta)
+
+    assert report.code == 0
+    [record] = report.records
+    assert (record.what, record.state) == ("org.yml", "NOTE")
+    assert "the org file's approvers changed" in record.text
 
 
 def test_a_base_git_does_not_know_is_refused_naming_the_fetch(tmp_path: Path) -> None:
