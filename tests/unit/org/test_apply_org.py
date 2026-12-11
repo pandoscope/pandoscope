@@ -502,3 +502,34 @@ def test_the_first_lines_name_the_orgs_plan_and_protection_also_on_a_refusal(
         " (not committed yet)"
     )
     assert lines[3] == "refused:"
+
+
+@pytest.mark.parametrize("where", ["org", "repository"])
+def test_drift_in_what_apply_would_not_write_refuses_too(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], where: str
+) -> None:
+    """Finding 0 of the sonnet review of #130: ruling 6 is strict, not only managed."""
+    forge = OrgForge()
+    meta = checkout(tmp_path, forge)
+    forge.org_variables["EXTRA"] = "1"
+    forge.repos["waybill"].variables["UNDECLARED"] = "1"
+    taken = {"by": "apply", "at": "2026-12-08T10:00:00Z"}
+    orgsnapshot.write(meta, "o", orgsnapshot.take("o", forge), taken)
+    for name in ("meta", "waybill", "lean"):
+        snapshot.write(meta, name, snapshot.take("o", name, forge), taken)
+    commit_all(meta, "chore(snapshot): org o")
+    open_config_pull(meta, forge)
+    if where == "org":
+        forge.org_variables["EXTRA"] = "2"
+        drifted = "DRIFT    o variables EXTRA"
+    else:
+        forge.repos["waybill"].variables["UNDECLARED"] = "2"
+        drifted = "DRIFT    o/waybill variables UNDECLARED"
+    forge.calls.clear()
+
+    code, lines = apply(meta, forge, capsys)
+
+    assert code == 1, lines
+    assert "refused:" in lines
+    assert any(line.startswith(drifted) for line in lines), lines
+    assert forge.writes() == []

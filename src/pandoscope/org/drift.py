@@ -88,13 +88,19 @@ def written_rules(conf: OrgConf, member: Member) -> list[Rule]:
 
 
 def drift_records(
-    conf: OrgConf, member: Member, differences: list[Difference]
+    conf: OrgConf,
+    member: Member,
+    differences: list[Difference],
+    *,
+    strict: bool = False,
 ) -> list[Record]:
     """
     Return one record per difference of live from the committed snapshot.
 
     A difference in presence says how the repository was found;
     any other is DRIFT where ``managed``, else NOTE.
+    ``strict`` makes every difference DRIFT: ``apply org`` refuses on drift
+    anywhere in the org, whatever it would write (ruling 6 of #96).
     ``desired`` is the snapshot's value, as the last apply left it;
     ``observed`` is live's.
     """
@@ -104,7 +110,8 @@ def drift_records(
         if difference.section == "present":
             records.append(_presence(member.full, after=bool(difference.after)))
             continue
-        state = "DRIFT" if managed(conf, member, difference) else "NOTE"
+        drifted = strict or managed(conf, member, difference)
+        state = "DRIFT" if drifted else "NOTE"
         what = f"{member.full} {difference.section} {difference.key}"
         text = f"the snapshot has {before}, live has {after}"
         records.append(Record(what, state, text, desired=before, observed=after))

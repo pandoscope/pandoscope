@@ -199,6 +199,7 @@ def repo_drift(
     git: Run,
     in_git: bool = True,
     first: bool = False,
+    strict: bool = False,
 ) -> tuple[dict[str, Any], list[Record]]:
     """
     Return live as read for ``member``, and its drift from the committed snapshot.
@@ -207,6 +208,7 @@ def repo_drift(
     ``first`` marks an org's first run, before any snapshot is committed:
     a repository live holds and no snapshot names is then one INFO line,
     "no snapshot yet", not drift (finding 3 of the real run of #96).
+    ``strict`` grades every difference DRIFT (``drift.drift_records``).
     Raises what the reads raise.
     """
     name = member.repo.name
@@ -233,7 +235,7 @@ def repo_drift(
             if difference.section not in unread
         ]
         records += unread_records(member, live)
-        records += drift_records(conf, member, found)
+        records += drift_records(conf, member, found, strict=strict)
         records += secret_notes(conf, member, live)
     return live, records + _newer_snapshot(member, committed)
 

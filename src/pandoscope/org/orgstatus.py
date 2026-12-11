@@ -340,12 +340,15 @@ def stamped_by(member: Member, records: list[Record], run: Run) -> list[Record]:
     return [] if note is None else [note]
 
 
-def org_drift(config: OrgConfig, live: dict[str, Any], git: Run) -> list[Record]:
+def org_drift(
+    config: OrgConfig, live: dict[str, Any], git: Run, *, strict: bool = False
+) -> list[Record]:
     """
     Return the drift of the org from the committed ``snapshot/org.yml``.
 
     DRIFT where an ``apply org`` writes: a declared variable, a declared secret
-    the forge lost, the apps; NOTE elsewhere.
+    the forge lost, the apps; NOTE elsewhere. ``strict`` makes every difference
+    DRIFT: ``apply org`` refuses on drift anywhere in the org (ruling 6 of #96).
     """
     org = config.org
     committed = orgsnapshot.committed(config.meta, git) if config.in_git else None
@@ -359,7 +362,8 @@ def org_drift(config: OrgConfig, live: dict[str, Any], git: Run) -> list[Record]
     ]
     records = []
     for difference in found:
-        state = "DRIFT" if _managed(config.section, difference) else "NOTE"
+        drifted = strict or _managed(config.section, difference)
+        state = "DRIFT" if drifted else "NOTE"
         what = f"{org} {difference.section} {difference.key}"
         text = f"the snapshot has {difference.before}, live has {difference.after}"
         before, after = str(difference.before), str(difference.after)

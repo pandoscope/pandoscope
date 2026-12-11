@@ -51,7 +51,7 @@ def refuse_drift(
     orgsnapshot.write(meta, org, live, {**taken, "steps": []})
     for item in repos:
         snapshot.write(meta, item.member.repo.name, item.live, {**taken, "steps": []})
-    found = [*org_drift(config, live, tools.git), *drift_of(repos)]
+    found = [*org_drift(config, live, tools.git, strict=True), *drift_of(repos)]
     drifted = [r for r in found if r.state == "DRIFT"]
     text = (
         "refused before any write: live differs from the committed snapshots"

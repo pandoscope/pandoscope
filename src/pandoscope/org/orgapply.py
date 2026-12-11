@@ -90,7 +90,9 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
         org_recs.append(check_record(org, run, tool_pin(tools.git)))
     if source.finishing:
         org_recs.append(_finish(config, source))
-    drift = [] if source.commit is None else org_drift(config, live, tools.git)
+    drift = (
+        [] if source.commit is None else org_drift(config, live, tools.git, strict=True)
+    )
     reconcilers = reconcilers_of(config, account)
     conf = reconcilers.conf
     missing = [
@@ -295,6 +297,7 @@ def _repo_plan(
         git=tools.git,
         in_git=config.in_git,
         first=first,
+        strict=True,
     )
     planned = plan(
         member,
