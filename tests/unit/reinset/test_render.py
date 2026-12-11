@@ -208,19 +208,36 @@ TURN_END = (
 )
 
 
+# pandoscope#158: the review driver claims a session whose waybill order names
+# this role, and the heartbeat then exits before its checks run.
+# Read in pandoscope/meta, environment/hooks/sk56-sentinel.sh
+# (`review-driver.mjs --is-review` first, exit 0 on a match),
+# and in pandoscope/skills, original/thread-ledger/review/policy.mjs
+# (`orderRun` matches an order whose `role` is `reviewer`).
+REVIEW_DRIVER_ROLE = "reviewer"
+
+
 def ledger_roles() -> list[str]:
-    """The shipped roles whose sessions install the thread ledger's Stop checks."""
+    """
+    The shipped roles whose sessions run the thread ledger's Stop checks.
+
+    Returns:
+        Every shipped role whose profile lists the `thread-ledger` skill,
+        except the role whose sessions the review driver claims.
+
+    """
     roles = []
     for path in sorted(SHIPPED.glob("*.yml")):
         data = yaml.safe_load(path.read_text())
-        if "thread-ledger" in (data.get("skills") or []):
+        listed = "thread-ledger" in (data.get("skills") or [])
+        if listed and data["role"] != REVIEW_DRIVER_ROLE:
             roles.append(data["role"])
     return roles
 
 
-def test_the_ledger_roles_are_the_orchestrator_and_both_workers() -> None:
+def test_the_ledger_roles_are_the_orchestrator_and_the_implementer() -> None:
     # The parametrized test below covers no role if this list comes up empty.
-    assert ledger_roles() == ["implementer", "orchestrator", "reviewer"]
+    assert ledger_roles() == ["implementer", "orchestrator"]
 
 
 @pytest.mark.parametrize("role", ledger_roles())
@@ -231,3 +248,95 @@ def test_a_ledger_role_ends_each_turn_with_the_reference_list(
     text = render(answers(role, "order"), profile, [])
     # The prose breaks its lines at clauses; the words are what must match.
     assert TURN_END in " ".join(text.split())
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_reviewer_role_does_not_end_its_turns_with_the_reference_list(
+    session_root: Path,
+) -> None:
+    # pandoscope#158: no hook compares a review session's last reply with a list.
+    profile = load_profile("reviewer", session_root)
+    text = " ".join(render(answers("reviewer", "order"), profile, []).split())
+    assert TURN_END not in text
+    assert "references --repos" not in text
+    assert "attention lines" not in text
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_reviewer_profile_is_as_it_was_before_the_reference_list(
+    session_root: Path,
+) -> None:
+    # pandoscope#158: taking the sentence out changes nothing else.
+    assert load_profile("reviewer", session_root).data == {
+        "role": "reviewer",
+        "summary": (
+            "Reviews pull requests against the ticket and the conventions; "
+            "pushes no commits."
+        ),
+        "stores": {"required": [], "optional": ["session-memory"]},
+        "subagents": [],
+        "skills": ["thread-ledger"],
+        "prose": (
+            "Findings are ranked most severe first and each names the failing input.\n"
+        ),
+    }
+
+
+def bullets(text: str) -> list[str]:
+    """
+    The list items of a rendered role.
+
+    Args:
+        text: the rendered role.
+
+    Returns:
+        One string per item that opens with "- ", its continuation lines
+        joined to it and every run of whitespace made one space.
+
+    """
+    items: list[list[str]] = []
+    current: list[str] | None = None
+    for line in text.splitlines():
+        if line.startswith("- "):
+            current = [line[2:]]
+            items.append(current)
+        elif current is not None and line.startswith("  "):
+            current.append(line)
+        else:
+            current = None
+    return [" ".join(" ".join(item).split()) for item in items]
+
+
+def test_bullets_joins_continuation_lines_and_ends_an_item_at_an_unindented_line() -> (
+    None
+):
+    text = "- one\n  two\nprose\n  indented prose\n- three\n\n- four\n"
+    assert bullets(text) == ["one two", "three", "four"]
+
+
+IMPLEMENTER_REPORT = (
+    "Your last reply lists the PR URLs; "
+    'each acceptance criterion as "met by test <name>", "needs a run" '
+    'or "not met, because …"; '
+    "every `DECISION:FALLBACK` marker you added; "
+    "and every discovery."
+)
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_implementer_last_reply_has_one_ending_closed_by_the_reference_list(
+    session_root: Path,
+) -> None:
+    # pandoscope#158: one instruction, the report first,
+    # the attention lines and the reference list last.
+    profile = load_profile("implementer", session_root)
+    text = render(answers("implementer", "order"), profile, [])
+    endings = [
+        item
+        for item in bullets(text)
+        if "End the reply with" in item or "Your last reply lists" in item
+    ]
+    assert endings == [f"{IMPLEMENTER_REPORT} {TURN_END} Then stop."]
+    flat = " ".join(text.split())
+    assert flat.count("End the reply with") == 1
+    assert flat.count("Then stop.") == 1
