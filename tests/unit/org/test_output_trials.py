@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import pytest
-
 from pandoscope.org.records import from_steps
 from pandoscope.org.reposync import StepReport
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 4")
 def test_a_check_counts_its_notes_among_its_points() -> None:
     """Finding 4 of #137: 'all 2 points hold' for a check of three points."""
     lines = [

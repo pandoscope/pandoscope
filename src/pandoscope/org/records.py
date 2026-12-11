@@ -194,13 +194,7 @@ def _step_text(report: StepReport, single: str | None) -> str:
         return f"failed: {report.lines[0]}"
     word = STEP_TEXTS.get((report.step, report.state), report.state)
     if report.step == "check" and report.state in ("OK", "MISSING", "MANUAL"):
-        points = [line.split()[0] for line in report.lines]
-        points = [point for point in points if point in ("OK", "MISSING", "MANUAL")]
-        if report.state == "OK":
-            word = f"all {len(points)} points hold"
-        else:
-            whose = "missing" if report.state == "MISSING" else "for a person to do"
-            word = f"{points.count(report.state)} of {len(points)} points {whose}"
+        word = _points(report)
     if report.step == "reconcile" and report.state != "would reconcile":
         counted = _reconciled(report.lines)
         if counted:
@@ -216,6 +210,31 @@ def _step_text(report: StepReport, single: str | None) -> str:
         if named:
             return f"would set {', '.join(named[:-1])} and {named[-1]}"
     return f"{word} ({single})" if single else word
+
+
+# A check line's leading word that makes it a point.
+POINTS = ("OK", "MISSING", "MANUAL", "NOTE")
+
+
+def _points(report: StepReport) -> str:
+    """
+    Count the points of a check that is OK, MISSING or MANUAL, as words.
+
+    Finding 4 of #137: every point counts, its NOTEs too,
+    e.g. "all 3 points hold", "2 of 3 points hold; 1 is a NOTE",
+    "1 of 3 points missing".
+    """
+    points = [line.split()[0] for line in report.lines if line.split()]
+    points = [point for point in points if point in POINTS]
+    if report.state != "OK":
+        whose = "missing" if report.state == "MISSING" else "for a person to do"
+        return f"{points.count(report.state)} of {len(points)} points {whose}"
+    notes = points.count("NOTE")
+    if not notes:
+        return f"all {len(points)} points hold"
+    held = len(points) - notes
+    noted = "1 is a NOTE" if notes == 1 else f"{notes} are NOTEs"
+    return f"{held} of {len(points)} points hold; {noted}"
 
 
 # A reconciler line's leading word that counts in the reconcile's summary,
