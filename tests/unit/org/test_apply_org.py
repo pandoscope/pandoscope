@@ -346,6 +346,7 @@ def test_the_result_says_each_limit_of_the_plan_once_as_the_plan_does(
     assert all("on meta, lean," in line for line in folded)
 
 
+@pytest.mark.xfail(strict=True, reason="red: #137 finding 5")
 def test_a_run_that_creates_the_release_bot_sets_its_key_at_org_level_too(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -356,7 +357,7 @@ def test_a_run_that_creates_the_release_bot_sets_its_key_at_org_level_too(
     _, lines = apply(meta, forge, capsys)
 
     assert "RELEASE_BOT_PRIVATE_KEY" in forge.org_secrets
-    key = meta / ".secrets" / "RELEASE_BOT_PRIVATE_KEY.pem"
+    key = ".secrets/RELEASE_BOT_PRIVATE_KEY.pem"
     assert f"DONE     o secrets RELEASE_BOT_PRIVATE_KEY: set from {key}" in lines
     # The material goes on stdin, never on the command line.
     sets = [cmd for cmd in forge.calls if "RELEASE_BOT_PRIVATE_KEY" in cmd]

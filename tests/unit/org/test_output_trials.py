@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 import pytest
 
 from pandoscope import cli
 from pandoscope.org.records import from_steps
 from pandoscope.org.reposync import StepReport
+
+from .test_apply_org import apply, ready
+from .test_status_org import fresh
 
 
 def test_a_check_counts_its_notes_among_its_points() -> None:
@@ -95,3 +99,27 @@ def test_an_error_follows_what_stdout_said_before_it(
 
     assert code == 3
     assert "".join(said) == "acting as principal (gh)\nerror: gh api orgs/o: HTTP 502\n"
+
+
+@pytest.mark.xfail(strict=True, reason="red: #137 finding 5")
+def test_the_secrets_lines_name_the_secrets_directory_relative_to_the_checkout(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 5 of #137: the release bot and the secrets lines named a local path."""
+    meta, forge = fresh(tmp_path)
+    ready(meta)
+
+    _, lines = apply(meta, forge, capsys)
+
+    said = [line for line in lines if " o secrets " in line or " o release bot" in line]
+    assert said
+    assert [line for line in said if str(meta) in line] == []
+    assert (
+        "DONE     o release bot: created the GitHub App o-release-bot"
+        " (client ID Iv1.ab), its key in .secrets; recorded in org.yml"
+    ) in lines
+    assert "DONE     o secrets LABELS_TOKEN: set from .secrets/LABELS_TOKEN" in lines
+    assert (
+        "CHANGE   o secrets PUSH_BLOCKLIST: would set from .secrets/PUSH_BLOCKLIST"
+        in lines
+    )
