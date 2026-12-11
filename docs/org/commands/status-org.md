@@ -54,7 +54,7 @@ A repository whose `main` has commits is not **stamped** again;
 where its first commit is not the agent's, verified by the forge, a `NOTE` says who made it.
 A repository's copy of a secret whose file is newer than the copy is a `CHANGE` the same way.
 A reconciler's line about a secret whose file is empty is left out:
-the secret's own record says it once.
+the secret's own record says it once, and the reconcile's count leaves it out too.
 A check's count of its points is left out where the one line below it says the same.
 
 ## What `status org` refuses
