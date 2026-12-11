@@ -19,7 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from pandoscope.org import orgsnapshot
-from pandoscope.org.account import Acting
+from pandoscope.org.account import BOARD_SCOPES, Acting, require_scopes
 from pandoscope.org.agentcommit import as_agent
 from pandoscope.org.apply import require_committed
 from pandoscope.org.approval import approve, summary
@@ -73,12 +73,15 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     a change stops before any write with an APPROVAL record.
     Raises ValueError, before any forge write, for a config checkout with
     uncommitted changes, a stale branch, a bootstrap
-    whose org holds its config already; and what the steps raise.
+    whose org holds its config already, a plan that creates the board with a
+    token that lacks the ``project`` scope; and what the steps raise.
     """
     org, run, meta = config.org, account.run, config.meta
     source = _source(config, account, tools)
     live = orgsnapshot.take(org, run)
     org_recs = org_records(config, live, account.login)
+    if creates_board(config, org_recs):
+        require_scopes(account, BOARD_SCOPES, "apply org")
     state = membership_state(org, config.agent, run)
     org_recs.append(membership(org, config.agent, state))
     if config.in_git:
@@ -163,6 +166,23 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
         if r.state == "MISSING" or (r.what == f"{org} agent" and r.state == "MANUAL")
     ]
     return exit_code(VERIFIED, [*kept, *result])
+
+
+def creates_board(config: OrgConfig, org_recs: list[Record]) -> bool:
+    """
+    Whether the plan finds or creates the board with ``gh project``.
+
+    True when ``org.yml`` names the board without its URL and the forge records
+    none: the write lists the org's projects and creates one where none is
+    open, both of which need the ``project`` scope.
+    """
+    if config.section.board.url is not None:
+        return False
+    what = f"{config.org} board"
+    return any(
+        r.what == what and r.state == "CHANGE" and r.observed == "absent"
+        for r in org_recs
+    )
 
 
 def _source(config: OrgConfig, account: Acting, tools: Tools) -> Source:

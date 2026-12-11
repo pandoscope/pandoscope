@@ -21,7 +21,8 @@ Its first line names the account it acts as and the account its commits carry,
 as [`init org`](init-org.md#the-account-it-acts-as) chooses and checks it.
 The token must hold the `repo`, `admin:org` and `workflow` scopes:
 the **org**'s variables and secrets need the second, the **stamps**' workflow files the third.
-Creating the board needs the `project` scope as well.
+A plan that finds or creates the board, which `org.yml` names without its URL, needs the `project` scope as well;
+without it, `apply org` refuses before any write.
 
 ## What `apply org` does, in order
 

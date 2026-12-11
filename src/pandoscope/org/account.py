@@ -31,6 +31,8 @@ IMPLIES = {
 STATUS_SCOPES = ("repo", "admin:org")
 # ``apply org`` writes what ``status org`` reads, and pushes the stamps' workflows.
 APPLY_SCOPES = ("repo", "admin:org", "workflow")
+# ``apply org`` lists and creates the org's projects where it makes the board.
+BOARD_SCOPES = ("project",)
 # ``init org`` reads the org's memberships, plan and listing only.
 INIT_SCOPES = ("repo", "read:org")
 Ask = Callable[[str], str]

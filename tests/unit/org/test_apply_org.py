@@ -468,3 +468,19 @@ def test_once_a_snapshot_is_committed_main_takes_the_normal_path(
         "APPROVAL o: no open pull request of o/meta for branch main"
     )
     assert forge.writes() == []
+
+
+def test_a_run_that_creates_the_board_needs_the_project_scope_before_any_write(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 7 of the sonnet review of #130: gh project create failed after writes."""
+    meta, forge = fresh(tmp_path)
+    ready(meta)
+    forge.scopes = ["repo", "admin:org", "workflow"]
+    bot = Bot(forge)
+
+    with pytest.raises(ValueError, match="lacks project, which apply org needs"):
+        apply(meta, forge, capsys, bot=bot)
+
+    assert bot.writes_before is None
+    assert forge.writes() == []

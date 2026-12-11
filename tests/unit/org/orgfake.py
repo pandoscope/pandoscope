@@ -44,7 +44,7 @@ class OrgForge(FakeForge):
     def __init__(self) -> None:
         super().__init__()
         self.members[LOGIN] = "admin"
-        self.scopes = ["repo", "admin:org", "workflow"]
+        self.scopes = ["repo", "admin:org", "workflow", "project"]
         # gh's accounts: login, and whether it is the active one.
         self.accounts: list[tuple[str, bool]] = [(LOGIN, True)]
         self.org_variables: dict[str, str] = {}
