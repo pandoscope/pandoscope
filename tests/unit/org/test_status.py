@@ -269,6 +269,7 @@ def test_rulesets_are_still_a_point_to_check_where_the_plan_may_hold_them(
     assert "will check: o/lean has ruleset protect-main" in texts
 
 
+@pytest.mark.xfail(strict=True, reason="red: #137 finding 3")
 def test_the_absent_repository_is_said_once_and_the_reconcile_names_what_it_sets(
     tmp_path: Path,
 ) -> None:
@@ -282,7 +283,7 @@ def test_the_absent_repository_is_said_once_and_the_reconcile_names_what_it_sets
     exists = next(r for r in report.records if r.what == "o/lean exists")
     assert exists.text == "would create"
     reconcile = [r for r in report.records if r.what == "o/lean reconcile"]
-    assert reconcile[0].text == "would set 2 settings, 2 variables and 1 secret"
+    assert reconcile[0].text == "would set up to 2 settings, 2 variables and 1 secret"
     texts = [r.text for r in reconcile]
     assert (
         "will set variable LABELS_SYNC_ENABLED = true (actions-credentials.conf:"
@@ -291,6 +292,7 @@ def test_the_absent_repository_is_said_once_and_the_reconcile_names_what_it_sets
     assert not [text for text in texts if "protection rule" in text]
 
 
+@pytest.mark.xfail(strict=True, reason="red: #137 finding 3")
 def test_the_reconcile_names_the_rulesets_it_places_where_the_plan_holds_them(
     tmp_path: Path,
 ) -> None:
@@ -301,7 +303,7 @@ def test_the_reconcile_names_the_rulesets_it_places_where_the_plan_holds_them(
 
     reconcile = [r for r in report.records if r.what == "o/lean reconcile"]
     assert reconcile[0].text == (
-        "would set 2 settings, 2 variables, 1 secret and 3 protection rules"
+        "would set up to 2 settings, 2 variables, 1 secret and 3 protection rules"
     )
     assert (
         "will place protection rule protect-main (repo-rulesets.conf:"
