@@ -48,6 +48,7 @@ from pandoscope.org.initorg import (
 )
 from pandoscope.org.member import ORG_FILE
 from pandoscope.org.orgapply import apply_org
+from pandoscope.org.orgpatch import add_patch
 from pandoscope.org.orgrun import CreateBot, Stage, Tools
 from pandoscope.org.orgsection import FORGE_PLANS, PROTECTIONS
 from pandoscope.org.orgstatus import NoOrgFile, OrgConfig, read_config, status_org
@@ -344,9 +345,10 @@ def run_apply_org(
             show=show,
             ask=ask,
             create_bot=create_bot or _browser_bot,
+            stage=stage or add_patch,
         )
         try:
-            return apply_org(config, account, tools)
+            return apply_org(config, account, tools, args.mode)
         except RuntimeError as error:
             remedy = f"act as an owner of {config.org} with a token that may write it"
             raise RuntimeError(one_line(error, remedy)) from None

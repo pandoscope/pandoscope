@@ -28,7 +28,7 @@ def sync_credentials(conf: OrgConf, ctx: Context, *, dry_run: bool) -> Result:
     Exit codes as ``syncreport`` says.
     Raises what ``ctx.run`` raises for a write.
     """
-    report = Report(dry_run)
+    report = Report(dry_run, gate=ctx.gate)
     creds = Creds(conf, ctx, report)
     try:
         listing, creds.repos = covered(report, ctx, conf.org)

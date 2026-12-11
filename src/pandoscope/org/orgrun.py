@@ -19,6 +19,7 @@ from pandoscope.org.reconcilers import Reconcilers, org_reconcilers
 from pandoscope.org.records import Record
 from pandoscope.org.reposync import StepReport
 from pandoscope.org.seed import Stamp
+from pandoscope.org.syncrun import Gate
 
 # Creates the release bot: org, the app's name and the secrets directory in,
 # its record out (``botflow.create_release_bot``).
@@ -80,8 +81,14 @@ def member_of(config: OrgConfig, name: str) -> Member:
     )
 
 
-def reconcilers_of(config: OrgConfig, account: Acting) -> Reconcilers:
-    """The org's own reconcilers on what its org file declares, as ``account``."""
+def reconcilers_of(
+    config: OrgConfig, account: Acting, gate: Gate | None = None
+) -> Reconcilers:
+    """
+    The org's own reconcilers on what its org file declares, as ``account``.
+
+    ``gate`` keeps out each fix it refuses (``syncrun.reconcile_repo``).
+    """
     return org_reconcilers(
         config.org,
         config.section,
@@ -89,4 +96,5 @@ def reconcilers_of(config: OrgConfig, account: Acting) -> Reconcilers:
         config.meta,
         account.run,
         agent=config.agent,
+        gate=gate,
     )

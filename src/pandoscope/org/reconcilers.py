@@ -25,7 +25,7 @@ from pandoscope.org.plan import Repo
 from pandoscope.org.planfile import read_section
 from pandoscope.org.reconcile import Exec, Outcome, require_narrowing
 from pandoscope.org.syncdecl import declared, private
-from pandoscope.org.syncrun import reconcile_repo
+from pandoscope.org.syncrun import Gate, reconcile_repo
 
 
 @dataclass(frozen=True)
@@ -44,19 +44,27 @@ def org_reconcilers(
     run: Run,
     *,
     agent: str | None = None,
+    gate: Gate | None = None,
 ) -> Reconcilers:
     """
     Return pandoscope's own reconcilers for ``org``, as its org file declares it.
 
     ``section``, ``plan`` and ``agent`` are the org file's; secret material is
-    read from the secrets directory of ``meta``; ``run`` acts on the forge.
+    read from the secrets directory of ``meta``; ``run`` acts on the forge;
+    ``gate`` keeps out each fix it refuses (``syncrun.reconcile_repo``).
     """
     conf = declared(org, section, plan, agent=agent)
     secrets = meta / SECRETS_DIR
 
     def reconcile(repo: Repo, dry_run: bool) -> list[Outcome]:
         return reconcile_repo(
-            conf, repo, run=run, private=private(plan), secrets=secrets, dry_run=dry_run
+            conf,
+            repo,
+            run=run,
+            private=private(plan),
+            secrets=secrets,
+            dry_run=dry_run,
+            gate=gate,
         )
 
     return Reconcilers(conf, reconcile)

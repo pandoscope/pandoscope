@@ -120,7 +120,6 @@ def stage_data(meta: Path, name: str, data: dict[str, Any]) -> None:
     )
 
 
-@pytest.mark.xfail(strict=True, reason="red: #138 not built yet")
 def test_patch_writes_the_planned_snapshots_and_runs_git_add_p_on_them(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -145,7 +144,6 @@ def test_patch_writes_the_planned_snapshots_and_runs_git_add_p_on_them(
     assert forge.writes() == []
 
 
-@pytest.mark.xfail(strict=True, reason="red: #138 not built yet")
 def test_patch_applies_exactly_the_staged_snapshot_and_asks_once(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -170,7 +168,6 @@ def test_patch_applies_exactly_the_staged_snapshot_and_asks_once(
     assert code in (0, 1), lines
 
 
-@pytest.mark.xfail(strict=True, reason="red: #138 not built yet")
 def test_patch_applies_a_staged_part_of_a_snapshot_and_no_more(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -191,7 +188,6 @@ def test_patch_applies_a_staged_part_of_a_snapshot_and_no_more(
     assert code in (0, 1), lines
 
 
-@pytest.mark.xfail(strict=True, reason="red: #138 not built yet")
 def test_patch_resets_what_was_left_unstaged_and_snapshots_what_was_applied(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -217,7 +213,6 @@ def test_patch_resets_what_was_left_unstaged_and_snapshots_what_was_applied(
     assert "a staged part of config" in subject
 
 
-@pytest.mark.xfail(strict=True, reason="red: #138 not built yet")
 def test_staged_applies_a_selection_staged_by_other_means(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -243,7 +238,6 @@ def test_staged_applies_a_selection_staged_by_other_means(
     assert git(meta, "diff", "--cached", "--name-only") == ""
 
 
-@pytest.mark.xfail(strict=True, reason="red: #138 not built yet")
 @pytest.mark.parametrize("mode", ["--patch", "--staged"])
 def test_the_bootstrap_is_refused_with_a_line_saying_so(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], mode: str
@@ -257,7 +251,6 @@ def test_the_bootstrap_is_refused_with_a_line_saying_so(
     assert forge.writes() == []
 
 
-@pytest.mark.xfail(strict=True, reason="red: #138 not built yet")
 def test_finishing_the_bootstrap_is_refused_as_well(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -276,7 +269,6 @@ def refused(lines: list[str]) -> str:
     return "\n".join(lines[lines.index("refused:") :])
 
 
-@pytest.mark.xfail(strict=True, reason="red: #138 not built yet")
 def test_a_created_repository_needs_its_stamp(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -298,7 +290,6 @@ def test_a_created_repository_needs_its_stamp(
     assert forge.writes() == []
 
 
-@pytest.mark.xfail(strict=True, reason="red: #138 not built yet")
 def test_a_repository_s_settings_need_the_repository(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -320,7 +311,6 @@ def test_a_repository_s_settings_need_the_repository(
     assert forge.writes() == []
 
 
-@pytest.mark.xfail(strict=True, reason="red: #138 not built yet")
 def test_a_variable_scoped_to_repositories_needs_those_repositories(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -350,7 +340,6 @@ def test_a_variable_scoped_to_repositories_needs_those_repositories(
     assert forge.writes() == []
 
 
-@pytest.mark.xfail(strict=True, reason="red: #138 not built yet")
 def test_a_value_staged_in_part_is_refused_before_any_write(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -370,7 +359,6 @@ def test_a_value_staged_in_part_is_refused_before_any_write(
     assert forge.writes() == []
 
 
-@pytest.mark.xfail(strict=True, reason="red: a left-out creation stays in the plan")
 def test_a_creation_left_out_leaves_the_smaller_plan_whole(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

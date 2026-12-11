@@ -92,9 +92,14 @@ def snapshots(
     done: dict[str, list[StepReport]],
     result: list[Record],
     agent: AsAgent,
+    *,
+    part: bool = False,
 ) -> list[Record]:
     """
     Write the snapshots of what the run acted on; return how they get committed.
+
+    ``part`` is a run that applied a staged part of the plan (``--patch``):
+    the commit's subject says so.
 
     On the bootstrap the tool commits and pushes them into meta itself, as the
     agent, signed; later, a record names the commands that commit the org file
@@ -108,8 +113,9 @@ def snapshots(
         steps = [f"{report.step} {report.state}" for report in done.get(repo.name, [])]
         observed = snapshot.take(org, repo.name, run)
         snapshot.write(meta, repo.name, observed, {**taken, "steps": steps})
+    of = "a staged part of config" if part else "config"
     message = snapshot_message(
-        f"{org} after apply org of config {source.sha[:12]}", result
+        f"{org} after apply org of {of} {source.sha[:12]}", result
     )
     if source.commit is None:
         return _bootstrap_snapshots(config, account, tools, message)

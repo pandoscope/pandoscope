@@ -28,6 +28,9 @@ from pandoscope.org.syncsettings import sync_settings
 REPORTED = ("DRIFT", "MANUAL", "FIXED", "UNREAD")
 REFUSED_READ = "error: cannot read "
 Reconciler = Callable[[OrgConf, Context, bool], Result]
+# Whether a reconciler's fix, by the reconciler's name, is in the chosen part
+# of the plan (``apply org --patch``).
+Gate = Callable[[str, str], bool]
 
 
 def _settings(conf: OrgConf, ctx: Context, dry_run: bool) -> Result:
@@ -82,16 +85,31 @@ def reconcile_repo(
     private: tuple[str, ...],
     secrets: Path,
     dry_run: bool,
+    gate: Gate | None = None,
 ) -> list[Outcome]:
     """
     Run the four reconcilers on ``conf`` for ``repo`` alone; one outcome each.
 
     ``private`` names the repositories the org file declares private,
-    ``secrets`` the secrets directory secret material is read from.
+    ``secrets`` the secrets directory secret material is read from;
+    ``gate`` keeps out each fix it refuses (None: none).
     Raises what ``outcome`` raises, and what ``run`` raises for a write.
     """
-    ctx = Context(run, private, f"only:{repo.name}", secrets)
     return [
-        outcome(name, reconciler(conf, ctx, dry_run))
+        outcome(
+            name,
+            reconciler(
+                conf,
+                Context(run, private, f"only:{repo.name}", secrets, _bound(gate, name)),
+                dry_run,
+            ),
+        )
         for name, reconciler in RECONCILERS
     ]
+
+
+def _bound(gate: Gate | None, name: str) -> Callable[[str], bool] | None:
+    """``gate`` for the reconciler ``name``'s fixes alone."""
+    if gate is None:
+        return None
+    return lambda fix: gate(name, fix)

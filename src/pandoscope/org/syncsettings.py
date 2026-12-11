@@ -30,7 +30,7 @@ def sync_settings(conf: OrgConf, ctx: Context, *, dry_run: bool) -> Result:
     org's listing, 3 the only problem is a refused read (``syncreport``).
     Raises what ``ctx.run`` raises for a write.
     """
-    report = Report(dry_run)
+    report = Report(dry_run, gate=ctx.gate)
     settings = [rule for rule in conf.rules if rule.kind == "setting"]
     try:
         _, repos = covered(report, ctx, conf.org)

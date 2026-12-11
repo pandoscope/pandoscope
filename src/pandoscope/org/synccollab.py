@@ -39,7 +39,7 @@ def sync_collaborators(conf: OrgConf, ctx: Context, *, dry_run: bool) -> Result:
     Exit codes as ``syncreport`` says; 2 also when the org's owners cannot be read.
     Raises what ``ctx.run`` raises for a write.
     """
-    report = Report(dry_run)
+    report = Report(dry_run, gate=ctx.gate)
     role = str(conf.managed_role)
     converged = f"Converged: every switched repo holds its non-owners at {role}."
     try:

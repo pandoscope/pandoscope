@@ -92,9 +92,15 @@ def write_org_level(
     live: dict[str, Any],
     meta: Path,
     run: Run,
+    *,
+    only: set[tuple[str, str]] | None = None,
 ) -> list[Record]:
     """
     Set each org-level variable and secret ``live`` lacks or holds otherwise.
+
+    ``only`` names the variables and secrets to write, as ``("variables",
+    name)`` and ``("secrets", name)``: the part of the plan the owner chose
+    (``apply org --patch``). None writes each.
 
     A variable scoped ``all`` is visible to every repository; ``except:`` to the
     public repositories of ``plan`` it admits; ``only:`` lives on its repositories
@@ -120,6 +126,8 @@ def write_org_level(
         visibility = _visibility(scope, plan)
         if visibility is None or variables.get(name) == value:
             continue
+        if only is not None and ("variables", name) not in only:
+            continue
         cmd = ["gh", "variable", "set", name, "--org", org, "--body", value]
         run([*cmd, *visibility], None)
         records.append(Record(f"{org} variables {name}", "DONE", f"set to {value}"))
@@ -127,6 +135,8 @@ def write_org_level(
         visibility = _visibility(secret.scope, plan)
         path = meta / SECRETS_DIR / secret.file
         if visibility is None or file_state(path) != "filled":
+            continue
+        if only is not None and ("secrets", secret.name) not in only:
             continue
         held = secrets.get(secret.name)
         what = f"{org} secrets {secret.name}"

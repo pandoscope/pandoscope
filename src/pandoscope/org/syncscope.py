@@ -20,6 +20,7 @@ for each repository ``org.yml`` declares private that the listing lacks.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -38,13 +39,16 @@ class Context:
 
     ``private`` names the repositories ``org.yml`` declares private;
     ``narrowed`` the run's scope; ``secrets`` the secrets directory the
-    credentials reconciler reads material from (None: it holds none).
+    credentials reconciler reads material from (None: it holds none);
+    ``gate`` whether a fix is in the part of the plan the owner chose
+    (``syncreport.Report.gate``; None: every fix is).
     """
 
     run: Run
     private: tuple[str, ...] = ()
     narrowed: str = "all"
     secrets: Path | None = None
+    gate: Callable[[str], bool] | None = None
 
 
 @dataclass(frozen=True)

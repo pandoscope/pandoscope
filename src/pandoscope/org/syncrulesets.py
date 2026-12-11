@@ -66,7 +66,7 @@ def sync_rulesets(
     Raises KeyError for a declared ruleset without a body, before any read,
     and what ``ctx.run`` raises for a write.
     """
-    report = Report(dry_run)
+    report = Report(dry_run, gate=ctx.gate)
     declared = [rule for rule in conf.rules if rule.kind == "ruleset"]
     wanted = {rule.name: bodies[rule.name] for rule in declared}
     try:

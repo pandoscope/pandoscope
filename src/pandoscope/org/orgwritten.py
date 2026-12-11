@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any
 
 from pandoscope.org import orgsnapshot, snapshot
@@ -19,8 +20,10 @@ from pandoscope.org.bootstrap import (
 )
 from pandoscope.org.drift import unread_records
 from pandoscope.org.forge import Run
-from pandoscope.org.member import ORG_FILE, SECRETS_DIR
+from pandoscope.org.member import ORG_FILE, SECRETS_DIR, Member
 from pandoscope.org.orgagent import invite
+from pandoscope.org.orgpatch import Selection
+from pandoscope.org.orgproject import ORG
 from pandoscope.org.orgrun import RepoPlan, Source, Tools, member_of, reconcilers_of
 from pandoscope.org.orgstatus import (
     OrgConfig,
@@ -34,6 +37,7 @@ from pandoscope.org.orgwrites import (
     write_org_level,
 )
 from pandoscope.org.readback import read_back as read_back_repo
+from pandoscope.org.reconcilers import Reconcilers
 from pandoscope.org.records import Record, from_steps
 from pandoscope.org.reposync import StepReport
 from pandoscope.org.signer import Signer
@@ -48,9 +52,16 @@ def write_all(
     org_recs: list[Record],
     repos: list[RepoPlan],
     signer: Record | Signer | None,
+    selection: Selection | None = None,
 ) -> tuple[list[Record], dict[str, list[StepReport]]]:
     """
     Make the writes, in order; return their records, each read back, and the steps.
+
+    ``selection`` drives the writes by the part of the plan the owner staged
+    (``orgpatch``): the release bot, the board, each org-level variable and
+    secret, and each repository's creation, stamp and fixes only where it is
+    chosen; the agent's invitation, which no snapshot shows, never.
+    None makes every write of the plan.
 
     The steps are each repository's, by name, as its snapshot names them.
     A step that fails stops the run, and a SKIPPED record names what it did
@@ -59,7 +70,13 @@ def write_all(
     org, run, meta = config.org, account.run, config.meta
     stamps = tools.workdir / "stamps"
     written: list[Record] = []
-    if any(r.what == f"{org} release bot" and r.state == "CHANGE" for r in org_recs):
+
+    def chosen(section: str, key: str | None = None) -> bool:
+        return selection is None or selection.has(ORG, section, key)
+
+    if chosen("apps") and any(
+        r.what == f"{org} release bot" and r.state == "CHANGE" for r in org_recs
+    ):
         name = config.section.release_bot.name
         bot = tools.create_bot(org, name, meta / SECRETS_DIR)
         record_in_org_file(meta / ORG_FILE, bot=bot)
@@ -68,12 +85,16 @@ def write_all(
             f" its key in {meta / SECRETS_DIR}; recorded in {ORG_FILE}"
         )
         written.append(Record(f"{org} release bot", "DONE", text, name, bot["slug"]))
-    if any(r.what == f"{org} board" and r.state == "CHANGE" for r in org_recs):
+    if chosen("variables", "PROJECT_BOARD_URL") and any(
+        r.what == f"{org} board" and r.state == "CHANGE" for r in org_recs
+    ):
         url, record = board(org, config.section, run)
         if config.section.board.url is None:
             record_in_org_file(meta / ORG_FILE, board_url=url)
         written.append(record)
-    if any(r.what == f"{org} agent" and r.state == "CHANGE" for r in org_recs):
+    if selection is None and any(
+        r.what == f"{org} agent" and r.state == "CHANGE" for r in org_recs
+    ):
         # The agent joins the org before any repository grants it write.
         written += invite(org, config.agent, run)
     config = read_config(meta, tools.git)
@@ -120,15 +141,23 @@ def write_all(
         )
         results.append(Record(f"{org}/{CONFIG} config", "DONE", text))
     written += write_org_level(
-        org, config.section, config.plan, _live(org, run), meta, run
+        org,
+        config.section,
+        config.plan,
+        _live(org, run),
+        meta,
+        run,
+        only=None if selection is None else selection.org_keys(),
     )
     after = orgsnapshot.take(org, run)
     written = read_back(org, config.section, written, after)
     for index, name in enumerate(order):
-        member = member_of(config, name)
+        if selection is not None and not selection.touches(name):
+            continue
+        member, chosen_reconcilers = _chosen(config, account, name, selection)
         steps = apply_steps(
             member,
-            reconcilers,
+            chosen_reconcilers or reconcilers,
             run=run,
             git=tools.git,
             stamp=tools.stamp,
@@ -149,6 +178,25 @@ def write_all(
         found = read_back_repo(member, reconcilers, found, run=run)
         results += [*unread_records(member, live), *found]
     return [*written, *results], done
+
+
+def _chosen(
+    config: OrgConfig, account: Acting, name: str, selection: Selection | None
+) -> tuple[Member, Reconcilers | None]:
+    """
+    Return the member ``name`` and its reconcilers, cut to ``selection``.
+
+    A stamp the plan makes and the selection leaves out is not made: the entry
+    goes without its answers. None for the reconcilers: the plan's own.
+    """
+    member = member_of(config, name)
+    if selection is None:
+        return member, None
+    if selection.leaves_stamp(name):
+        member = replace(member, repo=replace(member.repo, answers={}))
+    plain = reconcilers_of(config, account)
+    gate = selection.gate(name, plain.conf)
+    return member, reconcilers_of(config, account, gate) if gate else plain
 
 
 def _live(org: str, run: Run) -> dict[str, Any]:

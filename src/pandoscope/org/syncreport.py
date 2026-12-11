@@ -56,6 +56,9 @@ class Report:
     lines: list[str] = field(default_factory=list)
     drift: int = 0
     unread: int = 0
+    # Whether a fix is in the part of the plan the owner chose (``apply org
+    # --patch``); None: every fix is.
+    gate: Callable[[str], bool] | None = None
 
     def say(self, text: str) -> None:
         """Print ``text`` as it is: a heading, a verdict."""
@@ -93,8 +96,16 @@ class Report:
         Fix what ``description`` names with ``act``, and say so.
 
         A dry run calls nothing and reports the fix as DRIFT "(would fix)".
+        A fix ``gate`` keeps out is not made: a NOTE says so, and the reconcile's
+        report, which keeps no NOTE, says nothing of it (#138).
         Raises what ``act`` raises.
         """
+        # DECISION:ARCH — the writes follow the selection through this one
+        # gate, keyed by the section and key the fix's words name
+        # (``orgproject.fix_key``), so no reconciler decides twice.
+        if self.gate is not None and not self.gate(description):
+            self.note(f"{description}: left out, not staged")
+            return
         if self.dry_run:
             self.drifted(f"{description} (would fix)")
             return
