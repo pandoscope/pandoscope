@@ -146,7 +146,6 @@ def test_the_orchestrator_render_says_it_checks_its_workers_results(
     assert "reviews their results" not in text
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
     session_root: Path,
 ) -> None:
@@ -224,7 +223,6 @@ def test_the_ledger_roles_are_the_orchestrator_and_both_workers() -> None:
     assert ledger_roles() == ["implementer", "orchestrator", "reviewer"]
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("role", ledger_roles())
 def test_a_ledger_role_ends_each_turn_with_the_reference_list(
     role: str, session_root: Path

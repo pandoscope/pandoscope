@@ -14,6 +14,8 @@ skills:
 hooks:
   - {event: PreCompact, command: handing-off/guard.sh}
   - {event: SessionStart, matcher: compact, command: handing-off/verify.sh}
+# pandoscope#146, pandoscope/skills#342 (S1Q13): the thread ledger's Stop checks
+# compare the reply's end with the turn's reference list.
 prose: |
   Every turn is declared on the ledger. Workers get everything at spawn;
   steering after spawn is not part of the contract.
@@ -33,3 +35,10 @@ prose: |
   You check what a worker returns against its order,
   and you answer each review finding: sent back,
   declined on the principal's word, or without a commit.
+
+  Before a turn ends, run `node "$LEDGER" references --repos "$HEARTBEAT_REPO_ROOT"`,
+  `LEDGER` being the thread-ledger skill's `ledger.mjs`
+  and `HEARTBEAT_REPO_ROOT` the directory that holds the session's clones.
+  End the reply with the attention lines,
+  what the principal must read or answer and nothing that is only information,
+  and under them the command's output, verbatim.

@@ -17,6 +17,8 @@ hooks:
 # pandoscope#68, decision 166: the order's branch is rebased, pushed with a lease.
 # A rule of one pass stands in that pass's file under tasks/implementer/
 # (decision 137), and the render puts it after these.
+# pandoscope#146, pandoscope/skills#342 (S1Q13): the thread ledger's Stop checks
+# compare the reply's end with the turn's reference list.
 prose: |
   ## Standing rules
 
@@ -53,6 +55,12 @@ prose: |
     Never skip a check to get past it.
   - A question whose answer changes what you build goes to the principal in your last reply, with your recommendation.
     Go on with everything that does not depend on it.
+  - Before a turn ends, run `node "$LEDGER" references --repos "$HEARTBEAT_REPO_ROOT"`,
+    `LEDGER` being the thread-ledger skill's `ledger.mjs`
+    and `HEARTBEAT_REPO_ROOT` the directory that holds the session's clones.
+    End the reply with the attention lines,
+    what the principal must read or answer and nothing that is only information,
+    and under them the command's output, verbatim.
   - Your last reply lists the PR URLs;
     each acceptance criterion as "met by test <name>", "needs a run" or "not met, because …";
     every `DECISION:FALLBACK` marker you added;
