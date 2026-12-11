@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from pathlib import Path
 
 import pytest
 
 from pandoscope import cli
-from pandoscope.org.records import from_steps
+from pandoscope.org.records import Record, from_steps
 from pandoscope.org.reposync import StepReport
+from pandoscope.org.secretsonce import said_once
 
 from .test_apply_org import apply, ready
 from .test_status_org import fresh
@@ -122,3 +124,68 @@ def test_the_secrets_lines_name_the_secrets_directory_relative_to_the_checkout(
         "CHANGE   o secrets PUSH_BLOCKLIST: would set from .secrets/PUSH_BLOCKLIST"
         in lines
     )
+
+
+SUMMARY = re.compile(
+    r"^MANUAL\s+(?P<full>o/\S+) reconcile: .*?(?P<n>\d+) credentials?"
+    r" for a person to do"
+)
+
+
+@pytest.mark.xfail(strict=True, reason="red: #137 finding 2")
+def test_each_reconcile_counts_the_lines_it_shows_for_a_person_to_do(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 2 of #137: "2 credentials for a person to do" above one such line."""
+    meta, forge = fresh(tmp_path)
+    ready(meta)
+
+    _, lines = apply(meta, forge, capsys)
+
+    result = lines[lines.index("result:") + 1 :]
+    counted = {m["full"]: int(m["n"]) for m in map(SUMMARY.match, result) if m}
+    assert counted
+    for full, count in counted.items():
+        shown = f"MANUAL   {full} reconcile: credentials: MANUAL"
+        assert count == sum(line.startswith(shown) for line in result), full
+
+
+EMPTY = "credentials: MANUAL  lean secret PROJECT_BOARD_TOKEN: missing, and no file"
+APP = "credentials: MANUAL  app o-release-bot: not installed on the org at all"
+FIXED = "settings: FIXED   lean has_wiki: true, declared false"
+
+
+@pytest.mark.xfail(strict=True, reason="red: #137 finding 2")
+def test_a_reconcile_whose_lines_about_empty_secrets_are_left_out_counts_the_rest() -> (
+    None
+):
+    """Finding 2 of #137: the count matches what is shown."""
+    report = StepReport("reconcile", "MANUAL", [FIXED, EMPTY, APP])
+    records = [
+        Record("o secrets PROJECT_BOARD_TOKEN", "MISSING", "file is empty"),
+        *from_steps("o/lean", [report], planned=False),
+    ]
+
+    kept = said_once("o", records, ["PROJECT_BOARD_TOKEN"])
+
+    assert [r.text for r in kept] == [
+        "file is empty",
+        "changed 1 setting; 1 credential for a person to do",
+        FIXED,
+        APP,
+    ]
+
+
+@pytest.mark.xfail(strict=True, reason="red: #137 finding 2")
+def test_a_reconcile_whose_only_lines_are_about_empty_secrets_points_at_the_org() -> (
+    None
+):
+    """Finding 2 of #137: "1 credential for a person to do" above no such line."""
+    report = StepReport("reconcile", "MANUAL", [EMPTY])
+    records = from_steps("o/lean", [report], planned=False)
+
+    kept = said_once("o", records, ["PROJECT_BOARD_TOKEN"])
+
+    assert [(r.state, r.text) for r in kept] == [
+        ("MANUAL", "its empty secret files are said once, on the o secrets lines")
+    ]
