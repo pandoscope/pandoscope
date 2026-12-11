@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
-
 from pandoscope.org.records import from_steps
 from pandoscope.org.reposync import StepReport
 
@@ -32,7 +30,6 @@ def test_a_check_counts_its_notes_among_its_points() -> None:
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 3")
 def test_the_plan_of_a_repository_not_created_yet_says_up_to_what_it_sets() -> None:
     """Finding 3 of #137: "would set 7 settings" where the result changed 4."""
     lines = [

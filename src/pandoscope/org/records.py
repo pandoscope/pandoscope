@@ -188,7 +188,7 @@ def _step_text(report: StepReport, single: str | None) -> str:
 
     Section 5 of the #86 review: never the state word alone.
     A failed step names its first line; a check counts its points;
-    a planned reconcile counts what it would set; a single line follows in brackets.
+    a planned reconcile counts the most it would set; a single line follows in brackets.
     """
     if report.state == "FAILED" and report.lines:
         return f"failed: {report.lines[0]}"
@@ -205,10 +205,12 @@ def _step_text(report: StepReport, single: str | None) -> str:
             for start, noun in WOULD_SET
         ]
         named = [count for count in counts if count]
+        # Finding 3 of #137: a new repository holds some of these by default,
+        # so the plan names the most it would set.
         if len(named) == 1:
-            return f"would set {named[0]}"
+            return f"would set up to {named[0]}"
         if named:
-            return f"would set {', '.join(named[:-1])} and {named[-1]}"
+            return f"would set up to {', '.join(named[:-1])} and {named[-1]}"
     return f"{word} ({single})" if single else word
 
 

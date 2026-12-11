@@ -269,7 +269,6 @@ def test_rulesets_are_still_a_point_to_check_where_the_plan_may_hold_them(
     assert "will check: o/lean has ruleset protect-main" in texts
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 3")
 def test_the_absent_repository_is_said_once_and_the_reconcile_names_what_it_sets(
     tmp_path: Path,
 ) -> None:
@@ -292,7 +291,6 @@ def test_the_absent_repository_is_said_once_and_the_reconcile_names_what_it_sets
     assert not [text for text in texts if "protection rule" in text]
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 3")
 def test_the_reconcile_names_the_rulesets_it_places_where_the_plan_holds_them(
     tmp_path: Path,
 ) -> None:
