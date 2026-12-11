@@ -118,8 +118,11 @@ Each written file carries a marker comment in its frontmatter.
 Each run replaces a marked file and removes the marked files that the role does not list.
 The composer refuses a file of a listed type without the marker and leaves it untouched.
 
-The gate in the hooks file carries the list under `subagents`,
-and the tool gate denies an Agent call whose type is not on it.
+The composer renders the list into the gate data:
+the gate in the hooks file carries it under `subagents`.
+Denying an Agent call whose type is not on the list
+is the work of the tool gate of pandoscope/meta,
+which does not read the list yet.
 A profile without the list, or with a type that has no file, is a composer error.
 
 ### The answers file
