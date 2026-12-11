@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -372,3 +373,34 @@ def test_a_creation_left_out_leaves_the_smaller_plan_whole(
     assert not any("o/lean" in line for line in plan), plan
     assert "lean" not in forge.repos
     assert code in (0, 1), lines
+
+
+def test_the_terminal_s_stager_runs_git_add_p_on_new_snapshots_too(
+    tmp_path: Path,
+) -> None:
+    """``add_patch`` as apply org runs it, with the owner's answers on stdin."""
+    meta = tmp_path / "meta"
+    meta.mkdir()
+    git(meta, "init", "-q")
+    (meta / "snapshot").mkdir()
+    (meta / "snapshot" / "old.yml").write_text("a: 1\n")
+    git(meta, "add", ".")
+    git(meta, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "c")
+    (meta / "snapshot" / "old.yml").write_text("a: 2\n")
+    (meta / "snapshot" / "new.yml").write_text("b: 1\n")
+    script = (
+        "import sys; from pathlib import Path;"
+        " from pandoscope.org.orgpatch import add_patch;"
+        " add_patch(Path(sys.argv[1]), ['snapshot/new.yml', 'snapshot/old.yml'])"
+    )
+
+    subprocess.run(  # noqa: S603 - the test's own interpreter
+        [sys.executable, "-c", script, str(meta)],
+        input="y\nn\n",
+        text=True,
+        capture_output=True,
+        check=True,
+    )
+
+    assert git(meta, "show", ":snapshot/new.yml") == "b: 1"
+    assert git(meta, "show", ":snapshot/old.yml") == "a: 1"
