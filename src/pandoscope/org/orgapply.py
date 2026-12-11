@@ -49,7 +49,6 @@ from pandoscope.org.orgrun import (
 from pandoscope.org.orgsnaps import refuse_drift, snapshots
 from pandoscope.org.orgstatus import (
     OrgConfig,
-    about_missing,
     first_run,
     org_drift,
     org_records,
@@ -60,6 +59,7 @@ from pandoscope.org.orgwritten import write_all
 from pandoscope.org.reconcilers import Reconcilers
 from pandoscope.org.records import VERIFIED, Record, exit_code
 from pandoscope.org.reposync import WORKFLOW_SCOPE, scope_missing
+from pandoscope.org.secretsonce import said_once
 from pandoscope.org.signer import Signer, SignerSetup, agent_signer
 from pandoscope.org.snapshotflow import WORKFLOW, check_record, tool_pin
 from pandoscope.org.status import plan, planned_records, repo_drift
@@ -307,7 +307,7 @@ def _repo_plan(
         secrets_once=True,
     )
     records = [*drift, *planned_records(member, planned, drift)]
-    records = [record for record in records if not about_missing(record, missing)]
+    records = said_once(config.org, records, missing)
     records += stamped_by(member, records, run)
     return RepoPlan(member, live, drift, planned, records)
 

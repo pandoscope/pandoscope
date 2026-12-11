@@ -132,7 +132,6 @@ SUMMARY = re.compile(
 )
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 2")
 def test_each_reconcile_counts_the_lines_it_shows_for_a_person_to_do(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -155,7 +154,6 @@ APP = "credentials: MANUAL  app o-release-bot: not installed on the org at all"
 FIXED = "settings: FIXED   lean has_wiki: true, declared false"
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 2")
 def test_a_reconcile_whose_lines_about_empty_secrets_are_left_out_counts_the_rest() -> (
     None
 ):
@@ -176,7 +174,6 @@ def test_a_reconcile_whose_lines_about_empty_secrets_are_left_out_counts_the_res
     ]
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 2")
 def test_a_reconcile_whose_only_lines_are_about_empty_secrets_points_at_the_org() -> (
     None
 ):

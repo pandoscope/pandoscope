@@ -133,7 +133,7 @@ def from_steps(
 
     One record per step, then one per line of it;
     a step's only line without a state is in the step's text instead;
-    a reconcile's text counts its lines (``_reconciled``).
+    a reconcile's text counts its lines (``reconciled``).
     A record of a read the caller may not do (UNREAD) is graded unknown.
     ``planned`` marks a dry run: a reconciler's DRIFT is then a pending CHANGE,
     or a DELETE when it deletes.
@@ -196,7 +196,7 @@ def _step_text(report: StepReport, single: str | None) -> str:
     if report.step == "check" and report.state in ("OK", "MISSING", "MANUAL"):
         word = _points(report)
     if report.step == "reconcile" and report.state != "would reconcile":
-        counted = _reconciled(report.lines)
+        counted = reconciled(report.lines)
         if counted:
             return counted
     if report.state == "would reconcile":
@@ -249,7 +249,7 @@ COUNTED = {
 }
 
 
-def _reconciled(lines: list[str]) -> str:
+def reconciled(lines: list[str]) -> str:
     """
     Count a reconcile's lines per leading word and reconciler, as words.
 

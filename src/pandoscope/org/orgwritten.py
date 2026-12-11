@@ -24,7 +24,6 @@ from pandoscope.org.orgagent import invite
 from pandoscope.org.orgrun import RepoPlan, Source, Tools, member_of, reconcilers_of
 from pandoscope.org.orgstatus import (
     OrgConfig,
-    about_missing,
     read_config,
 )
 from pandoscope.org.orgwrites import (
@@ -36,6 +35,7 @@ from pandoscope.org.orgwrites import (
 from pandoscope.org.readback import read_back as read_back_repo
 from pandoscope.org.records import Record, from_steps
 from pandoscope.org.reposync import StepReport
+from pandoscope.org.secretsonce import said_once
 from pandoscope.org.signer import Signer
 from pandoscope.org.snapshotflow import WORKFLOW, tool_pin, workflow_text
 
@@ -138,9 +138,7 @@ def write_all(
             steps = [step for step in steps if step.step in ("reconcile", "check")]
         done[name] = [*done.get(name, []), *steps]
         found = from_steps(member.full, steps, planned=False)
-        found = [
-            record for record in found if not about_missing(record, _missing(org_recs))
-        ]
+        found = said_once(org, found, _missing(org_recs))
         live = snapshot.take(org, name, run)
         found = untaken(found, live, name)
         if any(step.state == "FAILED" for step in steps):
