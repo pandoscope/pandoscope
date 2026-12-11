@@ -1,25 +1,25 @@
 """
 ``status org``: how a whole org stands against its org file.
 
-It never changes anything, neither on the forge nor in local files:
-the confs it generates go to a temporary directory.
+It never changes anything, neither on the forge nor in local files.
 Its first lines name the org's forge plan and the recorded protection of ``main``;
 then one record per org-level item, then each repository as ``status repo``
-reports it, with the confs generated from the org file.
+reports it, reconciled dry by pandoscope's own reconcilers on what the org file
+declares (``reconcilers.org_reconcilers``).
 """
 
 from __future__ import annotations
 
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from pandoscope.org import orgsnapshot
 from pandoscope.org.account import Acting
-from pandoscope.org.forge import Run
+from pandoscope.org.forge import Run, org_repos
 from pandoscope.org.member import ORG_FILE, Member
-from pandoscope.org.orgconfs import render_confs, write_confs
+from pandoscope.org.orgagent import membership, membership_state
+from pandoscope.org.orgfold import first_commit, fold
 from pandoscope.org.orgsecrets import secret_records
 from pandoscope.org.orgsection import (
     MERGE_BOT,
@@ -28,16 +28,18 @@ from pandoscope.org.orgsection import (
     OrgSection,
     holds_rulesets,
 )
-from pandoscope.org.orgsync import require_listed
-from pandoscope.org.ownreconcile import SCRIPTS
 from pandoscope.org.plan import Repo
 from pandoscope.org.planfile import read_agent, read_approvers, read_plan, read_section
-from pandoscope.org.reconcile import CONTRACT_LINE, Exec
+from pandoscope.org.reconcilers import org_reconcilers
 from pandoscope.org.records import NOT_VERIFIED, VERIFIED, Record
 from pandoscope.org.releasebot import install_url
-from pandoscope.org.reposync import StepReport
 from pandoscope.org.snapshot import Difference
+from pandoscope.org.snapshotflow import check_record, tool_pin
 from pandoscope.org.status import Report, not_read_names, repo_records
+
+
+class NoOrgFile(ValueError):
+    """The ``--meta`` directory holds no ``org.yml`` (``read_config``)."""
 
 
 @dataclass(frozen=True)
@@ -62,8 +64,9 @@ def read_config(meta: Path, git: Run) -> OrgConfig:
     """
     Return the config in ``meta``.
 
-    Raises ValueError for a ``meta`` without ``org.yml``, an org file without
-    the org section or the agent, and what ``read_plan`` refuses.
+    Raises NoOrgFile, a ValueError, for a ``meta`` without ``org.yml``;
+    ValueError for an org file without the org section or the agent,
+    and what ``read_plan`` refuses.
     """
     path = meta / ORG_FILE
     if not path.exists():
@@ -71,7 +74,7 @@ def read_config(meta: Path, git: Run) -> OrgConfig:
             f"{meta} has no {ORG_FILE}:"
             f" `pandoscope init org ORG --meta {meta}` writes an org's first one"
         )
-        raise ValueError(msg)
+        raise NoOrgFile(msg)
     data = orgsnapshot.read_text(path.read_text())
     org = str(data.get("org"))
     plan = read_plan(path, org)
@@ -101,14 +104,15 @@ def status_org(
     account: Acting,
     *,
     git: Run,
-    exec_: Exec,
     workdir: Path,
 ) -> Report:
     """
     Report how the org of ``config`` stands, read as ``account``.
 
     Org-level records first: the plan, the protection, the board, the release bot,
-    the variables and the secrets, each secret file once; then the drift of the
+    the variables and the secrets, each secret file once, the agent's
+    membership of the org (``orgagent``) and, from a checkout, whether the
+    config repository runs the snapshot check (``snapshotflow``); then the drift of the
     org from ``snapshot/org.yml``; then each repository, in the org file's order.
     A reconcile line about a secret whose file is empty is left out:
     the secret's own record names it, once.
@@ -119,44 +123,44 @@ def status_org(
     require_listed(org, config.plan, config.meta / ORG_FILE, run)
     live = orgsnapshot.take(org, run)
     records = org_records(config, live, account.login)
-    records += _org_drift(config, live, git)
+    state = membership_state(org, config.agent, run)
+    records.append(membership(org, config.agent, state))
+    if config.in_git:
+        records.append(check_record(org, run, tool_pin(git)))
+    records += org_drift(config, live, git)
+    first = first_run(config, git)
     missing = [
         record.what.rsplit(" ", 1)[1]
         for record in records
         if record.state == "MISSING" and record.what.startswith(f"{org} secrets ")
     ]
-    with tempfile.TemporaryDirectory(prefix="pandoscope-status-org-") as scratch:
-        confs = render_confs(org, config.section, config.plan, config.meta)
-        conf, env = write_confs(Path(scratch), confs, config.meta)
-        env.update(account.env)
-        stand_in = _no_reconcilers(config.meta)
-        unread = [
-            record.what.removeprefix(f"{org} ")
-            for record in records
-            if record.state == "UNREAD"
-        ]
-        for repo in config.plan:
-            member = Member(
-                org, repo, config.agent, config.meta, config.plan, config.approvers
-            )
-            found = repo_records(
-                member,
-                conf,
-                account.login,
-                run=run,
-                git=git,
-                exec_=exec_,
-                workdir=workdir / repo.name,
-                env=env,
-                in_git=config.in_git,
-                secrets_once=True,
-                reconcile=stand_in,
-            )
-            records += [
-                record for record in found if not _about_missing(record, missing)
-            ]
-            unread += [f"{repo.name} {name}" for name in not_read_names(member, found)]
-    return _graded(config, live, records, unread)
+    reconcilers = org_reconcilers(
+        org, config.section, config.plan, config.meta, run, agent=config.agent
+    )
+    unread = [
+        record.what.removeprefix(f"{org} ")
+        for record in records
+        if record.state == "UNREAD"
+    ]
+    for repo in config.plan:
+        member = Member(
+            org, repo, config.agent, config.meta, config.plan, config.approvers
+        )
+        found = repo_records(
+            member,
+            reconcilers,
+            account.login,
+            run=run,
+            git=git,
+            workdir=workdir / repo.name,
+            in_git=config.in_git,
+            secrets_once=True,
+            first_snapshot=first,
+        )
+        records += [record for record in found if not about_missing(record, missing)]
+        records += stamped_by(member, found, run)
+        unread += [f"{repo.name} {name}" for name in not_read_names(member, found)]
+    return _graded(config, live, fold(org, records), unread)
 
 
 def org_records(config: OrgConfig, live: dict[str, Any], login: str) -> list[Record]:
@@ -311,12 +315,40 @@ def _variables(org: str, section: OrgSection, variables: Any) -> list[Record]:
     return records
 
 
-def _org_drift(config: OrgConfig, live: dict[str, Any], git: Run) -> list[Record]:
+def first_run(config: OrgConfig, git: Run) -> bool:
+    """Whether the org's config commits no ``snapshot/org.yml`` yet: its first run."""
+    if not config.in_git:
+        return True
+    return orgsnapshot.committed(config.meta, git) is None
+
+
+def stamped_by(member: Member, records: list[Record], run: Run) -> list[Record]:
+    """
+    Return a NOTE when ``member``'s main, not stamped again, was not the agent's stamp.
+
+    Only for a repository whose first commit step found main with commits
+    (``orgfold.first_commit``).
+    """
+    present = any(
+        record.what == f"{member.full} first commit"
+        and record.text.startswith("main has commits")
+        for record in records
+    )
+    if not present:
+        return []
+    note = first_commit(member.full, member.agent, run)
+    return [] if note is None else [note]
+
+
+def org_drift(
+    config: OrgConfig, live: dict[str, Any], git: Run, *, strict: bool = False
+) -> list[Record]:
     """
     Return the drift of the org from the committed ``snapshot/org.yml``.
 
     DRIFT where an ``apply org`` writes: a declared variable, a declared secret
-    the forge lost, the apps; NOTE elsewhere.
+    the forge lost, the apps; NOTE elsewhere. ``strict`` makes every difference
+    DRIFT: ``apply org`` refuses on drift anywhere in the org (ruling 6 of #96).
     """
     org = config.org
     committed = orgsnapshot.committed(config.meta, git) if config.in_git else None
@@ -330,7 +362,8 @@ def _org_drift(config: OrgConfig, live: dict[str, Any], git: Run) -> list[Record
     ]
     records = []
     for difference in found:
-        state = "DRIFT" if _managed(config.section, difference) else "NOTE"
+        drifted = strict or _managed(config.section, difference)
+        state = "DRIFT" if drifted else "NOTE"
         what = f"{org} {difference.section} {difference.key}"
         text = f"the snapshot has {difference.before}, live has {difference.after}"
         before, after = str(difference.before), str(difference.after)
@@ -348,18 +381,27 @@ def _managed(section: OrgSection, difference: Difference) -> bool:
     return difference.section == "apps"
 
 
+def plan_line(config: OrgConfig, live: dict[str, Any]) -> str:
+    """
+    Return the line that names the org's plan and the recorded protection of main.
+
+    ``status org`` and ``apply org`` both show it among their first lines
+    (ruling 5 of #96); the plan is the one ``live`` read from the forge.
+    """
+    plan = live.get("plan")
+    said = plan if isinstance(plan, str) else "not named"
+    where = "not committed yet" if not config.in_git else "committed"
+    return (
+        f"{config.org}: plan {said}; protection {config.section.protection}"
+        f" (chosen for plan {config.section.plan}); config {config.meta} ({where})"
+    )
+
+
 def _graded(
     config: OrgConfig, live: dict[str, Any], records: list[Record], not_read: list[str]
 ) -> Report:
     """Grade ``records``: verified, or not verified naming what was not read."""
-    org = config.org
-    plan = live.get("plan")
-    said = plan if isinstance(plan, str) else "not named"
-    where = "not committed yet" if not config.in_git else "committed"
-    head = (
-        f"{org}: plan {said}; protection {config.section.protection}"
-        f" (chosen for plan {config.section.plan}); config {config.meta} ({where})"
-    )
+    head = plan_line(config, live)
     if not_read:
         return Report(
             NOT_VERIFIED,
@@ -369,25 +411,7 @@ def _graded(
     return Report(VERIFIED, f"{head}; grade: {VERIFIED}", records)
 
 
-def _no_reconcilers(meta: Path) -> StepReport | None:
-    """
-    Return the stand-in of a reconcile that cannot run: ``meta`` lacks the reconcilers.
-
-    None when ``meta`` holds them and declares the narrowing contract.
-    """
-    scripts = meta / "scripts"
-    scope = scripts / "lib" / "scope.sh"
-    held = all((scripts / script).exists() for _, script in SCRIPTS)
-    if held and scope.exists() and CONTRACT_LINE.search(scope.read_text()):
-        return None
-    line = (
-        f"not planned: {meta} holds no reconcilers that narrow a run"
-        " (scripts/sync-gh-*.sh, and SYNC_REPOS_CONTRACT=2 in scripts/lib/scope.sh)"
-    )
-    return StepReport("reconcile", "skipped", [line])
-
-
-def _about_missing(record: Record, missing: list[str]) -> bool:
+def about_missing(record: Record, missing: list[str]) -> bool:
     """Whether ``record`` is a reconciler's line about a secret whose file is empty."""
     return (
         record.what.endswith(" reconcile")
@@ -404,3 +428,21 @@ def _readable(section: Any) -> bool:
 def _unread(what: str, section: Any) -> Record:
     reason = section.get("unreadable") if isinstance(section, dict) else section
     return Record(what, "UNREAD", f"not read: {reason}", grade="unknown")
+
+
+def require_listed(org: str, plan: list[Repo], path: Path, run: Run) -> None:
+    """
+    Refuse an org file that does not list every repository of ``org``'s live listing.
+
+    No command reads a partial org file as the whole org (#77).
+    Raises ValueError naming the file and every repository it lacks,
+    and what ``run`` raises.
+    """
+    planned = {repo.name.lower() for repo in plan}
+    unlisted = [name for name in org_repos(org, run) if name.lower() not in planned]
+    if unlisted:
+        msg = (
+            f"{path} does not list every repository of org={org!r}:"
+            f" it lacks {unlisted}; an org file is the whole org"
+        )
+        raise ValueError(msg)

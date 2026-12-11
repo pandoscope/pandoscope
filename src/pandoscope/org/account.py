@@ -6,7 +6,7 @@ one its commits carry on its first line. ``--as LOGIN`` picks one; without it,
 several accounts are listed and asked for at a terminal, and refused without one.
 The account must own the org and its token must hold the scopes the run needs.
 Every refusal is one ``error:`` line naming the remedy, never a traceback.
-``init org`` and ``status org`` use this module; ``apply org`` is to reuse it.
+``init org``, ``status org`` and ``apply org`` use this module.
 """
 
 from __future__ import annotations
@@ -29,6 +29,10 @@ IMPLIES = {
 # The scopes ``status org`` reads with: private repositories, and the org's
 # memberships, Actions variables and secrets (the forge wants admin:org for those).
 STATUS_SCOPES = ("repo", "admin:org")
+# ``apply org`` writes what ``status org`` reads, and pushes the stamps' workflows.
+APPLY_SCOPES = ("repo", "admin:org", "workflow")
+# ``apply org`` lists and creates the org's projects where it makes the board.
+BOARD_SCOPES = ("project",)
 # ``init org`` reads the org's memberships, plan and listing only.
 INIT_SCOPES = ("repo", "read:org")
 Ask = Callable[[str], str]

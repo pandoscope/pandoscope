@@ -16,7 +16,7 @@ from typing import Any
 
 from pandoscope.org import blockyaml, secretsdir
 from pandoscope.org.forge import Run, org_repos
-from pandoscope.org.member import ORG_FILE
+from pandoscope.org.member import ORG_FILE, SECRETS_DIR
 from pandoscope.org.orgsection import (
     FORGE_PLANS,
     KEY_FILE,
@@ -29,9 +29,9 @@ from pandoscope.org.orgsection import (
     default_section,
     section_data,
 )
-from pandoscope.org.ownreconcile import SECRETS_DIR
 from pandoscope.org.plan import Repo, default_plan
 from pandoscope.org.planfile import entry_data, read_plan
+from pandoscope.org.signer import AGENT_GITCONFIG
 from pandoscope.org.wizard import Ask
 from pandoscope.stamp import TEMPLATE_REF
 
@@ -55,20 +55,33 @@ class OrgGiven:
     protection: str | None = None
     bot_name: str | None = None
     board_url: str | None = None
+    signing_key: str | None = None
 
 
 @dataclass(frozen=True)
 class OrgDraft:
-    """The first org file, not written yet: its text, section and plan."""
+    """
+    The first org file, not written yet: its text, section and plan.
+
+    ``signing_key`` is the path of the agent's public SSH signing key that
+    ``AGENT_GITCONFIG`` will name; None where that file exists already.
+    """
 
     org: str
     text: str
     section: OrgSection
     plan: list[Repo]
+    agent: str = ""
+    signing_key: str | None = None
 
 
-def unanswered(given: OrgGiven) -> list[str]:
-    """Return the flags whose absence would make ``init org`` ask; empty when none."""
+def unanswered(given: OrgGiven, meta: Path) -> list[str]:
+    """
+    Return the flags whose absence would make ``init org`` ask; empty when none.
+
+    ``--agent-signing-key`` is asked only where ``meta`` holds no
+    ``AGENT_GITCONFIG`` yet.
+    """
     wanted = {
         "--project": given.project,
         "--description": given.description,
@@ -77,7 +90,32 @@ def unanswered(given: OrgGiven) -> list[str]:
         "--forge-plan": given.forge_plan,
         "--protection": given.protection,
     }
+    if not (meta / AGENT_GITCONFIG).exists():
+        wanted["--agent-signing-key"] = given.signing_key
     return [flag for flag, value in wanted.items() if not value]
+
+
+def signing_key_path(given: str) -> str:
+    """
+    Return the agent's signing key path as ``AGENT_GITCONFIG`` names it.
+
+    A path under ``~`` stays so; any other is made absolute, since git reads
+    the file from the stamp's directory (``signer.signing_config``).
+    Raises ValueError for an empty path or one with a line break.
+    """
+    path = given.strip()
+    if not path or "\n" in path or "\r" in path:
+        msg = f"--agent-signing-key {given!r} refused: name the public key's path"
+        raise ValueError(msg)
+    if path.startswith("~"):
+        return path
+    return str(Path(path).absolute())
+
+
+def agent_gitconfig(key: str) -> str:
+    """Return the agent's git config file: SSH signing with the key at ``key``."""
+    quoted = key.replace("\\", "\\\\").replace('"', '\\"')
+    return f'[gpg]\n\tformat = ssh\n[user]\n\tsigningkey = "{quoted}"\n'
 
 
 def check_meta(meta: Path) -> None:
@@ -115,14 +153,21 @@ def check_meta(meta: Path) -> None:
 
 
 def draft_org(
-    org: str, given: OrgGiven, *, run: Run, ask: Ask, plan_read: str | None
+    org: str,
+    given: OrgGiven,
+    *,
+    run: Run,
+    ask: Ask,
+    plan_read: str | None,
+    meta: Path,
 ) -> OrgDraft:
     """
     Return the first org file of ``org`` from ``given``, asking what it leaves open.
 
     The repo plan is the default one (``plan.default_plan``), each stamped entry
     at the default template ref. ``plan_read`` is the plan the forge names,
-    offered as the answer to the plan's question.
+    offered as the answer to the plan's question. The agent's signing key is
+    asked where ``meta`` holds no ``AGENT_GITCONFIG`` yet, and left out where it does.
     Raises ValueError, before any question, for a repository of the org's live
     listing the default plan lacks, and for answers the org file refuses.
     """
@@ -145,6 +190,12 @@ def draft_org(
         )
         raise ValueError(msg)
     agent = given.agent or ask("agent login the org's sessions act as: ").strip()
+    signing_key = None
+    if not (meta / AGENT_GITCONFIG).exists():
+        signing_key = signing_key_path(
+            given.signing_key
+            or ask(f"path of {agent}'s public SSH signing key (its .pub): ")
+        )
     forge_plan = given.forge_plan or _ask_plan(ask, plan_read)
     protection = given.protection or _ask_protection(ask, forge_plan)
     section = default_section(
@@ -163,7 +214,7 @@ def draft_org(
         "repos": [entry_data(repo) for repo in plan],
     }
     text = HEADER + blockyaml.dump(data)
-    return OrgDraft(org, text, section, plan)
+    return OrgDraft(org, text, section, plan, agent, signing_key)
 
 
 def check_draft(draft: OrgDraft, scratch: Path) -> None:
@@ -191,6 +242,14 @@ def screen(meta: Path, draft: OrgDraft) -> list[str]:
         f"the release bot's key goes to {meta / SECRETS_DIR / KEY_FILE}"
         f" when apply creates the GitHub App {bot}"
     )
+    config = meta / AGENT_GITCONFIG
+    if draft.signing_key is None:
+        lines.append(f"{config} names the agent's signing key already: left as it is")
+    else:
+        lines.append(
+            f"{config} would name {draft.agent}'s signing key {draft.signing_key}"
+            " (gpg.format ssh): the agent signs the stamps and the config commits"
+        )
     lines.append(f"protection of main: {PROTECTION_TEXT[draft.section.protection]}")
     lines.append("nothing is written on the forge")
     return lines
@@ -202,6 +261,7 @@ def write_org(meta: Path, draft: OrgDraft) -> list[tuple[Path, str]]:
 
     ``meta`` is created; the secrets directory is created private (0700),
     each secret file empty and private (0600), never over an existing entry;
+    ``AGENT_GITCONFIG`` private (0600) where the draft names a signing key;
     ``.gitignore`` keeps the secrets directory out of git.
     Raises ValueError as ``secretsdir.walk`` and ``check_private`` do.
     """
@@ -214,6 +274,11 @@ def write_org(meta: Path, draft: OrgDraft) -> list[tuple[Path, str]]:
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW | os.O_CLOEXEC
         for path, _ in files:
             os.close(os.open(path.name, flags, 0o600, dir_fd=fd))
+        if draft.signing_key is not None:
+            name = Path(AGENT_GITCONFIG).name
+            config = os.open(name, flags, 0o600, dir_fd=fd)
+            with os.fdopen(config, "w") as written:
+                written.write(agent_gitconfig(draft.signing_key))
     finally:
         os.close(fd)
     (meta / ".gitignore").write_text(GITIGNORE)

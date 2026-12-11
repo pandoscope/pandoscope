@@ -1,19 +1,22 @@
 """
-The reconcile of a member repository with its org's own settings files (#77, ruling 9).
+The reconcile step of a repository, and the run of a config's own scripts (#77).
 
-meta's scripts run with their own confs and their own secrets directory,
-narrowed with ``SYNC_REPOS=only:<name>``.
-Nothing is generated and nothing is written into the secrets directory.
-A secret that exists is left alone: the credentials sync never gets ``--force``.
+The step reports what a config's reconcilers did for one repository
+(``reconcilers`` says which run). A config repository with its own scripts runs
+them with their own confs and their own secrets directory, narrowed with
+``SYNC_REPOS=only:<name>`` (ruling 9): nothing is generated and nothing is written
+into the secrets directory. A secret that exists is left alone: the credentials
+sync never gets ``--force``.
 """
 
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from pathlib import Path
 
 from pandoscope.org.checks import PLAN_SETTINGS, setting_limit
+from pandoscope.org.member import SECRETS_DIR
 from pandoscope.org.orgconf import OrgConf, Rule, read_org_conf, rules_for
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import (
@@ -25,7 +28,9 @@ from pandoscope.org.reconcile import (
 )
 from pandoscope.org.reposync import StepReport, reconcile_report
 
-# The scripts in dependency order (as ``reconcile.reconcile`` runs them).
+# Runs a config's reconcilers for one repository, dry or not: one outcome each.
+Reconcile = Callable[[Repo, bool], list[Outcome]]
+# A config's own scripts in dependency order.
 SCRIPTS = (
     ("settings", "sync-gh-repo-settings.sh"),
     ("rulesets", "sync-gh-repo-rulesets.sh"),
@@ -34,8 +39,6 @@ SCRIPTS = (
 )
 # What a repository that takes direct pushes is kept out of.
 GATED_RULESETS = ("protect-main", "require-ci-ok")
-# Where meta's credentials sync reads secret material from by default.
-SECRETS_DIR = ".secrets"
 # How meta's reconcilers say, exiting 2, that a read they need was refused
 # (scripts/lib/scope.sh, sync_read_refused).
 REFUSED_READ = "error: cannot read "
@@ -72,13 +75,9 @@ def reconcile_own(
     *,
     dry_run: bool,
     exec_: Exec = run_script,
-    env: Mapping[str, str] | None = None,
 ) -> list[Outcome]:
     """
     Run meta's reconcilers with their own confs for ``owner/repo`` only.
-
-    ``env`` is set besides the narrowing: the confs generated from the org file
-    and the account a run acts as (``status org``); None runs with meta's own confs.
 
     Returns one outcome per reconciler, with its DRIFT, MANUAL, FIXED
     and UNREAD lines.
@@ -89,7 +88,7 @@ def reconcile_own(
     than 0 or 1.
     """
     require_narrowing(meta)
-    env = {**(env or {}), "SYNC_REPOS": f"only:{repo.name}"}
+    env = {"SYNC_REPOS": f"only:{repo.name}"}
     mode = ["--dry-run"] if dry_run else []
     outcomes = []
     for name, script in SCRIPTS:
@@ -140,28 +139,23 @@ def undeclared_traits(conf: OrgConf, repo: Repo) -> list[str]:
 
 def reconcile_step(
     owner: str,
-    meta: Path,
     conf: OrgConf,
+    reconcile: Reconcile,
     *,
     dry_run: bool,
-    exec_: Exec = run_script,
     limited: Callable[[Repo], list[str]] = lambda repo: [],
-    env: Mapping[str, str] | None = None,
 ) -> Callable[[Repo], StepReport]:
     """
-    Return the reconcile step: ``reconcile_own``, reported, with ``undeclared_traits``.
+    Return the reconcile step: ``reconcile``, reported, with ``undeclared_traits``.
 
     A trait line makes a converged step MANUAL; it never makes one DRIFT.
     A dry run's collaborators sync with nothing to change says so, with its rule.
     ``limited`` names the settings the org's plan does not apply on a repository
     (``checks.plan_settings``): a line that sets one is a NOTE of the plan's limit.
-    ``env`` goes to ``reconcile_own``.
     """
 
     def step(repo: Repo) -> StepReport:
-        outcomes = reconcile_own(
-            owner, repo, meta, dry_run=dry_run, exec_=exec_, env=env
-        )
+        outcomes = reconcile(repo, dry_run)
         keys = limited(repo)
         outcomes = [
             plan_limited(f"{owner}/{repo.name}", outcome, keys) for outcome in outcomes
@@ -185,7 +179,7 @@ def holds_roles(conf: OrgConf, repo: Repo) -> bool:
     Return whether the collaborators sync holds roles on ``repo``.
 
     It does only on a private repository whose rules set the switch variable
-    (repo-collaborators.conf: SWITCH). ``collaborator_rule`` and
+    (the collaborators' switch). ``collaborator_rule`` and
     ``drift.managed`` both ask this, so what the plan says and what counts
     as drift cannot part (finding 5 of the fourth sonnet review of #86).
     """
@@ -217,8 +211,8 @@ def collaborator_rule(conf: OrgConf, repo: Repo) -> str:
         "every direct non-owner collaborator held at"
         f" {conf.managed_role}; access through membership of {conf.org},"
         " as the agent's, is left as it is"
-        f" (repo-collaborators.conf: SWITCH={conf.switch},"
-        f' set here by "{switched[0].entry}")'
+        f" (the switch {conf.switch}, set here by"
+        f' {switched[0].conf}: "{switched[0].entry}")'
     )
 
 
@@ -272,7 +266,7 @@ def needs(
     where ``holds_rulesets`` says the plan holds rulesets on the repository,
     where it holds none a NOTE for a setting of ``PLAN_SETTINGS``,
     and a secret file it reads, looked at for existence only;
-    then the trait lines.
+    the write the org's agent gets, where ``conf`` names one; then the trait lines.
     """
 
     def needed(repo: Repo) -> list[str]:
@@ -297,6 +291,11 @@ def needs(
                 lines.append(f"will set variable {rule.name} = {rule.value} {source}")
             elif rule.kind == "ruleset" and held:
                 lines.append(f"will place protection rule {rule.name} {source}")
+        if conf.agent is not None:
+            lines.append(
+                f"will grant {conf.agent} write, once it is an active member of"
+                f" {conf.org} (the org file's agent)"
+            )
         return [*lines, *undeclared_traits(conf, repo)]
 
     return needed

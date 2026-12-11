@@ -37,9 +37,19 @@ That run's commit then changes no config,
 so its snapshot counts for the config commit before it.
 A commit that changes no config, such as the snapshot's own, keeps a snapshot current.
 
+Where `org.yml` holds `org_settings`,
+a pull request that changes `org.yml` at all, a comment included,
+also requires `snapshot/org.yml` by the same four rules:
+an [`apply org`](apply-org.md) of the pull request's newest config commit writes it.
+So the org section, the approvers and the agent, which no entry holds,
+cannot merge before `apply org` has written them.
+An `org.yml` without `org_settings` is one `apply org` refuses,
+so there the check requires no `snapshot/org.yml`.
+
 A pull request that changes only snapshots passes.
 
-A change to a file under `scripts/`, or to the approvers or the agent in `org.yml`, is a `NOTE`.
+A change to a file under `scripts/` is a `NOTE`,
+and so is a change to the approvers or the agent in an `org.yml` without `org_settings`.
 Each applies to every repository it scopes over,
 and the check requires no snapshot for it.
 Run `apply repo` for each of those repositories.
@@ -48,6 +58,7 @@ Run `apply repo` for each of those repositories.
 
 Its first line names the pull request's commits, the base and the newest config commit.
 Then it prints one line per entry that the pull request adds or changes,
+and one line for the org's own snapshot when an `org.yml` with `org_settings` changed,
 in the form of [`status repo`'s records](../output.md#records).
 The line is `OK` when the entry's snapshot is in.
 Otherwise it is `MISSING`.

@@ -23,7 +23,8 @@ from pandoscope.org.apply import Confirm, Show, apply_repo
 from pandoscope.org.configpull import adding, config_repo
 from pandoscope.org.effective import screen
 from pandoscope.org.member import ORG_FILE, Member, resolve
-from pandoscope.org.orgconf import read_org_conf
+from pandoscope.org.quietstamp import quiet_stamp
+from pandoscope.org.reconcilers import config_org
 from pandoscope.org.records import Record, render_json, render_text
 from pandoscope.org.seed import Stamp
 from pandoscope.org.snapshotgate import default_base, snapshot_gate
@@ -37,7 +38,6 @@ from pandoscope.org.wizard import (
     unanswered,
     write_draft,
 )
-from pandoscope.stamp import stamp
 
 # The flags of the org commands' generated confs, which a member's reconcile refuses.
 GENERATED_FLAGS = ("secrets", "release_bot_app", "release_bot_client_id", "board_url")
@@ -54,18 +54,40 @@ def terminal_confirm(
     """
     Return how the owner confirms at this terminal, asking ``prompt``; None without one.
 
-    A terminal is a standard input and output that are both a TTY.
+    A terminal is a standard input that is a TTY, whatever stdout is:
+    a run piped through ``tee`` still asks (finding 1 of the real run of #96).
     The prompt goes to stderr, so stdout holds only the report,
     one JSON object a line under ``--json``.
     """
-    if not (sys.stdin.isatty() and sys.stdout.isatty()):
+    ask = terminal_ask()
+    if ask is None:
         return None
 
     def confirm() -> bool:
-        print(prompt, end="", file=sys.stderr, flush=True)
-        return input().strip() == "yes"
+        return ask(prompt).strip() == "yes"
 
     return confirm
+
+
+def terminal_ask() -> Callable[[str], str] | None:
+    """
+    Return how the owner answers at this terminal; None without one.
+
+    The answer is read from stdin, a TTY; the prompt goes to stderr.
+    Stdout is flushed before the prompt is written, and the prompt is flushed
+    before the answer is read: piped through ``tee``, stdout is block-buffered,
+    and a report still in its buffer would land below the prompt and push it
+    out of sight (finding 3 of the second real run of #96).
+    """
+    if not sys.stdin.isatty():
+        return None
+
+    def ask(prompt: str) -> str:
+        sys.stdout.flush()
+        print(prompt, end="", file=sys.stderr, flush=True)
+        return input()
+
+    return ask
 
 
 def run_status_repo(
@@ -147,7 +169,7 @@ def run_apply_repo(
     run: forge.Run = forge.run,
     git: forge.Run = forge.run,
     exec_: reconcile.Exec = reconcile.run_script,
-    stamp_with: Stamp = stamp,
+    stamp_with: Stamp = quiet_stamp,
     now: Callable[[], datetime] = utc_now,
     confirm: Confirm | None = None,
 ) -> int:
@@ -180,11 +202,13 @@ def run_init_repo(
     *,
     run: forge.Run = forge.run,
     git: forge.Run = forge.run,
-    ask: Ask = input,
+    ask: Ask | None = None,
     confirm: Confirm | None = None,
 ) -> int:
     """
     Run the ``init repo`` wizard for parsed ``args``; print its last screen.
+
+    ``ask`` None asks each question at this terminal (``terminal_ask``).
 
     Without a terminal it asks nothing: a run that lacks a flag the wizard
     would ask for ends with its "not written" line naming each such flag.
@@ -202,7 +226,7 @@ def run_init_repo(
     each with the org file unchanged.
     """
     meta = Path(args.meta)
-    org = read_org_conf(meta).org
+    org = config_org(meta)
     given = Given(
         name=args.name,
         kind=args.kind,
@@ -217,6 +241,7 @@ def run_init_repo(
     confirm = confirm or terminal_confirm(
         f"Write this entry into {meta / ORG_FILE}? Type yes to write: "
     )
+    ask = ask or terminal_ask() or input
     if confirm is None:
         lacking = unanswered(meta, given)
         if lacking:

@@ -61,7 +61,7 @@ STEP_STATES = {
     "skipped": "SKIPPED",
     "unread": "UNREAD",
 }
-# A line's leading word, as the check and meta's reconcilers write it.
+# A line's leading word, as the check and the reconcilers write it.
 LINE_STATES = {
     "OK": "OK",
     "MISSING": "MISSING",
@@ -73,7 +73,7 @@ LINE_STATES = {
     "skipped:": "SKIPPED",
     "UNREAD": "UNREAD",
 }
-# DECISION:SCOPE — meta's reconcilers print no word of their own for a fix that
+# DECISION:SCOPE — the reconcilers print no word of their own for a fix that
 # deletes, so a planned line is a DELETE when its words are one of the fixes
 # they make with a DELETE call (second-round ruling 11): a ruleset or a
 # credential outside its scope, and a repo-level copy that shadows the org's.
@@ -284,7 +284,7 @@ def _step_sides(report: StepReport) -> tuple[str | None, str | None]:
 
 
 # The shapes of the lines whose words name both sides: the check's (checks.py)
-# and meta's reconcilers' (their apply descriptions), each with what it means.
+# and the reconcilers' (their apply descriptions), each with what it means.
 Sides = Callable[[re.Match[str]], tuple[str, str]]
 SIDES: tuple[tuple[re.Pattern[str], Sides], ...] = (
     (

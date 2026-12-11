@@ -225,7 +225,7 @@ def draft_entry(
     data: dict[str, Any] = {}
     if before is not None:
         read_plan(org_file, org)
-        data = _round_trip().load(before)
+        data = round_trip().load(before)
         _refuse_named(org_file, data, given)
     name = given.name or ask("name: ").strip()
     listed = [str(entry["name"]).lower() for entry in data.get("repos", [])]
@@ -240,7 +240,7 @@ def draft_entry(
     if not data.get("approvers"):
         data["approvers"] = given.approvers or _ask_approvers(ask)
     out = io.StringIO()
-    _round_trip().dump(data, out)
+    round_trip().dump(data, out)
     draft = Draft(name, out.getvalue(), org_file)
     with tempfile.TemporaryDirectory(prefix="pandoscope-init-") as scratch:
         # Refused content is refused before it reaches the org file.
@@ -292,7 +292,7 @@ def write_draft(draft: Draft) -> None:
     draft.org_file.write_text(draft.text)
 
 
-def _round_trip() -> YAML:
+def round_trip() -> YAML:
     """
     Return the YAML that reads and writes the org file, keeping it as it was.
 

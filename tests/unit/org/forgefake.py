@@ -13,9 +13,11 @@ import json
 import shutil
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from . import syncfake
 from .fakes import TEMPLATE_REFS
 from .metafixture import AGENT_ID, AGENT_KEY
 
@@ -43,10 +45,16 @@ class LiveRepo:
     variables: dict[str, str] = field(default_factory=dict)
     secrets: dict[str, str] = field(default_factory=dict)
     collaborators: dict[str, str] = field(default_factory=dict)
+    # The repository's id, whether it is archived, and its rulesets' bodies by id.
+    id: int = 7
+    archived: bool = False
+    rulesets: dict[int, dict[str, Any]] = field(default_factory=dict)
+    # The logins invited to the repository who have not accepted yet.
+    invited: list[str] = field(default_factory=list)
 
     def object(self, owner: str) -> dict[str, Any]:
         return {
-            "id": 7,
+            "id": self.id,
             "name": self.name,
             "full_name": f"{owner}/{self.name}",
             "private": self.private,
@@ -79,6 +87,10 @@ class FakeForge:
         # File contents the forge answers: "<owner>/<repo>/<path>" to text.
         self.files: dict[str, str] = {}
         self.members = {"helper-bot": "member"}
+        # The members who have not accepted their invitation to the org yet,
+        # and whether an invitation the forge makes stays so.
+        self.pending: set[str] = set()
+        self.invitations_pending = True
         self.base_permission = "write"
         # The config repository o/meta: its open pull requests, the checks on
         # each commit (name to success, failure or pending), and the newest commit
@@ -104,14 +116,26 @@ class FakeForge:
         # The programs that hold the agent's key: a gpg.ssh.program
         # not among them cannot sign with it.
         self.signers = {"ssh-keygen"}
+        # The repository-level variable writes the forge accepts and drops,
+        # as (repository, variable) pairs (``syncfake``).
+        self.dropped_repo: set[tuple[str, str]] = set()
         # The OAuth scopes of gh's token; None for a token that names none.
         self.scopes: list[str] | None = ["repo", "read:org", "workflow"]
+        # Each repository's first commit on main: its author's login and whether
+        # the forge verified it; by default the agent's signed stamp.
+        self.first_commits: dict[str, tuple[str | None, bool]] = {}
+        # The reads the forge refuses, by a glob of their path: the reason
+        # gh prints, "" for none (``syncfake``).
+        self.refuse: dict[str, str] = {}
 
     def __call__(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
         cmd = tuple(cmd)
         self.calls.append(cmd)
         if cmd[0] == "gh" and self.offline:
             raise RuntimeError(f"command failed (exit 1): gh\nstderr: {LOGIN} offline")
+        answer = syncfake.answer(self, cmd)
+        if answer is not None:
+            return answer
         if cmd[:2] == ("git", "ls-remote"):
             return "".join(
                 f"{sha}\t{name}\n"
@@ -163,6 +187,18 @@ class FakeForge:
         email = given.get("user.email", "runner@example.com")
         return f"{name} <{email}>\n{name} <{email}>\n"
 
+    def stamp(self) -> str:
+        """
+        Return the update time of a secret written now, as the forge names it.
+
+        The forge stamps a write with its own time, so a secret file changed
+        before the write is never newer than the copy it made; each write is a
+        second later than the last, so two writes in one test are told apart.
+        """
+        self.tick += 1
+        now = datetime.now(UTC).replace(microsecond=0) + timedelta(seconds=self.tick)
+        return now.strftime("%Y-%m-%dT%H:%M:%SZ")
+
     def writes(self) -> list[tuple[str, ...]]:
         """Return the commands that change the forge."""
         return [
@@ -178,6 +214,15 @@ class FakeForge:
         path, rest = args[0], args[1:]
         if path == "user":
             return f"{LOGIN}\n"
+        if args[0] == "--include" and "/commits?" in args[1]:
+            name = args[1].split("/")[2]
+            author, verified = self.first_commits.get(name, ("helper-bot", True))
+            commit = {
+                "sha": "f" * 40,
+                "author": {"login": author} if author else None,
+                "commit": {"verification": {"verified": verified}},
+            }
+            return "HTTP/2.0 200 OK\n\n" + json.dumps([commit])
         if args == ["--include", "user"]:
             named = [] if self.scopes is None else [", ".join(self.scopes)]
             headers = [f"X-Oauth-Scopes: {scopes}" for scopes in named]
@@ -201,7 +246,11 @@ class FakeForge:
             return json.dumps({"content": encoded, "encoding": "base64"})
         parts = path.split("?")[0].split("/")
         owner, name = parts[1], parts[2]
-        if owner == self.owner and name == self.config and len(parts) > 3:
+        config = parts[3:4] in (["pulls"], ["commits"]) or parts[3:] == [
+            "branches",
+            "main",
+        ]
+        if owner == self.owner and name == self.config and config:
             return self._config(path, parts[3:])
         repo = self.repos.get(name) if owner == self.owner else None
         if repo is None:
@@ -222,8 +271,27 @@ class FakeForge:
         if tail[0] == "rulesets" and repo.private:
             raise RuntimeError(f"command failed (exit 1): gh api {path}\n{FREE_PLAN}")
         if tail[0] == "collaborators" and len(tail) == 3:
-            return "write\n"
+            held = self.permission(repo, tail[1])
+            if rest and rest[0] == "--jq":
+                return f"{held}\n"
+            return json.dumps({"permission": held})
         return json.dumps(self._listing(repo, tail))
+
+    def permission(self, repo: LiveRepo, login: str) -> str:
+        """
+        What ``login`` holds on ``repo``, as the forge's permission endpoint says.
+
+        An org owner admin; a direct collaborator its role; an active member
+        the org's base permission; anyone else none.
+        """
+        if self.members.get(login) == "admin":
+            return "admin"
+        if login in repo.collaborators:
+            role = repo.collaborators[login]
+            return {"push": "write", "pull": "read"}.get(role, role)
+        if login in self.members and login not in self.pending:
+            return self.base_permission
+        return "none"
 
     def _config(self, path: str, tail: list[str]) -> str:
         """Answer for the config repository's branches, pull requests and checks."""
@@ -276,14 +344,27 @@ class FakeForge:
             if rest == ["--jq", ".[].name"]:
                 return "".join(f"{name}\n" for name in self.repos)
             items = [
-                {"name": r.name, "description": r.description, "private": r.private}
+                {
+                    "name": r.name,
+                    "description": r.description,
+                    "private": r.private,
+                    "visibility": "private" if r.private else "public",
+                    "archived": r.archived,
+                    "id": r.id,
+                }
                 for r in self.repos.values()
             ]
             return json.dumps([items])
+        if parts[1:] == ["members"]:
+            owners = [login for login, role in self.members.items() if role == "admin"]
+            return json.dumps([[{"login": login} for login in owners]])
         if parts[1] == "memberships" and parts[2] in self.members:
+            state = "pending" if parts[2] in self.pending else "active"
             if rest == ["--jq", ".role"]:
                 return f"{self.members[parts[2]]}\n"
-            return json.dumps({"state": "active", "role": self.members[parts[2]]})
+            if rest == ["--jq", ".state"]:
+                return f"{state}\n"
+            return json.dumps({"state": state, "role": self.members[parts[2]]})
         raise RuntimeError(f"command failed (exit 1): gh api orgs\n{NOT_FOUND}")
 
     def _listing(self, repo: LiveRepo, tail: list[str]) -> Any:
@@ -297,6 +378,13 @@ class FakeForge:
             return [
                 [{"login": k, "role_name": v} for k, v in repo.collaborators.items()]
             ]
+        if tail == ["invitations"]:
+            return [
+                [
+                    {"id": 40 + n, "invitee": {"login": login}}
+                    for n, login in enumerate(repo.invited)
+                ]
+            ]
         if tail == ["environments"]:
             return [{"total_count": 0, "environments": []}]
         if tail == ["hooks"]:
@@ -304,7 +392,9 @@ class FakeForge:
         if tail == ["actions", "permissions"]:
             return {"enabled": True, "allowed_actions": "all"}
         if tail == ["rulesets"]:
-            return [[]]
+            return [[{"id": n, "name": b["name"]} for n, b in repo.rulesets.items()]]
+        if tail[0] == "rulesets" and int(tail[1]) in repo.rulesets:
+            return {**repo.rulesets[int(tail[1])], "id": int(tail[1])}
         msg = f"the fake forge does not know repos/.../{'/'.join(tail)}"
         raise AssertionError(msg)
 

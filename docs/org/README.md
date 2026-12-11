@@ -19,13 +19,13 @@ Every command takes a checkout of it as `--meta`.
 The checkout holds:
 
 - `org.yml`, the org file, at its root;
-- meta's reconcilers, `scripts/sync-gh-*.sh`, and their confs under `scripts/`;
 - the snapshot of each member repository, as `snapshot/<name>.yml`;
 - `.secrets/`, which git ignores there.
 
-Under `.secrets/` lie the **org**'s secret material and reconciler state,
-by default in `.secrets/orgs/<org>`,
+Under `.secrets/` lie the **org**'s secret material, one file per secret,
 and the file that names the agent's signing key.
+The checkout holds no scripts: `pandoscope` reconciles the **org** itself
+([The reconcilers](#the-reconcilers)).
 
 ### The org file
 
@@ -40,7 +40,7 @@ The file also names the approvers,
 and under `agent` the login that the **org**'s agent sessions act as.
 For a new **org**, `pandoscope init org` writes the first file;
 for an **org** with repositories, `pandoscope init repo` writes it from the live listing.
-`pandoscope org plan` prints a first file to edit and commit:
+A file looks like this:
 
 ```yaml
 org: example-org
@@ -72,12 +72,44 @@ Above the repositories, the org section `org_settings` holds what the **org** ho
 the forge plan and the protection of `main` chosen for it,
 the board, the release bot, the variables with their values and scopes,
 and the secrets by name and scope, never their values.
-The reconcilers' confs are generated from it before each run.
+`pandoscope`'s reconcilers read it directly.
 [init-org.md](commands/init-org.md#what-init-org-writes) describes each key.
 
 A repository with `direct_pushes: true` takes direct pushes,
 so branch protection and the merge bot leave it out.
 The format's authority is `read_plan` in [`src/pandoscope/org/planfile.py`](../../src/pandoscope/org/planfile.py).
+
+### The reconcilers
+
+The reconcile step of `status` and `apply` brings each repository to what the config declares.
+`pandoscope` runs four reconcilers of its own, narrowed to the repository, and reads `org.yml` for them:
+
+- the settings: the merge methods, branch deletion on merge, auto-merge,
+  and wiki, projects and issues, the same for every repository;
+- the rulesets: verified signatures on every branch and protected release tags everywhere,
+  and, where `org_settings.protection` is `rulesets`,
+  the protection of `main` and the `ci-ok` check on every repository but those with `direct_pushes`;
+- the credentials: each variable and secret of `org_settings`,
+  at **org** level and as a copy on each private repository its scope admits,
+  and the release bot's app on every repository;
+- the collaborators: on each private repository that carries `BOT_MERGE_ENABLED`,
+  every direct collaborator but the **org**'s owners and its agent is held at triage;
+  the agent gets write on every repository once it is an active member of the **org**
+  ([The agent's access](#the-agents-access)).
+
+Each prints one line per subject: `OK`, `NOTE`, `FIXED`, `DRIFT`, `MANUAL` or `UNREAD`
+([output.md](output.md) says how `status` and `apply` show them).
+A secret's material goes from its file under `.secrets/` to the forge, never into a line.
+A secret that exists is replaced where its file is newer than the forge's secret, and left alone otherwise:
+its value cannot be read, so its file's modification time is compared with the forge's update time.
+A secret outside its scope is reported, never deleted.
+The defaults' authority is [`src/pandoscope/org/syncdecl.py`](../../src/pandoscope/org/syncdecl.py).
+
+A config repository with its own reconcilers, `scripts/sync-gh-*.sh` and their confs under `scripts/`,
+and an `org.yml` without `org_settings`,
+keeps them: `status repo` and `apply repo` run its scripts, narrowed to the repository,
+with its confs and its secrets directory.
+`status org` and `apply org` need `org_settings`, so they always reconcile with `pandoscope`'s own.
 
 ### The snapshot
 
@@ -98,14 +130,16 @@ Drift is a `DRIFT` record where `apply` writes, and a `NOTE` elsewhere.
 
 - collaborators, only where the collaborators sync holds roles,
   on a private repository that carries the switch variable;
-- every variable and ruleset that the confs declare,
+- every variable and ruleset that the config declares,
   also on a repository that their scope leaves out,
   where the reconcilers delete them;
-- a secret, only when the forge lacks it.
+- a secret, when the forge lacks it.
 
 Nobody can read a secret's value.
 A secret therefore gets a `NOTE` with its update time,
 and a changed update time is a `NOTE` too.
+Where a secret's file is newer than the forge's secret, `apply` replaces it:
+the secrets directory decides that, not the snapshot.
 
 ### The gates before `apply` writes
 
@@ -142,7 +176,8 @@ The agent authors it, commits it and signs it:
 the commit carries the agent's login and its noreply address on the forge,
 and an SSH signature with a key that the forge holds as one of the agent's signing keys.
 
-The owner's device names that key in the git config file `.secrets/agent.gitconfig` of the config checkout:
+The owner's device names that key in the git config file `.secrets/agent.gitconfig` of the config checkout,
+which [`init org`](commands/init-org.md) writes from `--agent-signing-key`:
 
 ```ini
 [gpg]
@@ -169,12 +204,28 @@ The commit's message lists every input of the **stamp**.
 It says what a second **stamp** of the same inputs is expected to match: the tree and the message.
 A second **stamp** need not match the author, the committer, the dates or the signature.
 
+### The agent's access
+
+The agent the org file names works as a member of the **org** with write on each repository.
+`status org` reads its membership: `OK` when active;
+a `MANUAL` line, once for the **org**, while its invitation waits,
+naming the command the agent runs with its own account to accept it:
+`gh api -X PATCH user/memberships/orgs/<org> -f state=active`;
+a `CHANGE` when it is not invited, and `apply org` then invites it as a member.
+Once it is an active member, the collaborators reconciler grants it write on every repository.
+Until then, a repository's check reads the missing write as waiting on the membership,
+said once for the **org** instead of a `MISSING` line per repository.
+An invitation to a repository that the agent has not accepted is `MANUAL`, naming the command it runs.
+
 ### The release bot
 
 Every **stamped** workflow mints its token from the **org**'s release-bot GitHub App.
-`pandoscope org release-bot` creates it through GitHub's app-manifest flow,
-and keeps its private key in the **org**'s secrets directory.
-[org-release-bot.md](commands/org-release-bot.md) describes each step.
+`init org` writes only the app's wanted name into `org.yml`.
+`pandoscope apply org` creates the app through GitHub's app-manifest flow,
+as the first of its writes once the plan is approved;
+it keeps the app's private key in the secrets directory,
+and writes the app's slug and client ID into `org.yml`.
+[apply-org.md](commands/apply-org.md#the-release-bot) describes each step.
 
 The flow's steps have these reasons:
 
@@ -188,7 +239,7 @@ The flow's steps have these reasons:
   so both must have GitHub's shapes before anything is written.
 
 Installing an app on an **org** has no API,
-so the command opens the app's install page as its last step.
+so the command opens the app's install page as the flow's last step.
 
 ## The flow
 
@@ -239,14 +290,18 @@ The **org** exists on the forge, and its owner runs the first setup:
 3. Run `pandoscope status org --meta DIR`.
    It shows what `apply` would create and set, the secret files still empty,
    and what the plan cannot hold, and changes nothing.
+4. Run `pandoscope apply org --meta DIR` at a terminal, and approve its plan.
+   This first run is the bootstrap: `DIR` is no git checkout,
+   so it asks for the approval at the terminal and checks no pull request.
+   It creates the release bot, the board and the config repository `meta` first,
+   commits `org.yml` into `meta` as the agent's signed commit,
+   then sets the **org**'s variables and secrets and creates, **stamps** and reconciles every other repository.
+   It commits the first snapshots into `meta` the same way.
+5. Clone `meta`, move `DIR/.secrets` into the clone, and run every later `status org` and `apply org` from it.
 
-`pandoscope org init` and `pandoscope org sync` work on the whole **org** at once.
-`org init` sets up a new **org**,
-and `org sync` brings an existing one back to its org file.
-
-Add a new member repository with `init repo` and `apply repo`, not with `org sync`.
-`org sync` also creates and **stamps** a repository that the org file lists and the forge lacks,
-but without what `apply repo` does first:
-it asks for no approval, checks neither the config pull request nor drift, and writes no snapshot.
-Its **stamp** is committed as whoever runs it, not as the agent.
-It **stamps** at the ref of its own `--template-ref`, not at the entry's `template_ref`.
+From then on, a change to the whole **org** goes through a config pull request, as a new member repository does:
+commit the change to `org.yml` on a branch, open the pull request,
+and run `pandoscope apply org --meta META` from that branch.
+`apply org` refuses on drift anywhere in the **org**, writes the snapshots of what it found,
+and asks to commit them before it runs again.
+[apply-org.md](commands/apply-org.md) describes each step.

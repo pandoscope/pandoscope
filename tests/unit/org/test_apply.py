@@ -490,10 +490,12 @@ def test_a_push_credential_without_the_workflow_scope_is_refused_before_any_writ
     run = Run(meta, forge, tmp_path / "w")
 
     assert run.code == 1
-    assert run.heads()[-1] == "refused"
+    # The reason first, then the plan it refuses.
+    assert run.heads()[-2:] == ["refused", "plan"]
     manual = next(r for r in run.records() if r.state == "MANUAL" and "scope" in r.text)
     assert "gh auth refresh -h github.com -s workflow" in manual.text
-    assert "gh auth refresh -h github.com -s workflow" in run.records()[-1].text
+    [refused] = run.shown[-2][1]
+    assert "gh auth refresh -h github.com -s workflow" in refused.text
     assert forge.writes() == []
     assert not (meta / "snapshot").exists()
 

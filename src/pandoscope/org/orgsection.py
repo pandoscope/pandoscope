@@ -4,8 +4,8 @@ The org section of the org file: what an org holds above its repositories.
 ``org.yml`` names it under ``org_settings``: the forge plan and the protection
 of ``main`` chosen for it, the board, the release bot, the variables with their
 values and scopes, and the secrets by name and scope, never their values.
-One file holds everything a person edits; the reconcilers' confs are generated
-from it (``orgconfs``).
+One file holds everything a person edits; pandoscope's reconcilers converge the
+org on it (``syncdecl``).
 Format authority: ``parse_section``'s docstring.
 """
 
@@ -38,8 +38,10 @@ PROTECTIONS = (RULESETS, MERGE_BOT, NO_PROTECTION)
 # What each protection means, as init org explains it.
 PROTECTION_TEXT = {
     RULESETS: "rulesets protect main (a paid plan, or public repositories)",
-    MERGE_BOT: "the merge-bot workflow merges once checks pass; people hold no"
-    " write to main (works on the free plan with private repositories)",
+    MERGE_BOT: "the merge-bot workflow merges once checks pass; on the free plan"
+    " nothing on the forge holds main: the collaborator settings keep people"
+    " at triage on private repositories (the collaborators reconciler), so only the"
+    " bot and the org's owners can write to it",
     NO_PROTECTION: "main is knowingly not protected",
 }
 # The release bot's key and the variables derived from the section itself;
@@ -49,7 +51,7 @@ KEY_FILE = "RELEASE_BOT_PRIVATE_KEY.pem"
 DERIVED = ("RELEASE_BOT_CLIENT_ID", "PROJECT_BOARD_URL", KEY_SECRET)
 # A variable or secret name as the forge accepts it.
 NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,99}")
-# Values end up in a bash file the credentials sync sources: no quote, $ or |.
+# Values go to gh on a command line: no quote, $, backtick, backslash, | or newline.
 VALUE = re.compile(r"[^\"$`\\|\n]{0,1000}")
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 CLIENT_ID = re.compile(r"[A-Za-z0-9.]+")
@@ -84,17 +86,19 @@ class Secret:
     """
     An Actions secret by name and scope; its material is a file, never in the file.
 
-    ``purpose`` says what the file holds, as ``init org`` prints it.
+    ``purpose`` says what the file holds, as ``init org`` prints it;
+    ``stored`` names the file where it is not the secret's name.
     """
 
     name: str
     scope: str = "all"
     purpose: str = ""
+    stored: str | None = None
 
     @property
     def file(self) -> str:
         """Return the file under the secrets directory that holds its material."""
-        return self.name
+        return self.stored or self.name
 
 
 @dataclass(frozen=True)
@@ -133,7 +137,10 @@ class OrgSection:
         """Return the listed secrets, then the release bot's key once the app exists."""
         if self.release_bot.slug is None:
             return list(self.secrets)
-        key = Secret(KEY_SECRET, "all", "the release bot's private key")
+        # The app-manifest flow keeps the key in KEY_FILE, not in a file named
+        # after the secret (finding 8 of the second real run of #96: the org-level
+        # secret was never set, its file looked missing).
+        key = Secret(KEY_SECRET, "all", "the release bot's private key", KEY_FILE)
         return [*self.secrets, key]
 
 

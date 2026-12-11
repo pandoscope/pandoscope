@@ -8,9 +8,11 @@ import pytest
 
 from pandoscope.org import snapshot
 from pandoscope.org.forge import run as local_git
-from pandoscope.org.snapshotgate import GateReport, snapshot_gate
+from pandoscope.org.records import Record
+from pandoscope.org.snapshotgate import ORG_SNAPSHOT, GateReport, snapshot_gate
 
 from .metafixture import ORG_YML, commit_all, git, make_meta
+from .orgfake import ORG_SECTION
 
 APP_ENTRY = """\
   - name: app
@@ -39,8 +41,9 @@ def take(
     *,
     by: str = "apply",
     steps: list[str] | None = None,
+    org: bool = True,
 ) -> str:
-    """Commit the snapshot an ``apply`` of ``config`` wrote; return its commit."""
+    """Commit the snapshots an ``apply org`` of ``config`` wrote; return its commit."""
     taken = {
         "by": by,
         "config": config,
@@ -49,7 +52,15 @@ def take(
         "steps": FINISHED if steps is None else steps,
     }
     snapshot.write(meta, name, {"present": True}, taken)
+    if org:
+        # apply org writes the org's own snapshot beside each repository's.
+        snapshot.write(meta, ORG_SNAPSHOT, {"present": True}, taken)
     return commit_all(meta, f"chore(snapshot): {name}")
+
+
+def entries(report: GateReport) -> list[Record]:
+    """The report's records of member repositories, the org's own left out."""
+    return [record for record in report.records if record.what != "o org"]
 
 
 def gate(meta: Path, base: str = "origin/main") -> GateReport:
@@ -65,7 +76,7 @@ def test_an_added_entry_with_the_snapshot_of_its_config_passes(tmp_path: Path) -
     report = gate(meta)
 
     assert report.code == 0
-    assert [(record.what, record.state) for record in report.records] == [
+    assert [(record.what, record.state) for record in entries(report)] == [
         ("o/app", "OK")
     ]
 
@@ -78,7 +89,7 @@ def test_an_added_entry_without_its_snapshot_fails_naming_it(tmp_path: Path) -> 
     report = gate(meta)
 
     assert report.code == 1
-    [record] = report.records
+    [record] = entries(report)
     assert (record.what, record.state) == ("o/app", "MISSING")
     assert "snapshot/app.yml is not part of the pull request" in record.text
     assert "pandoscope apply repo app" in record.text
@@ -98,7 +109,7 @@ def test_a_snapshot_the_base_already_holds_is_not_part_of_the_pull_request(
     report = gate(meta)
 
     assert report.code == 1
-    [record] = report.records
+    [record] = entries(report)
     assert (record.what, record.state) == ("o/lean", "MISSING")
     assert "snapshot/lean.yml is not part of the pull request" in record.text
 
@@ -112,7 +123,7 @@ def test_the_snapshot_of_a_refusal_on_drift_fails(tmp_path: Path) -> None:
     report = gate(meta)
 
     assert report.code == 1
-    [record] = report.records
+    [record] = entries(report)
     assert (record.what, record.state) == ("o/app", "MISSING")
     assert "is from a refusal, not from a finished apply" in record.text
     assert "run `pandoscope apply repo app --meta <checkout>` again" in record.text
@@ -127,7 +138,7 @@ def test_the_snapshot_of_a_run_with_a_failed_step_fails(tmp_path: Path) -> None:
     report = gate(meta)
 
     assert report.code == 1
-    [record] = report.records
+    [record] = entries(report)
     assert (record.what, record.state) == ("o/app", "MISSING")
     assert "step first commit failed, not from a finished apply" in record.text
 
@@ -144,7 +155,7 @@ def test_a_snapshot_older_than_the_newest_config_commit_fails(tmp_path: Path) ->
     report = gate(meta)
 
     assert report.code == 1
-    [record] = report.records
+    [record] = entries(report)
     assert (record.what, record.state) == ("o/app", "MISSING")
     assert (
         f"records config {first[:12]}, not the pull request's newest config commit"
@@ -162,7 +173,7 @@ def test_an_apply_rerun_after_a_committed_refusal_passes(tmp_path: Path) -> None
     report = gate(meta)
 
     assert report.code == 0
-    assert [record.state for record in report.records] == ["OK"]
+    assert [record.state for record in entries(report)] == ["OK"]
 
 
 def test_an_apply_at_a_commit_that_changes_no_config_passes(tmp_path: Path) -> None:
@@ -176,7 +187,7 @@ def test_an_apply_at_a_commit_that_changes_no_config_passes(tmp_path: Path) -> N
     report = gate(meta)
 
     assert report.code == 0
-    assert [record.state for record in report.records] == ["OK"]
+    assert [record.state for record in entries(report)] == ["OK"]
 
 
 def test_a_snapshot_of_a_commit_the_checkout_lacks_fails(tmp_path: Path) -> None:
@@ -188,7 +199,7 @@ def test_a_snapshot_of_a_commit_the_checkout_lacks_fails(tmp_path: Path) -> None
     report = gate(meta)
 
     assert report.code == 1
-    [record] = report.records
+    [record] = entries(report)
     assert (record.what, record.state) == ("o/app", "MISSING")
     assert "records config 0123456789ab, which this checkout lacks" in record.text
 
@@ -236,7 +247,7 @@ def test_a_commit_that_changes_no_config_after_the_snapshot_passes(
     report = gate(meta)
 
     assert report.code == 0
-    assert [record.state for record in report.records] == ["OK"]
+    assert [record.state for record in entries(report)] == ["OK"]
 
 
 def test_the_first_org_file_needs_the_snapshot_of_every_entry(tmp_path: Path) -> None:
@@ -249,7 +260,7 @@ def test_the_first_org_file_needs_the_snapshot_of_every_entry(tmp_path: Path) ->
     report = gate(meta)
 
     assert report.code == 1
-    assert [(record.what, record.state) for record in report.records] == [
+    assert [(record.what, record.state) for record in entries(report)] == [
         ("o/meta", "MISSING"),
         ("o/waybill", "MISSING"),
         ("o/lean", "OK"),
@@ -267,12 +278,87 @@ def test_a_settings_file_change_is_a_note(tmp_path: Path) -> None:
     report = gate(meta)
 
     assert report.code == 0
-    [record] = report.records
+    [record] = entries(report)
     assert (record.what, record.state) == ("scripts/repo-settings.conf", "NOTE")
     assert "the org's settings files changed" in record.text
 
 
-def test_a_change_of_the_org_files_approvers_is_a_note(tmp_path: Path) -> None:
+def test_a_change_of_the_org_files_approvers_needs_the_org_s_snapshot(
+    tmp_path: Path,
+) -> None:
+    """
+    Approvers apply to every repository: an apply org writes them, then merges.
+
+    So in a config repository whose org file holds the org section, which
+    ``apply org`` applies.
+    """
+    meta = make_meta(tmp_path, ORG_YML + ORG_SECTION)
+    on_branch(meta)
+    org_file = meta / "org.yml"
+    org_file.write_text(org_file.read_text().replace("[human]", "[human, other]"))
+    commit_all(meta, "feat: a second approver")
+
+    report = gate(meta)
+
+    assert report.code == 1
+    [record] = report.records
+    assert (record.what, record.state) == ("o org", "MISSING")
+    assert "snapshot/org.yml is not part of the pull request" in record.text
+    assert "pandoscope apply org --meta" in record.text
+
+
+def test_a_change_of_the_org_file_passes_with_the_org_s_snapshot(
+    tmp_path: Path,
+) -> None:
+    meta = make_meta(tmp_path, ORG_YML + ORG_SECTION)
+    on_branch(meta)
+    org_file = meta / "org.yml"
+    org_file.write_text(org_file.read_text() + "# A comment changes the file too.\n")
+    config = commit_all(meta, "docs: a comment in the org file")
+    snapshot.write(
+        meta,
+        ORG_SNAPSHOT,
+        {"present": True},
+        {
+            "by": "apply",
+            "config": config,
+            "at": "2026-12-09T10:00:00Z",
+            "login": "principal",
+            "steps": [],
+        },
+    )
+    commit_all(meta, "chore(snapshot): org")
+
+    report = gate(meta)
+
+    assert report.code == 0
+    assert [(record.what, record.state) for record in report.records] == [
+        ("o org", "OK")
+    ]
+
+
+def test_without_an_org_section_a_change_of_the_org_file_needs_no_org_snapshot(
+    tmp_path: Path,
+) -> None:
+    """
+    Finding 3 of the sonnet review of #130: apply org refuses such a config.
+
+    So no snapshot/org.yml can ever come; the config's own reconcilers apply it.
+    """
+    meta = make_meta(tmp_path)
+    on_branch(meta)
+    org_file = meta / "org.yml"
+    org_file.write_text(org_file.read_text() + "# A comment changes the file too.\n")
+    commit_all(meta, "docs: a comment in the org file")
+
+    report = gate(meta)
+
+    assert (report.code, report.records) == (0, [])
+
+
+def test_without_an_org_section_a_change_of_the_approvers_is_a_note(
+    tmp_path: Path,
+) -> None:
     meta = make_meta(tmp_path)
     on_branch(meta)
     org_file = meta / "org.yml"

@@ -8,7 +8,8 @@ pandoscope init repo --meta META [--name NAME] [--kind KIND] [--store STORE]
 
 A wizard for a new member repository of an [org](../../glossary/org.md) whose config runs.
 It writes the repository's entry into `org.yml` at the root of the config checkout, `--meta`.
-It uses the reconcilers' confs under `scripts/` there unchanged.
+What the reconcilers set comes from `org.yml`, or from a config's own confs under `scripts/`
+([The reconcilers](../README.md#the-reconcilers)); `init repo` changes neither.
 It changes nothing on the forge.
 
 ```sh

@@ -168,7 +168,7 @@ def record_board(org: str, url: str | None, run: Run, *, dry_run: bool) -> str:
     """
     Record ``url`` as ``org``'s board in the org variable PROJECT_BOARD_URL.
 
-    Returns what it did, as a line ``org init`` prints:
+    Returns what it did, as one line:
     an equal value is left alone and said so; a dry run says it would set it,
     and ``url`` None under ``dry_run`` is the board a dry run would create.
     The variable is visible to every repository of the org,

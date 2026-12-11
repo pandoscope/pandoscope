@@ -134,26 +134,36 @@ def stamp_first_commit(
     if signer is None:
         run(["git", "commit", "-m", message], checkout)
     else:
-        run(
-            [
-                "git",
-                "-c",
-                f"include.path={signer.config}",
-                "-c",
-                f"user.name={signer.login}",
-                "-c",
-                f"user.email={signer.email}",
-                "commit",
-                "-S",
-                f"--author={signer.identity}",
-                "-m",
-                message,
-            ],
-            checkout,
-        )
-        require_signed(checkout, signer, run)
+        commit_as(checkout, signer, message, run)
     url = f"https://github.com/{owner}/{repo.name}.git"
     run(["git", *GH_CREDENTIAL, "push", url, "main"], checkout)
+
+
+def commit_as(checkout: Path, signer: Signer, message: str, run: Run) -> None:
+    """
+    Commit what is staged in ``checkout`` as ``signer``: author, committer, signature.
+
+    Its git config file gives the key. Raises ValueError, from ``require_signed``,
+    when the commit is not ``signer``'s, signed; and what ``run`` raises.
+    """
+    run(
+        [
+            "git",
+            "-c",
+            f"include.path={signer.config}",
+            "-c",
+            f"user.name={signer.login}",
+            "-c",
+            f"user.email={signer.email}",
+            "commit",
+            "-S",
+            f"--author={signer.identity}",
+            "-m",
+            message,
+        ],
+        checkout,
+    )
+    require_signed(checkout, signer, run)
 
 
 # The files prek reads its hooks from; a stamp with neither has no hooks.
@@ -183,14 +193,14 @@ def check_hooks(checkout: Path, run: Run) -> list[str]:
         ]
     except RuntimeError as error:
         return [
-            *_failed_hooks(str(error)),
+            *failed_hooks(str(error)),
             "not committed: the stamp fails its own hooks"
             " (prek run --all-files, as the template's CI runs them)",
         ]
     return []
 
 
-def _failed_hooks(output: str) -> list[str]:
+def failed_hooks(output: str) -> list[str]:
     """
     The hooks prek's ``output`` reports as failed, one line each with its hook id.
 

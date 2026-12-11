@@ -25,6 +25,8 @@ from pandoscope.org.planfile import (
 )
 
 ORG_FILE = "org.yml"
+# The secrets directory of a config checkout: secret material, never committed.
+SECRETS_DIR = ".secrets"
 # The org's own settings files: meta's reconcilers and their confs.
 SETTINGS_DIR = "scripts/"
 # What a config commit changes: the org file, or the settings files.

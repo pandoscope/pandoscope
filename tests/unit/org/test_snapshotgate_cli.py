@@ -9,7 +9,8 @@ import pytest
 from pandoscope.cli import main
 from pandoscope.org.snapshotgate import default_base
 
-from .metafixture import make_meta
+from .metafixture import ORG_YML, make_meta
+from .orgfake import ORG_SECTION
 from .test_snapshotgate import add_entry, on_branch
 
 
@@ -26,7 +27,8 @@ def test_it_prints_its_first_line_then_a_line_per_record(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("GITHUB_BASE_REF", raising=False)
-    meta = make_meta(tmp_path)
+    # The org section first: the entry added goes to the end of the repositories.
+    meta = make_meta(tmp_path, ORG_SECTION + ORG_YML)
     on_branch(meta)
     add_entry(meta)
 
@@ -39,7 +41,10 @@ def test_it_prints_its_first_line_then_a_line_per_record(
     assert lines[1].startswith(
         "MISSING  o/app: snapshot/app.yml is not part of the pull request"
     )
-    assert len(lines) == 2
+    assert lines[2].startswith(
+        "MISSING  o org: snapshot/org.yml is not part of the pull request"
+    )
+    assert len(lines) == 3
 
 
 def test_refused_input_exits_2_naming_why(

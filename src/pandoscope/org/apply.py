@@ -15,6 +15,7 @@ ready to commit onto the same branch before the pull request merges.
 from __future__ import annotations
 
 import re
+from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
@@ -37,8 +38,9 @@ from pandoscope.org.drift import (
 )
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ConfigCommit, Member, config_commit, uncommitted
-from pandoscope.org.ownreconcile import own_conf, reconcile_step
-from pandoscope.org.reconcile import Exec, require_narrowing
+from pandoscope.org.ownreconcile import reconcile_step
+from pandoscope.org.reconcile import Exec
+from pandoscope.org.reconcilers import Reconcilers, member_reconcilers
 from pandoscope.org.records import VERIFIED, Record, exit_code, from_steps
 from pandoscope.org.reposync import (
     WORKFLOW_SCOPE,
@@ -96,16 +98,19 @@ def apply_repo(
     A plan whose stamp gh's token may not push is refused before any write.
     A plan with a stamp the org's agent cannot author and sign
     (``signer.agent_signer``) is refused the same way, naming what to set up.
+    The reconcilers are those the config runs (``reconcilers.member_reconcilers``):
+    pandoscope's own for a config with an org section, else its own scripts
+    through ``exec_``.
     Raises ValueError, before any forge call, for a config checkout
-    with uncommitted changes, or whose reconcilers do not declare the contract
+    with uncommitted changes, or whose own reconcilers do not declare the contract
     (``reconcile.require_narrowing``); before any write, for a branch that lacks the
     default branch's newest commit; and what the steps raise.
     """
     meta, name, full = member.meta, member.repo.name, member.full
-    _require_committed(meta, git)
+    require_committed(meta, git)
     commit = config_commit(meta, git)
-    conf = own_conf(meta, member.org)
-    require_narrowing(meta)
+    reconcilers = member_reconcilers(member, run, exec_)
+    conf = reconcilers.conf
     pull = config_pull(member, commit, run=run, git=git)
     head = f"{full}: member of {member.org}; applies config {commit.sha} of {meta}"
     if pull.url:
@@ -138,12 +143,12 @@ def apply_repo(
             " in what this run would write; the snapshot now holds what live holds:"
             " review its diff and commit it as the next line says",
         )
-        message = _message(f"{full} as found on live, which drifted", drift)
+        message = snapshot_message(f"{full} as found on live, which drifted", drift)
         agent = as_agent(member.meta, member.agent, run=run, git=git)
-        ready = _ready(
+        done = ready(
             meta, path, message, git, pull, commit, name, at, agent, rerun=True
         )
-        show("refused", [*drift, refused, ready])
+        show("refused", [refused, *drift, done])
         return 1
     written = unread_written(conf, member, live)
     if written:
@@ -154,9 +159,9 @@ def apply_repo(
             "refused before any write: this run writes what it could not read"
             f" ({', '.join(written)}); run apply as a login that may read it",
         )
-        show("refused", [*drift, refused])
+        show("refused", [refused, *drift])
         return 3
-    planned = plan(member, run=run, exec_=exec_, workdir=workdir)
+    planned = plan(member, reconcilers, run=run, workdir=workdir)
     shown = [*drift, *from_steps(full, planned, planned=True)]
     changes = any(record.state == "CHANGE" for record in shown)
     if any(record.state == "FAILED" for record in shown):
@@ -175,11 +180,13 @@ def apply_repo(
             "refused before any write: the token gh uses lacks the workflow scope"
             f" the stamp's push needs; run {WORKFLOW_SCOPE}, then apply again",
         )
-        show("refused", [*shown, refused])
+        show("refused", [refused])
+        show("plan", shown)
         return 1
-    unsigned = _unsigned(member, planned, run=run, git=git)
-    if unsigned is not None:
-        show("refused", [*shown, unsigned])
+    refusal = unsigned(member, planned, run=run, git=git)
+    if refusal is not None:
+        show("refused", [refusal])
+        show("plan", shown)
         return 1
     why, red = unchecked(pull, commit.sha, run=run) if changes else (None, [])
     if why and not (force and red):
@@ -210,21 +217,18 @@ def apply_repo(
             taken = {"by": "apply", "config": commit.sha, "at": at, "login": login}
             steps = [f"{report.step} {report.state}" for report in planned]
             path = snapshot.write(meta, name, live, {**taken, "steps": steps})
-            message = _message(f"{full} after apply of config {commit.sha[:12]}", drift)
+            message = snapshot_message(
+                f"{full} after apply of config {commit.sha[:12]}", drift
+            )
             agent = as_agent(member.meta, member.agent, run=run, git=git)
-            ready = _ready(meta, path, message, git, pull, commit, name, at, agent)
-            show("snapshot", [ready])
-            shown = [*shown, ready]
+            done = ready(meta, path, message, git, pull, commit, name, at, agent)
+            show("snapshot", [done])
+            shown = [*shown, done]
         return exit_code(VERIFIED, shown)
     # Read before the writes, so the only read after them is the snapshot's.
     agent = as_agent(member.meta, member.agent, run=run, git=git)
-    reports = _apply(
-        member,
-        run=run,
-        git=git,
-        exec_=exec_,
-        stamp=stamp,
-        workdir=workdir,
+    reports = apply_steps(
+        member, reconcilers, run=run, git=git, stamp=stamp, workdir=workdir
     )
     result = from_steps(full, reports, planned=False)
     # Second-round findings 1 and 8: the snapshot of what it acted on,
@@ -237,17 +241,19 @@ def apply_repo(
         text = f"not taken, the read of live after the run failed: {reason}"
         show("result", [*result, Record(f"{full} snapshot", "FAILED", text)])
         return 1
-    result = [*unread_records(member, after), *_untaken(result, after, name)]
+    result = [*unread_records(member, after), *untaken(result, after, name)]
     steps = [f"{report.step} {report.state}" for report in reports]
     taken = {"by": "apply", "config": commit.sha, "at": at, "login": login}
     path = snapshot.write(meta, name, after, {**taken, "steps": steps})
-    message = _message(f"{full} after apply of config {commit.sha[:12]}", result)
-    result = [*result, _ready_onto(meta, path, message, git, pull, agent)]
+    message = snapshot_message(
+        f"{full} after apply of config {commit.sha[:12]}", result
+    )
+    result = [*result, ready_onto(meta, path, message, git, pull, agent)]
     show("result", result)
     return exit_code(VERIFIED, result)
 
 
-def _unsigned(
+def unsigned(
     member: Member, planned: list[StepReport], *, run: Run, git: Run
 ) -> Record | None:
     """
@@ -268,22 +274,31 @@ def _unsigned(
     return None
 
 
-def _apply(
+def apply_steps(
     member: Member,
+    reconcilers: Reconcilers,
     *,
     run: Run,
     git: Run,
-    exec_: Exec,
     stamp: Stamp,
     workdir: Path,
+    stamp_only: bool = False,
 ) -> list[StepReport]:
     """
     Run the per-repo steps for ``member``, writing to live; return their reports.
 
     The stamp is made at the entry's template ref (``Repo.stamp_ref``).
     A stamp is authored and signed by the org's agent (``signer.agent_signer``).
+    ``reconcilers`` reconcile it. ``stamp_only`` stops after the
+    first commit: the bootstrap commits the config into meta before its reconcile.
     """
-    conf = own_conf(member.meta, member.org)
+    reconcile = reconcile_step(
+        member.org,
+        reconcilers.conf,
+        reconcilers.reconcile,
+        dry_run=False,
+        limited=lambda entry: plan_settings(member.org, entry, run),
+    )
     return repo_steps(
         member.org,
         member.repo,
@@ -291,20 +306,15 @@ def _apply(
         run=run,
         stamp=stamp,
         template_ref=member.repo.stamp_ref,
-        reconcile=reconcile_step(
-            member.org,
-            member.meta,
-            conf,
-            dry_run=False,
-            exec_=exec_,
-            limited=lambda entry: plan_settings(member.org, entry, run),
-        ),
-        check=lambda entry: check_repo(member.org, entry, member.agent, run),
+        reconcile=None if stamp_only else reconcile,
+        check=None
+        if stamp_only
+        else lambda entry: check_repo(member.org, entry, member.agent, run),
         signer=lambda: agent_signer(member.meta, member.agent, run=run, git=git),
     )
 
 
-def _untaken(records: list[Record], after: dict[str, Any], name: str) -> list[Record]:
+def untaken(records: list[Record], after: dict[str, Any], name: str) -> list[Record]:
     """
     Return ``records``; a fixed setting live does not hold after the run is DRIFT.
 
@@ -335,14 +345,29 @@ def _untaken(records: list[Record], after: dict[str, Any], name: str) -> list[Re
     return out
 
 
-def _message(subject: str, records: list[Record]) -> str:
-    """The snapshot commit's message: its subject, then one line per record."""
-    lines = [f"  {record.state} {record.what}: {record.text}" for record in records]
+def snapshot_message(subject: str, records: list[Record]) -> str:
+    """
+    The snapshot commit's message: its subject, its records counted, their subjects.
+
+    The records are counted by state, then each record's state and subject
+    stands on a line, once.
+
+    No record's text: a text may name a local path (the secrets directory,
+    a key's path), and a commit message holds nothing of the owner's machine;
+    the template's commit hook refused the first real run's snapshot message
+    for it (finding 4 of the second real run of #96).
+    """
+    head = f"chore(snapshot): {subject}\n"
+    if not records:
+        return head
+    counts = Counter(record.state for record in records)
+    counted = ", ".join(f"{count} {state}" for state, count in counts.items())
+    lines = dict.fromkeys(f"  {record.state} {record.what}" for record in records)
     body = "\n".join(lines)
-    return f"chore(snapshot): {subject}\n\n{body}\n"
+    return f"{head}\n{counted}\n\n{body}\n"
 
 
-def _require_committed(meta: Path, git: Run) -> None:
+def require_committed(meta: Path, git: Run) -> None:
     """
     Refuse a config checkout with uncommitted changes, before any forge call.
 
@@ -384,7 +409,7 @@ def _prepare(meta: Path, path: Path, message: str, git: Run) -> tuple[Path, Path
     return file, path.relative_to(meta)
 
 
-def _ready(
+def ready(
     meta: Path,
     path: Path,
     message: str,
@@ -407,11 +432,11 @@ def _ready(
     """
     if pull.url or not commit.on_default:
         then = "then run apply again" if rerun else None
-        return _ready_onto(meta, path, message, git, pull, agent, then)
+        return ready_onto(meta, path, message, git, pull, agent, then)
     return _ready_alone(meta, path, message, git, name, at, agent)
 
 
-def _ready_onto(
+def ready_onto(
     meta: Path,
     path: Path,
     message: str,

@@ -4,8 +4,10 @@
 pandoscope apply repo NAME --meta META [--json] [--force] [--workdir DIR]
 ```
 
-The only command that writes to the forge.
+One of the two commands that write to the forge, with [`apply org`](apply-org.md).
 The owner runs it at a terminal, from the branch of the config pull request, before the merge.
+A terminal is a standard input that is one; the output may go through a pipe such as `tee`.
+`apply org` runs the same steps for every repository of an [org](../../glossary/org.md).
 
 ## What `apply` does, in order
 
@@ -29,11 +31,15 @@ The owner runs it at a terminal, from the branch of the config pull request, bef
    - `GIT_AUTHOR_*` or `GIT_COMMITTER_*` in the environment would name someone else.
 
    Each refusal names what to set up.
-   The command shows the plan, then the refusal, and exits 1, with or without a terminal.
+   The command shows the refusal, then the plan it refuses, and exits 1, with or without a terminal.
 8. It writes nothing until the pull request's head is the config checked out,
    every check on that head is green,
    and every check suite of GitHub Actions on that head has completed.
-   Each check run and each status counts, several of one name too.
+   Each check and each status counts, several of one name too.
+   A check that ran again on the head counts by its newest run: a rerun, or a run after an edit of the pull request,
+   replaces the one before it. A check is a name of one app, and for GitHub Actions of one workflow on one event,
+   so two workflows, two events or two apps that name a check alike are two checks, and each counts.
+   A status counts by its newest, as the forge's combined status gives it.
    Three checks turn green only after `apply`, so they are left out:
    - `pandoscope snapshot`, the snapshot gate;
    - `merge approval`, since an approver approves the pull request after `apply`;
@@ -54,9 +60,14 @@ The owner runs it at a terminal, from the branch of the config pull request, bef
     The **stamp** passes its own hooks first.
     A **stamp** without a hook configuration has no hooks to pass.
     The commit is pushed only when it carries the agent's name and a signature.
-12. It reconciles the repository with meta's own scripts, confs and secrets directory,
-    narrowed with `SYNC_REPOS=only:<name>`.
-    It sets a secret that is missing, and leaves one that exists alone.
+12. It reconciles the repository, narrowed to it ([The reconcilers](../README.md#the-reconcilers)):
+    with `pandoscope`'s own reconcilers on what `org.yml` declares, or, for a config without `org_settings`,
+    with its own scripts and confs, narrowed with `SYNC_REPOS=only:<name>`.
+    Either reads secret material from the config's secrets directory.
+    It sets a secret that is missing.
+    With `pandoscope`'s own reconcilers, it replaces one that exists where its file is newer than the forge's secret,
+    as the plan's `CHANGE` line said, and leaves it alone otherwise;
+    a config's own scripts leave every secret that exists alone.
 13. After the reconcile, it compares the forge with every setting that a reconciler reported fixed.
     A setting that the forge did not take is `DRIFT`, not done.
 14. It checks the repository.

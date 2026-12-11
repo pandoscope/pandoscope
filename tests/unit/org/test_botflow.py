@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import email.message
-import getpass
 import html
 import inspect
 import json
@@ -13,8 +12,8 @@ from pathlib import Path
 
 import pytest
 
-from pandoscope.cli import build_parser
-from pandoscope.org.command import run_org_release_bot
+from pandoscope.org import orgverbs
+from pandoscope.org.botflow import create_release_bot
 from pandoscope.org.releasebot import KEY_FILE, RECORD_FILE
 
 from .fakes import FakeFetch
@@ -104,28 +103,25 @@ class Flow:
         return parsed
 
 
-def bot_args(meta: Path, *extra: str) -> object:
-    return build_parser().parse_args(
-        ["org", "release-bot", "o", "--meta", str(meta), *extra]
-    )
-
-
 def go(flow: Flow, meta: Path, *extra: str) -> int:
-    return run_org_release_bot(
-        bot_args(meta, *extra),  # type: ignore[arg-type]
+    """Run the flow as apply org does; ``--name`` and ``--secrets`` stand in."""
+    given = dict(zip(extra[::2], extra[1::2], strict=True))
+    create_release_bot(
+        "o",
+        given.get("--name", "o-release-bot"),
+        Path(given.get("--secrets", meta / ".secrets")),
         fetch=flow.fetch,
         browse=flow.browse,
         ask=flow.ask,
     )
+    return 0
 
 
 def test_the_pasted_redirect_is_exchanged_and_the_key_kept(tmp_path: Path) -> None:
     flow = Flow()
     assert go(flow, tmp_path) == 0
     assert flow.fetch.calls == [PROBE, LOOKUP, CONVERT]
-    assert (tmp_path / ".secrets" / "orgs" / "o" / KEY_FILE).read_text() == CONVERSION[
-        "pem"
-    ]
+    assert (tmp_path / ".secrets" / KEY_FILE).read_text() == CONVERSION["pem"]
     assert flow.manifest()["redirect_url"] == APPS
     assert len(flow.prompts) == 1
 
@@ -151,7 +147,7 @@ def test_three_wrong_pastes_end_the_flow_and_point_at_the_orgs_apps(
     with pytest.raises(ValueError, match="redirect"):
         go(flow, tmp_path)
     assert flow.fetch.calls == [PROBE, LOOKUP]
-    assert APPS in capsys.readouterr().out
+    assert APPS in capsys.readouterr().err
     assert flow.page_path is not None
     assert not flow.page_path.parent.exists()
 
@@ -161,12 +157,11 @@ def test_the_flow_creates_the_app_and_keeps_its_key_in_the_orgs_secrets(
 ) -> None:
     flow = Flow()
     assert go(flow, tmp_path) == 0
-    secrets = tmp_path / ".secrets" / "orgs" / "o"
+    secrets = tmp_path / ".secrets"
     assert (secrets / KEY_FILE).read_text() == CONVERSION["pem"]
     assert json.loads((secrets / RECORD_FILE).read_text())["client_id"] == "Iv23abc"
-    out = capsys.readouterr().out
-    assert "Iv23abc" in out
-    assert "https://github.com/apps/o-release-bot/installations/new" in out
+    assert flow.opened[-1] == "https://github.com/apps/o-release-bot/installations/new"
+    out = capsys.readouterr().err
     assert "synthetic key material" not in out
     assert "not-kept" not in out
 
@@ -228,7 +223,7 @@ def test_an_app_that_is_not_the_one_asked_for_is_refused_and_nothing_kept(
     flow.fetch.answers[CONVERT] = (json.dumps({**CONVERSION, **change})).encode()
     with pytest.raises(ValueError, match=named):
         go(flow, tmp_path)
-    secrets = tmp_path / ".secrets" / "orgs" / "o"
+    secrets = tmp_path / ".secrets"
     assert not (secrets / KEY_FILE).exists()
     assert not (secrets / RECORD_FILE).exists()
     assert len(flow.opened) == 1
@@ -237,7 +232,7 @@ def test_an_app_that_is_not_the_one_asked_for_is_refused_and_nothing_kept(
 def test_a_seeded_directory_with_an_empty_key_placeholder_is_filled(
     tmp_path: Path,
 ) -> None:
-    secrets = tmp_path / ".secrets" / "orgs" / "o"
+    secrets = tmp_path / ".secrets"
     secrets.mkdir(parents=True)
     (secrets / KEY_FILE).write_text("")
     flow = Flow()
@@ -254,7 +249,7 @@ def test_a_refused_conversion_shows_no_key_material(
     ).encode()
     with pytest.raises(ValueError) as error:
         go(flow, tmp_path)
-    shown = str(error.value) + capsys.readouterr().out
+    shown = str(error.value) + capsys.readouterr().err
     assert "synthetic key material" not in shown
     assert "not-kept" not in shown
 
@@ -272,11 +267,12 @@ def test_odd_org_or_name_is_refused_before_the_flow(
     tmp_path: Path, org: str, extra: tuple[str, ...], named: str
 ) -> None:
     flow = Flow()
-    args = build_parser().parse_args(
-        ["org", "release-bot", org, "--meta", str(tmp_path), *extra]
-    )
+    given = dict(zip(extra[::2], extra[1::2], strict=True))
+    name = given.get("--name", "o-release-bot")
     with pytest.raises(ValueError, match=named):
-        run_org_release_bot(args, fetch=flow.fetch, browse=flow.browse, ask=flow.ask)
+        create_release_bot(
+            org, name, tmp_path, fetch=flow.fetch, browse=flow.browse, ask=flow.ask
+        )
     assert flow.prompts == []
     assert flow.opened == []
 
@@ -286,7 +282,7 @@ def test_before_the_browser_opens_the_owner_learns_what_github_must_show(
 ) -> None:
     flow = Flow()
     told: list[str] = []
-    flow.on_browse = lambda: told.append(capsys.readouterr().out) if not told else None
+    flow.on_browse = lambda: told.append(capsys.readouterr().err) if not told else None
     go(flow, tmp_path)
     before = told[0]
     assert "o-release-bot" in before
@@ -296,10 +292,8 @@ def test_before_the_browser_opens_the_owner_learns_what_github_must_show(
 
 
 def test_the_paste_is_read_without_echo() -> None:
-    assert (
-        inspect.signature(run_org_release_bot).parameters["ask"].default
-        is getpass.getpass
-    )
+    assert "ask=_paste" in inspect.getsource(orgverbs._browser_bot)
+    assert "return getpass.getpass(prompt)" in inspect.getsource(orgverbs._paste)
 
 
 def test_a_stray_file_in_the_page_directory_does_not_lose_the_code(
@@ -342,16 +336,14 @@ def test_an_app_whose_slug_is_not_its_names_is_refused_and_not_installed(
     with pytest.raises(ValueError, match="slug"):
         go(flow, tmp_path)
     assert len(flow.opened) == 1
-    assert not (tmp_path / ".secrets" / "orgs" / "o" / KEY_FILE).exists()
+    assert not (tmp_path / ".secrets" / KEY_FILE).exists()
 
 
 def test_the_code_reaches_no_command_line(tmp_path: Path) -> None:
     flow = Flow()
     assert go(flow, tmp_path) == 0
     assert flow.fetch.calls == [PROBE, LOOKUP, CONVERT]
-    assert (tmp_path / ".secrets" / "orgs" / "o" / KEY_FILE).read_text() == CONVERSION[
-        "pem"
-    ]
+    assert (tmp_path / ".secrets" / KEY_FILE).read_text() == CONVERSION["pem"]
 
 
 def test_an_unreachable_github_api_stops_the_flow_before_the_browser(
@@ -370,5 +362,18 @@ def test_a_name_whose_slug_github_might_spell_differently_is_refused(
 ) -> None:
     flow = Flow()
     with pytest.raises(ValueError, match="name"):
-        go(flow, tmp_path, f"--name={name}")
+        go(flow, tmp_path, "--name", name)
     assert flow.opened == []
+
+
+def test_the_flows_lines_go_to_stderr_so_stdout_holds_only_records(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 5 of the sonnet review of #130: ``--json`` is one record per line."""
+    flow = Flow()
+    flow.pastes = [APPS + "?code=abc123&state=forged", REDIRECTED]
+    assert go(flow, tmp_path) == 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Opening " in captured.err
+    assert "That is not the address" in captured.err

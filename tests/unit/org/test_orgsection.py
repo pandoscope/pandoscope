@@ -1,4 +1,4 @@
-"""The org section of org.yml and the confs generated from it (#96)."""
+"""The org section of org.yml and what the reconcilers declare from it (#96)."""
 
 from __future__ import annotations
 
@@ -7,8 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from pandoscope.org.orgconf import read_org_conf
-from pandoscope.org.orgconfs import credentials_conf, render_confs, write_confs
+from pandoscope.org.orgconf import OrgConf
 from pandoscope.org.orgsection import (
     MERGE_BOT,
     RULESETS,
@@ -24,8 +23,9 @@ from pandoscope.org.orgsection import (
 )
 from pandoscope.org.plan import default_plan
 from pandoscope.org.planfile import read_plan, read_section
+from pandoscope.org.syncdecl import declared
 
-from .metafixture import ORG_YML, make_meta
+from .metafixture import ORG_YML
 from .orgfake import ORG_SECTION
 
 PLAN = default_plan("o", project="lean", description="A trial.", approvers=["human"])
@@ -139,66 +139,44 @@ def full_section(protection: str = RULESETS) -> OrgSection:
     )
 
 
-def test_the_credentials_conf_is_generated_from_the_section_alone() -> None:
-    conf = credentials_conf("o", full_section())
-
-    assert 'ORG="o"' in conf
-    assert 'MANAGED_APPS=(\n    "o-release-bot"\n)' in conf
-    assert '"var|RELEASE_BOT_CLIENT_ID|all|Iv23abc"' in conf
-    assert '"var|PROJECT_BOARD_URL|all|https://github.com/orgs/o/projects/1"' in conf
-    assert '"secret|RELEASE_BOT_PRIVATE_KEY|all|RELEASE_BOT_PRIVATE_KEY.pem"' in conf
-    assert '"secret|LABELS_TOKEN|all|LABELS_TOKEN"' in conf
-
-
-def test_without_the_app_and_the_board_the_conf_names_neither() -> None:
-    bare = OrgSection("free", MERGE_BOT, Board("o"), ReleaseBot("o-release-bot"))
-
-    conf = credentials_conf("o", bare)
-
-    assert "MANAGED_APPS=(\n)" in conf
-    assert "RELEASE_BOT" not in conf
-    assert "PROJECT_BOARD_URL" not in conf
-
-
-def test_rulesets_that_protect_main_are_kept_only_for_protection_rulesets(
-    tmp_path: Path,
-) -> None:
-    meta = make_meta(tmp_path)
-
-    kept = render_confs("o", full_section(RULESETS), PLAN, meta)["repo-rulesets.conf"]
-    dropped = render_confs("o", full_section(MERGE_BOT), PLAN, meta)[
-        "repo-rulesets.conf"
-    ]
-
-    assert "protect-main.json" in kept
-    assert "protect-main.json" not in dropped
-    assert "require-ci-ok.json" not in dropped
-    assert '"verified-signatures.json|all"' in dropped
-    assert "except:session-memory,waybill" in kept
-
-
-def test_confs_go_where_they_are_written_and_read_back(tmp_path: Path) -> None:
-    meta = make_meta(tmp_path / "config")
-    out = tmp_path / "generated"
-
-    conf, env = write_confs(out, render_confs("o", full_section(), PLAN, meta), meta)
+def test_the_reconcilers_declare_the_sections_credentials_and_the_derived_ones() -> (
+    None
+):
+    conf = declared("o", full_section(), PLAN)
 
     assert conf.org == "o"
     assert conf.apps == ["o-release-bot"]
-    assert env["SYNC_CREDENTIALS_CONF"] == str(out / "scripts/actions-credentials.conf")
-    assert env["SYNC_CREDENTIALS_SECRETS_DIR"] == str(meta / ".secrets")
-    assert env["SYNC_SETTINGS_STATE_DIR"].startswith(str(out))
-
-
-def test_a_checkout_without_confs_gets_empty_ones(tmp_path: Path) -> None:
-    confs = render_confs("o", full_section(), PLAN, tmp_path)
-    write_confs(tmp_path / "out", confs, tmp_path)
-
-    conf = read_org_conf(tmp_path / "out")
-    assert [rule.kind for rule in conf.rules] == [
-        "var",
-        "var",
-        "var",
-        "secret",
-        "secret",
+    entries = [rule.entry for rule in conf.rules if rule.kind in ("var", "secret")]
+    assert entries == [
+        "var|RELEASE_BOT_CLIENT_ID|all|Iv23abc",
+        "var|PROJECT_BOARD_URL|all|https://github.com/orgs/o/projects/1",
+        "var|LABELS_SYNC_ENABLED|all|true",
+        "secret|RELEASE_BOT_PRIVATE_KEY|all|RELEASE_BOT_PRIVATE_KEY.pem",
+        "secret|LABELS_TOKEN|all|LABELS_TOKEN",
     ]
+
+
+def test_without_the_app_and_the_board_the_reconcilers_declare_neither() -> None:
+    bare = OrgSection("free", MERGE_BOT, Board("o"), ReleaseBot("o-release-bot"))
+
+    conf = declared("o", bare, PLAN)
+
+    assert conf.apps == []
+    names = " ".join(rule.name for rule in conf.rules)
+    assert "RELEASE_BOT" not in names
+    assert "PROJECT_BOARD_URL" not in names
+
+
+def test_rulesets_that_protect_main_are_declared_only_for_protection_rulesets() -> None:
+    kept = declared("o", full_section(RULESETS), PLAN)
+    dropped = declared("o", full_section(MERGE_BOT), PLAN)
+
+    def scopes(conf: OrgConf) -> dict[str, str]:
+        return {rule.name: rule.scope for rule in conf.rules if rule.kind == "ruleset"}
+
+    assert scopes(kept)["protect-main"] == "except:session-memory,waybill"
+    assert scopes(kept)["require-ci-ok"] == "except:session-memory,waybill"
+    assert scopes(dropped) == {
+        "verified-signatures": "all",
+        "protect-release-tags": "all",
+    }
