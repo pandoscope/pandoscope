@@ -29,7 +29,10 @@ without it, `apply org` refuses before any write.
 1. From a checkout, it refuses uncommitted changes and a branch that lacks the newest commit of the default branch,
    then prints the config commit it applies, the branch and its pull request.
    On the bootstrap it says so on this line instead.
-2. It reads the **org** and each repository as [`status org`](status-org.md) does,
+2. It reads the **org** and prints the line that names its forge plan,
+   the recorded protection of `main` with the plan it was chosen for, and the config,
+   as [`status org`](status-org.md)'s second line does, before any refusal.
+   It reads each repository as `status org` does,
    reconciled dry by `pandoscope`'s own reconcilers on what `org.yml` declares.
 3. It refuses, before any write, on [drift](../README.md#drift) anywhere in the **org**:
    of the **org** from `snapshot/org.yml`, or of any repository from `snapshot/<repo>.yml`,

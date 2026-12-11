@@ -53,6 +53,7 @@ from pandoscope.org.orgstatus import (
     first_run,
     org_drift,
     org_records,
+    plan_line,
     stamped_by,
 )
 from pandoscope.org.orgwritten import write_all
@@ -79,6 +80,7 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     org, run, meta = config.org, account.run, config.meta
     source = _source(config, account, tools)
     live = orgsnapshot.take(org, run)
+    tools.show(plan_line(config, live), [])
     org_recs = org_records(config, live, account.login)
     if creates_board(config, org_recs):
         require_scopes(account, BOARD_SCOPES, "apply org")

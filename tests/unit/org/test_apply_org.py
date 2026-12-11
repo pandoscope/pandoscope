@@ -184,11 +184,11 @@ def test_a_refusal_s_reason_stands_under_the_first_lines_before_the_plan(
     code, lines = apply(meta, forge, capsys)
 
     assert code == 1
-    assert lines[2] == "refused:"
-    assert lines[3].startswith("o: refused before any write: apply signs")
-    assert "agent.gitconfig is missing" in lines[3]
-    assert lines[4] == "plan:"
-    assert any(line.startswith("CHANGE   o/meta exists") for line in lines[5:])
+    assert lines[3] == "refused:"
+    assert lines[4].startswith("o: refused before any write: apply signs")
+    assert "agent.gitconfig is missing" in lines[4]
+    assert lines[5] == "plan:"
+    assert any(line.startswith("CHANGE   o/meta exists") for line in lines[6:])
     assert forge.writes() == []
 
 
@@ -356,10 +356,10 @@ def test_red_checks_refuse_first_and_name_no_force(
     code, lines = apply(meta, forge, capsys)
 
     assert code == 1
-    assert lines[2] == "refused:"
-    assert lines[3].startswith("APPROVAL o: not every check on the head")
-    assert "lint (failure)" in lines[3]
-    assert lines[4] == "plan:"
+    assert lines[3] == "refused:"
+    assert lines[4].startswith("APPROVAL o: not every check on the head")
+    assert "lint (failure)" in lines[4]
+    assert lines[5] == "plan:"
     assert all("--force" not in line for line in lines)
     assert forge.writes() == []
 
@@ -375,11 +375,11 @@ def test_a_branch_without_a_pull_request_is_refused_first(
     code, lines = apply(meta, forge, capsys)
 
     assert code == 1
-    assert lines[2] == "refused:"
-    assert lines[3].startswith(
+    assert lines[3] == "refused:"
+    assert lines[4].startswith(
         "APPROVAL o: no open pull request of o/meta for branch config-lean"
     )
-    assert lines[4] == "plan:"
+    assert lines[5] == "plan:"
     assert forge.writes() == []
 
 
@@ -464,7 +464,7 @@ def test_once_a_snapshot_is_committed_main_takes_the_normal_path(
 
     assert code == 1
     assert lines[1].startswith("o: applies config ")
-    assert lines[3].startswith(
+    assert lines[4].startswith(
         "APPROVAL o: no open pull request of o/meta for branch main"
     )
     assert forge.writes() == []
@@ -484,3 +484,21 @@ def test_a_run_that_creates_the_board_needs_the_project_scope_before_any_write(
 
     assert bot.writes_before is None
     assert forge.writes() == []
+
+
+def test_the_first_lines_name_the_orgs_plan_and_protection_also_on_a_refusal(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 6 of the sonnet review of #130: no line of apply org named the plan."""
+    meta, forge = fresh(tmp_path)
+    ready(meta)
+    (meta / ".secrets" / "agent.gitconfig").unlink()
+
+    code, lines = apply(meta, forge, capsys)
+
+    assert code == 1
+    assert lines[2] == (
+        f"o: plan free; protection merge-bot (chosen for plan free); config {meta}"
+        " (not committed yet)"
+    )
+    assert lines[3] == "refused:"

@@ -377,18 +377,27 @@ def _managed(section: OrgSection, difference: Difference) -> bool:
     return difference.section == "apps"
 
 
+def plan_line(config: OrgConfig, live: dict[str, Any]) -> str:
+    """
+    Return the line that names the org's plan and the recorded protection of main.
+
+    ``status org`` and ``apply org`` both show it among their first lines
+    (ruling 5 of #96); the plan is the one ``live`` read from the forge.
+    """
+    plan = live.get("plan")
+    said = plan if isinstance(plan, str) else "not named"
+    where = "not committed yet" if not config.in_git else "committed"
+    return (
+        f"{config.org}: plan {said}; protection {config.section.protection}"
+        f" (chosen for plan {config.section.plan}); config {config.meta} ({where})"
+    )
+
+
 def _graded(
     config: OrgConfig, live: dict[str, Any], records: list[Record], not_read: list[str]
 ) -> Report:
     """Grade ``records``: verified, or not verified naming what was not read."""
-    org = config.org
-    plan = live.get("plan")
-    said = plan if isinstance(plan, str) else "not named"
-    where = "not committed yet" if not config.in_git else "committed"
-    head = (
-        f"{org}: plan {said}; protection {config.section.protection}"
-        f" (chosen for plan {config.section.plan}); config {config.meta} ({where})"
-    )
+    head = plan_line(config, live)
     if not_read:
         return Report(
             NOT_VERIFIED,
