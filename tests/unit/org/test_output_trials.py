@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+import argparse
+import sys
+
+import pytest
+
+from pandoscope import cli
 from pandoscope.org.records import from_steps
 from pandoscope.org.reposync import StepReport
 
@@ -50,3 +56,43 @@ def test_the_plan_of_a_repository_not_created_yet_says_up_to_what_it_sets() -> N
         "would set up to 2 settings and 1 variable",
         "would set up to 1 setting",
     ]
+
+
+class Piped:
+    """A stream into ``said``: buffered as a pipe buffers stdout, or not at all."""
+
+    def __init__(self, said: list[str], *, buffered: bool) -> None:
+        self.said, self.buffered, self.held = said, buffered, ""
+
+    def write(self, text: str) -> int:
+        self.held += text
+        if not self.buffered:
+            self.flush()
+        return len(text)
+
+    def flush(self) -> None:
+        if self.held:
+            self.said.append(self.held)
+        self.held = ""
+
+
+@pytest.mark.xfail(strict=True, reason="red: #137 finding 6")
+def test_an_error_follows_what_stdout_said_before_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Finding 6 of #137: with stdout piped, "error:" stood before "acting as"."""
+    said: list[str] = []
+    monkeypatch.setattr(sys, "stdout", Piped(said, buffered=True))
+    monkeypatch.setattr(sys, "stderr", Piped(said, buffered=False))
+
+    def fails(_: argparse.Namespace) -> int:
+        print("acting as principal (gh)")
+        msg = "gh api orgs/o: HTTP 502"
+        raise RuntimeError(msg)
+
+    monkeypatch.setattr(cli, "run_verb", fails)
+
+    code = cli.main(["status", "org", "--meta", "meta"])
+
+    assert code == 3
+    assert "".join(said) == "acting as principal (gh)\nerror: gh api orgs/o: HTTP 502\n"
