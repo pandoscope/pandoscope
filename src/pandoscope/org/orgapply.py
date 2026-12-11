@@ -39,6 +39,13 @@ from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, config_commit
 from pandoscope.org.orgagent import membership, membership_state
 from pandoscope.org.orgfold import fold
+from pandoscope.org.orgpatch import (
+    choose,
+    require_only_snapshots,
+    require_selectable,
+    smaller,
+    unstage,
+)
 from pandoscope.org.orgrun import (
     RepoPlan,
     Source,
@@ -65,9 +72,14 @@ from pandoscope.org.snapshotflow import WORKFLOW, check_record, tool_pin
 from pandoscope.org.status import plan, planned_records, repo_drift
 
 
-def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
+def apply_org(
+    config: OrgConfig, account: Acting, tools: Tools, mode: str | None = None
+) -> int:
     """
     Bring the org of ``config`` to it on the forge, acting as ``account``.
+
+    ``mode`` ``patch`` or ``staged`` applies only the part of the plan staged
+    in the snapshots (#138); None applies the whole plan.
 
     Returns the exit code (``records.exit_code``). ``tools.show`` receives each
     phase as it is ready; ``tools.ask`` None means no terminal, and a plan with
@@ -78,7 +90,9 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     token that lacks the ``project`` scope; and what the steps raise.
     """
     org, run, meta = config.org, account.run, config.meta
-    source = _source(config, account, tools)
+    if mode is not None:
+        require_selectable(config, tools.git, mode)
+    source = _source(config, account, tools, chosen=mode is not None)
     live = orgsnapshot.take(org, run)
     tools.show(plan_line(config, live), [])
     org_recs = org_records(config, live, account.login)
@@ -147,6 +161,15 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
         )
         tools.show("plan", [*shown, Record(org, "APPROVAL", text)])
         return 1
+    selection = None
+    if changes and mode is not None:
+        plan_of = (org_recs, repos, reconcilers.conf)
+        picked = choose(config, account, tools, source, plan_of, at, mode)
+        if isinstance(picked, int):
+            return picked
+        selection = picked
+        every = [*org_recs, *drift, *(r for item in repos for r in item.records)]
+        shown = fold(org, smaller(org, every, selection))
     tools.show("plan", shown)
     if changes and tools.ask is not None:
         tools.show("summary", summary(org, shown))
@@ -157,8 +180,14 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     if not changes and not first:
         return exit_code(VERIFIED, shown)
     agent = as_agent(meta, config.agent, run=run, git=tools.git)
-    result, steps = write_all(config, account, tools, source, org_recs, repos, refusal)
-    result += snapshots(config, account, tools, source, at, steps, result, agent)
+    result, steps = write_all(
+        config, account, tools, source, org_recs, repos, refusal, selection
+    )
+    if selection is not None:
+        unstage(meta, tools.git)
+    result += snapshots(
+        config, account, tools, source, at, steps, result, agent, part=bool(selection)
+    )
     # Finding 6 of the second real run of #96: the result says the plan's
     # limits once, as the plan does, not in every repository's reconcile and check.
     tools.show("result", fold(org, result))
@@ -189,8 +218,14 @@ def creates_board(config: OrgConfig, org_recs: list[Record]) -> bool:
     )
 
 
-def _source(config: OrgConfig, account: Acting, tools: Tools) -> Source:
-    """Show the first line; return the config's commit and pull request, or neither."""
+def _source(
+    config: OrgConfig, account: Acting, tools: Tools, *, chosen: bool = False
+) -> Source:
+    """
+    Show the first line; return the config's commit and pull request, or neither.
+
+    ``chosen`` lets the snapshots hold a selection (``--patch``, ``--staged``).
+    """
     org, meta, run = config.org, config.meta, account.run
     if not config.in_git:
         require_bootstrap(org, config.plan, meta, run, login=account.login)
@@ -205,7 +240,10 @@ def _source(config: OrgConfig, account: Acting, tools: Tools) -> Source:
             [],
         )
         return Source(None, None)
-    require_committed(meta, tools.git)
+    if chosen:
+        require_only_snapshots(meta, tools.git)
+    else:
+        require_committed(meta, tools.git)
     commit = config_commit(meta, tools.git)
     member = member_of(config, CONFIG)
     pull = config_pull(member, commit, run=run, git=tools.git)
