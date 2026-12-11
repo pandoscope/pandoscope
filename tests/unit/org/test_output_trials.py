@@ -5,16 +5,22 @@ from __future__ import annotations
 import argparse
 import re
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
 
 from pandoscope import cli
+from pandoscope.org.orgverbs import run_init_org
 from pandoscope.org.records import Record, from_steps
 from pandoscope.org.reposync import StepReport
 from pandoscope.org.secretsonce import said_once
 
+from .forgefake import LiveRepo
+from .orgfake import OrgForge
 from .test_apply_org import apply, ready
+from .test_init_org import FLAGS
+from .test_init_org import parsed as init_parsed
 from .test_status_org import fresh
 
 
@@ -186,3 +192,49 @@ def test_a_reconcile_whose_only_lines_are_about_empty_secrets_points_at_the_org(
     assert [(r.state, r.text) for r in kept] == [
         ("MANUAL", "its empty secret files are said once, on the o secrets lines")
     ]
+
+
+class Lagging(OrgForge):
+    """A forge whose first read of a grant after it was made still names the old one."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stale: set[tuple[str, str]] = set()
+
+    def __call__(self, cmd: Sequence[str], cwd: Path | None = None) -> str:
+        out = super().__call__(cmd, cwd)
+        if "permission=push" in cmd:
+            _, _, name, _, login = cmd[4].split("/")
+            self.stale.add((name, login))
+        return out
+
+    def permission(self, repo: LiveRepo, login: str) -> str:
+        if (repo.name, login) in self.stale:
+            self.stale.remove((repo.name, login))
+            return self.base_permission
+        return super().permission(repo, login)
+
+
+@pytest.mark.xfail(strict=True, reason="red: #137 finding 1")
+def test_a_check_says_the_write_this_run_granted_where_the_forge_does_not_show_it_yet(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 1 of #137: "MISSING ... it needs write" right after the grant."""
+    meta, forge = tmp_path / "meta", Lagging()
+    assert run_init_org(init_parsed(meta, *FLAGS), run=forge, confirm=lambda: True) == 0
+    ready(meta)
+    forge.base_permission = "read"
+
+    _, lines = apply(meta, forge, capsys)
+
+    result = lines[lines.index("result:") + 1 :]
+    assert not any("it needs write" in line for line in result)
+    assert (
+        "DONE     o/lean check: FIXED helper-bot has read on o/lean:"
+        " write granted in this run"
+    ) in result
+    assert "OK       o/lean check: 3 of 5 points hold; 2 are NOTEs" in result
+    assert (
+        "DONE     o/lean reconcile: collaborators: FIXED   lean helper-bot: read,"
+        " declared write (the org's agent)" in result
+    )
