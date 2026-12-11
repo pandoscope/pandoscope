@@ -2,8 +2,6 @@
 
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / "docs" / "compose.md"
 SECTION = "### The role's subagent types"
@@ -17,12 +15,10 @@ def subagent_section() -> str:
     return " ".join((text[start:] if end == -1 else text[start:end]).split())
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#148")
 def test_the_subagent_section_claims_no_denial_of_an_unlisted_type() -> None:
     assert "the tool gate denies" not in subagent_section()
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#148")
 def test_the_subagent_section_hands_the_denial_to_the_tool_gate_in_meta() -> None:
     # The page names no ticket (test_implement), so it names the place:
     # meta's tool gate, which pandoscope/meta#251 builds.
