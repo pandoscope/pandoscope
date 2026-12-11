@@ -11,7 +11,13 @@ The plan's records name the changes: an org-level CHANGE of the board, the
 release bot, a variable or a secret; a repository the run creates and its stamp;
 and each line of a reconcile that would fix something, as the reconcilers word
 it (``fix_key``). Of a repository the run creates, the reconcile's plan names
-what it will set (``ownreconcile.needs``), and that is its projection.
+what it will set (``ownreconcile.needs``), and that is its projection, with the
+secrets it will set: the plan names their files once, for the org, so they come
+from the confs and the files under ``.secrets``.
+
+A secret the run sets reads ``updated_at: set by this run`` (``PENDING``): its
+update time is the forge's, unknown before the run. The reader takes that value
+as the change planned (``orgstaged``).
 """
 
 from __future__ import annotations
@@ -22,8 +28,10 @@ from dataclasses import dataclass
 from typing import Any
 
 from pandoscope.org import orgsnapshot, snapshot
-from pandoscope.org.orgconf import OrgConf
+from pandoscope.org.member import SECRETS_DIR
+from pandoscope.org.orgconf import OrgConf, rules_for
 from pandoscope.org.orgrun import RepoPlan
+from pandoscope.org.orgsecrets import file_state
 from pandoscope.org.orgstatus import OrgConfig
 from pandoscope.org.records import Record
 from pandoscope.org.rulesetbodies import BODIES
@@ -134,6 +142,8 @@ def _repo_changes(item: RepoPlan, conf: OrgConf) -> list[Change]:
             found.append(stamp)
         if report.step != "reconcile":
             continue
+        if created:
+            found += _will_set_secrets(item, found[0].sources, conf)
         for line in report.lines:
             if created:
                 found += _will_set(name, line, found[0].sources)
@@ -166,6 +176,27 @@ def _will_set(
             value = _ruleset(key)
         return [Change(name, section, key, value, sources, created=True)]
     return []
+
+
+def _will_set_secrets(
+    item: RepoPlan, sources: tuple[tuple[str, str], ...], conf: OrgConf
+) -> list[Change]:
+    """
+    The secrets the reconcile of a repository the run creates sets on it.
+
+    The credentials sync sets a repository's own copy of a secret from its file,
+    where the file is filled (``synccreds.Creds.secret_file``) and the repository
+    is private or an ``only:`` scope names it (``needs_copy``): an org-level copy
+    reaches the rest.
+    """
+    repo, secrets = item.member.repo, item.member.meta / SECRETS_DIR
+    return [
+        Change(repo.name, "secrets", rule.name, {"updated_at": PENDING}, sources, True)
+        for rule in rules_for(conf, repo.name)
+        if rule.kind == "secret"
+        and (repo.private or rule.scope.startswith("only:"))
+        and file_state(secrets / rule.value) == "filled"
+    ]
 
 
 def fix_key(

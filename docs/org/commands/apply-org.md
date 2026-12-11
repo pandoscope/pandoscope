@@ -86,6 +86,8 @@ By default the owner approves the whole plan.
    Each change of the plan is a line or a block of lines in them:
    a variable, a secret, a setting, a ruleset, a collaborator,
    a repository's `present: true`, and its stamp as the line `- first commit stamped` of `taken.steps`.
+   A secret the run sets, on the **org** or on a repository, reads `updated_at: set by this run`:
+   the forge gives its update time only once it is set.
 2. It runs `git add -p` on them: stage the changes to apply.
 3. It reads the staged changes back, and refuses, before any write, a selection that does not hang together:
    a value staged in part, a staged change the plan does not make,

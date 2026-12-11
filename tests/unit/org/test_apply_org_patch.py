@@ -281,6 +281,45 @@ def refused(lines: list[str]) -> str:
     return "\n".join(lines[lines.index("refused:") :])
 
 
+@pytest.mark.parametrize(
+    ("material", "public", "projected"),
+    [("t\n", (), True), ("", (), False), ("t\n", ("lean",), False)],
+    ids=["filled", "empty", "public"],
+)
+def test_a_created_repository_s_snapshot_holds_the_secrets_the_run_sets(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    material: str,
+    public: tuple[str, ...],
+    projected: bool,
+) -> None:
+    """
+    The reconcile sets a private repository's own copy of a secret from its file.
+
+    An empty file sets nothing; a public repository gets no copy of a secret
+    scoped all, which its org-level copy reaches.
+    """
+    forge = OrgForge()
+    meta = settled(tmp_path, forge, absent=("lean",), public=public)
+    (meta / ".secrets" / "LABELS_TOKEN").write_text(material)
+    seen: dict[str, Any] = {}
+
+    def stage(where: Path, paths: list[str]) -> None:
+        seen["lean"] = yaml.safe_load((where / "snapshot" / "lean.yml").read_text())
+        git(where, "add", "snapshot/lean.yml")
+
+    _, lines, _ = run(meta, forge, capsys, stage)
+
+    secrets = seen["lean"].get("secrets") or {}
+    if projected:
+        assert secrets == {"LABELS_TOKEN": {"updated_at": "set by this run"}}
+    else:
+        assert "LABELS_TOKEN" not in secrets
+    # The reader takes the secret as planned: the creation staged whole applies.
+    assert "refused:" not in lines
+    assert ("LABELS_TOKEN" in forge.repos["lean"].secrets) is projected
+
+
 def test_a_created_repository_needs_its_stamp(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
