@@ -132,7 +132,6 @@ ORCHESTRATOR_CHECK = (
 )
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_orchestrator_render_says_it_checks_its_workers_results(
     session_root: Path,
 ) -> None:
@@ -146,7 +145,6 @@ def test_the_orchestrator_render_says_it_checks_its_workers_results(
     assert "reviews their results" not in text
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
     session_root: Path,
 ) -> None:
