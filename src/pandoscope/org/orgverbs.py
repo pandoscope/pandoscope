@@ -48,7 +48,7 @@ from pandoscope.org.initorg import (
 )
 from pandoscope.org.member import ORG_FILE
 from pandoscope.org.orgapply import apply_org
-from pandoscope.org.orgrun import CreateBot, Tools
+from pandoscope.org.orgrun import CreateBot, Stage, Tools
 from pandoscope.org.orgsection import FORGE_PLANS, PROTECTIONS
 from pandoscope.org.orgstatus import NoOrgFile, OrgConfig, read_config, status_org
 from pandoscope.org.planfile import LOGIN
@@ -148,6 +148,23 @@ def add_apply_org_parser(
     parser.add_argument("--json", action="store_true", help="one JSON record per line")
     parser.add_argument(
         "--workdir", default=None, help="scratch space (default: a temporary directory)"
+    )
+    chosen = parser.add_mutually_exclusive_group()
+    chosen.add_argument(
+        "--patch",
+        dest="mode",
+        action="store_const",
+        const="patch",
+        default=None,
+        help="write the planned snapshots, choose their parts with git add -p,"
+        " and apply only what is staged",
+    )
+    chosen.add_argument(
+        "--staged",
+        dest="mode",
+        action="store_const",
+        const="staged",
+        help="apply only the part of the planned snapshots staged by other means",
     )
     add_as(parser)
 
@@ -296,9 +313,12 @@ def run_apply_org(
     as_token: TokenRun = token_run,
     create_bot: CreateBot | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
+    stage: Stage | None = None,
 ) -> int:
     """
     Run ``apply org`` for parsed ``args``; print each phase as it is ready.
+
+    ``stage`` runs ``git add -p`` for ``--patch``; None runs it at this terminal.
 
     ``ask`` None asks at this terminal when there is one (``terminal_ask``),
     the account too; without one, a plan with a change stops before any write.

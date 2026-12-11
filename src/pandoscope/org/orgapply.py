@@ -65,9 +65,14 @@ from pandoscope.org.snapshotflow import WORKFLOW, check_record, tool_pin
 from pandoscope.org.status import plan, planned_records, repo_drift
 
 
-def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
+def apply_org(
+    config: OrgConfig, account: Acting, tools: Tools, mode: str | None = None
+) -> int:
     """
     Bring the org of ``config`` to it on the forge, acting as ``account``.
+
+    ``mode`` ``patch`` or ``staged`` applies only the part of the plan staged
+    in the snapshots (#138); None applies the whole plan.
 
     Returns the exit code (``records.exit_code``). ``tools.show`` receives each
     phase as it is ready; ``tools.ask`` None means no terminal, and a plan with

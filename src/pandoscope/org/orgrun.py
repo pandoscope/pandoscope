@@ -23,6 +23,9 @@ from pandoscope.org.seed import Stamp
 # Creates the release bot: org, the app's name and the secrets directory in,
 # its record out (``botflow.create_release_bot``).
 CreateBot = Callable[[str, str, Path], dict[str, Any]]
+# Stages parts of the snapshots at the owner's terminal: the config checkout
+# and the snapshot paths in, nothing out (``apply org --patch``).
+Stage = Callable[[Path, list[str]], None]
 
 
 @dataclass(frozen=True)
@@ -36,6 +39,7 @@ class Tools:
     show: Show
     ask: Ask | None
     create_bot: CreateBot
+    stage: Stage | None = None
 
 
 @dataclass(frozen=True)
