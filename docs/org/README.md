@@ -213,6 +213,8 @@ naming the command the agent runs with its own account to accept it:
 `gh api -X PATCH user/memberships/orgs/<org> -f state=active`;
 a `CHANGE` when it is not invited, and `apply org` then invites it as a member.
 Once it is an active member, the collaborators reconciler grants it write on every repository.
+Where the forge still names the old access when the check reads it right after the grant,
+the check says the write was granted in this run, and the read-back after the run says whether it took.
 Until then, a repository's check reads the missing write as waiting on the membership,
 said once for the **org** instead of a `MISSING` line per repository.
 An invitation to a repository that the agent has not accepted is `MANUAL`, naming the command it runs.

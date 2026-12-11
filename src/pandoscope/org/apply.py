@@ -37,6 +37,7 @@ from pandoscope.org.drift import (
     unread_written,
 )
 from pandoscope.org.forge import Run
+from pandoscope.org.granted import granted_in_run
 from pandoscope.org.member import ConfigCommit, Member, config_commit, uncommitted
 from pandoscope.org.ownreconcile import reconcile_step
 from pandoscope.org.reconcile import Exec
@@ -291,6 +292,8 @@ def apply_steps(
     A stamp is authored and signed by the org's agent (``signer.agent_signer``).
     ``reconcilers`` reconcile it. ``stamp_only`` stops after the
     first commit: the bootstrap commits the config into meta before its reconcile.
+    A check that reads the agent's write from before this run granted it says
+    the grant (``granted``).
     """
     reconcile = reconcile_step(
         member.org,
@@ -299,7 +302,7 @@ def apply_steps(
         dry_run=False,
         limited=lambda entry: plan_settings(member.org, entry, run),
     )
-    return repo_steps(
+    steps = repo_steps(
         member.org,
         member.repo,
         workdir,
@@ -312,6 +315,7 @@ def apply_steps(
         else lambda entry: check_repo(member.org, entry, member.agent, run),
         signer=lambda: agent_signer(member.meta, member.agent, run=run, git=git),
     )
+    return granted_in_run(member.org, steps)
 
 
 def untaken(records: list[Record], after: dict[str, Any], name: str) -> list[Record]:

@@ -215,7 +215,6 @@ class Lagging(OrgForge):
         return super().permission(repo, login)
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 1")
 def test_a_check_says_the_write_this_run_granted_where_the_forge_does_not_show_it_yet(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

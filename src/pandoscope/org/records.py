@@ -214,8 +214,9 @@ def _step_text(report: StepReport, single: str | None) -> str:
     return f"{word} ({single})" if single else word
 
 
-# A check line's leading word that makes it a point.
-POINTS = ("OK", "MISSING", "MANUAL", "NOTE")
+# A check line's leading word that makes it a point: FIXED is a write this run
+# granted that the forge did not show yet (``granted``).
+POINTS = ("OK", "FIXED", "MISSING", "MANUAL", "NOTE")
 
 
 def _points(report: StepReport) -> str:
@@ -335,7 +336,10 @@ SIDES: tuple[tuple[re.Pattern[str], Sides], ...] = (
         lambda m: ("present", "absent" if m["gap"] else "present"),
     ),
     (
-        re.compile(r"\S+ has (?P<o>\S+) on \S+(: it needs (?P<d>\w+))?$"),
+        re.compile(
+            r"\S+ has (?P<o>\S+) on \S+"
+            r"(: it needs (?P<d>\w+)|: write granted in this run)?$"
+        ),
         lambda m: (m["d"] or "write", m["o"]),
     ),
 )
