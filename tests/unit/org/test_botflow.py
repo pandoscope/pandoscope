@@ -147,7 +147,7 @@ def test_three_wrong_pastes_end_the_flow_and_point_at_the_orgs_apps(
     with pytest.raises(ValueError, match="redirect"):
         go(flow, tmp_path)
     assert flow.fetch.calls == [PROBE, LOOKUP]
-    assert APPS in capsys.readouterr().out
+    assert APPS in capsys.readouterr().err
     assert flow.page_path is not None
     assert not flow.page_path.parent.exists()
 
@@ -161,7 +161,7 @@ def test_the_flow_creates_the_app_and_keeps_its_key_in_the_orgs_secrets(
     assert (secrets / KEY_FILE).read_text() == CONVERSION["pem"]
     assert json.loads((secrets / RECORD_FILE).read_text())["client_id"] == "Iv23abc"
     assert flow.opened[-1] == "https://github.com/apps/o-release-bot/installations/new"
-    out = capsys.readouterr().out
+    out = capsys.readouterr().err
     assert "synthetic key material" not in out
     assert "not-kept" not in out
 
@@ -249,7 +249,7 @@ def test_a_refused_conversion_shows_no_key_material(
     ).encode()
     with pytest.raises(ValueError) as error:
         go(flow, tmp_path)
-    shown = str(error.value) + capsys.readouterr().out
+    shown = str(error.value) + capsys.readouterr().err
     assert "synthetic key material" not in shown
     assert "not-kept" not in shown
 
@@ -282,7 +282,7 @@ def test_before_the_browser_opens_the_owner_learns_what_github_must_show(
 ) -> None:
     flow = Flow()
     told: list[str] = []
-    flow.on_browse = lambda: told.append(capsys.readouterr().out) if not told else None
+    flow.on_browse = lambda: told.append(capsys.readouterr().err) if not told else None
     go(flow, tmp_path)
     before = told[0]
     assert "o-release-bot" in before
@@ -364,3 +364,16 @@ def test_a_name_whose_slug_github_might_spell_differently_is_refused(
     with pytest.raises(ValueError, match="name"):
         go(flow, tmp_path, "--name", name)
     assert flow.opened == []
+
+
+def test_the_flows_lines_go_to_stderr_so_stdout_holds_only_records(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Finding 5 of the sonnet review of #130: ``--json`` is one record per line."""
+    flow = Flow()
+    flow.pastes = [APPS + "?code=abc123&state=forged", REDIRECTED]
+    assert go(flow, tmp_path) == 0
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Opening " in captured.err
+    assert "That is not the address" in captured.err

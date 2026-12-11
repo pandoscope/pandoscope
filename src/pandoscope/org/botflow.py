@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import secrets as tokens
 import shutil
+import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -87,14 +88,14 @@ def create_release_bot(
                 releasebot.check(conversion, org, name)
             except ValueError:
                 refused = True
-                print(botnotes.refused_note(conversion, org, name))
+                _say(botnotes.refused_note(conversion, org, name))
                 raise
             checked = True
             record = releasebot.store_at(directory, secrets, conversion, org)
         except BaseException as error:
             # Say what is on disk now, not what the exception suggests.
             if not refused:
-                print(
+                _say(
                     _stopped_note(
                         directory, conversion, org, key, checked=checked, error=error
                     )
@@ -102,6 +103,16 @@ def create_release_bot(
             raise
     browse(releasebot.install_url(record["slug"]))
     return record
+
+
+def _say(line: str) -> None:
+    """
+    Print one of the flow's lines to stderr.
+
+    Stdout holds ``apply org``'s records only, one JSON record per line under
+    ``--json`` (finding 5 of the sonnet review of #130).
+    """
+    print(line, file=sys.stderr)
 
 
 def _stopped_note(
@@ -152,20 +163,20 @@ def _converted(
     try:
         page = releasebot.page_file(releasebot.form_page(org, app, state))
         try:
-            print(f"Opening {page}: it sends the manifest of {name} to GitHub.")
-            print(
+            _say(f"Opening {page}: it sends the manifest of {name} to GitHub.")
+            _say(
                 f"On GitHub, check that the page creates {name} for {org},"
                 ' then confirm "Create GitHub App".'
             )
-            print(
+            _say(
                 f"GitHub then opens {apps}?code=…&state=…:"
                 " paste that address here (it is not shown)."
             )
-            print(
+            _say(
                 "If the browser lands anywhere else, do not paste:"
                 f" delete any new app at {apps} and run again."
             )
-            print(
+            _say(
                 f"If GitHub says the name {name} is taken, do not change it there:"
                 f" close the tab, press Ctrl-C, change release_bot.name in {ORG_FILE}"
                 " and run again."
@@ -182,7 +193,7 @@ def _converted(
     except BaseException:
         if sent:
             # Whether GitHub created the app is unknown here: say where to look.
-            print(botnotes.unconverted_note(org, name, key))
+            _say(botnotes.unconverted_note(org, name, key))
         raise
 
 
@@ -201,7 +212,7 @@ def _pasted_code(
         )
         if code is not None:
             return code
-        print(
+        _say(
             "That is not the address GitHub redirected this flow to"
             f" ({apps}?code=…&state=…)."
         )

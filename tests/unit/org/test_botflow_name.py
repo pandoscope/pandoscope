@@ -86,7 +86,7 @@ def test_the_steps_say_not_to_rename_on_githubs_page(
 ) -> None:
     flow = Flow()
     told: list[str] = []
-    flow.on_browse = lambda: told.append(capsys.readouterr().out) if not told else None
+    flow.on_browse = lambda: told.append(capsys.readouterr().err) if not told else None
     go(flow, tmp_path)
     assert "taken" in told[0]
     assert "release_bot.name in org.yml" in told[0]
@@ -103,6 +103,6 @@ def test_an_app_renamed_on_githubs_page_names_the_rerun(
     flow.fetch.answers[CONVERT] = json.dumps(renamed).encode()
     with pytest.raises(ValueError, match="name"):
         go(flow, tmp_path)
-    out = capsys.readouterr().out
+    out = capsys.readouterr().err
     assert "release_bot.name: o-release-bot-2 in org.yml" in out
     assert "delete" in out.lower()
