@@ -12,6 +12,7 @@ hooks:
   - {event: PreCompact, command: handing-off/guard.sh}
   - {event: SessionStart, matcher: compact, command: handing-off/verify.sh}
 # The standing rules of every implementer, whatever its pass (pandoscope#57).
+# pandoscope#68, decision 166: the order's branch is rebased, pushed with a lease.
 # A rule of one pass stands in that pass's file under tasks/implementer/
 # (decision 137), and the render puts it after these.
 prose: |
@@ -38,8 +39,14 @@ prose: |
   - The PR body names every ticket the branch names.
   - Commit as you go.
     Before you push, fold the commits not yet pushed, so no commit repairs an earlier commit of the same branch.
-    Never force-push a pushed branch: add a commit, and say so.
-  - Do not review your own work, and start no subagents to review it.
+    Before the pull request opens, fold the pushed commits too.
+    After the pull request opens, repair by a new commit, and say so.
+  - Bring your branch onto main by a rebase onto `origin/main`, never by a merge commit:
+    the CI job `linear history (PR commits)` refuses a merge commit in the pull request's range.
+  - Push a pushed branch that you rebased or folded with `--force-with-lease=<branch>:<sha>`,
+    `<sha>` being the head of the remote branch as you last read it.
+    Never push with a plain `--force`, never force-push main, and never force-push a branch other than your order's.
+  - Do not review your own work: a review of the pull request is a reviewer's order.
   - A setup, checkout, tool or hook that is not as it should be: report it and stop.
     Never skip a check to get past it.
   - A question whose answer changes what you build goes to the principal in your last reply, with your recommendation.

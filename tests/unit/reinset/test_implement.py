@@ -274,8 +274,20 @@ EVERY_PASS_RULES = (
     # Decision 155, question 42: this rule holds for every pass,
     # and "Stub, red, green" for a first build only.
     "so no commit repairs an earlier commit of the same branch",
-    "Never force-push a pushed branch",
+    # pandoscope#68, decision 166: the CI job `linear history` refuses a merge
+    # of main, so the order's branch is rebased and pushed with a lease.
+    "Before the pull request opens, fold the pushed commits too",
+    "After the pull request opens, repair by a new commit",
+    "by a rebase onto `origin/main`, never by a merge commit",
+    "the CI job `linear history (PR commits)` refuses a merge commit",
+    "with `--force-with-lease=<branch>:<sha>`",
+    "the head of the remote branch as you last read it",
+    "Never push with a plain `--force`",
+    "never force-push main",
+    "never force-push a branch other than your order's",
     "Do not review your own work",
+    # pandoscope#140: the rule is about the review, not about subagents.
+    "a review of the pull request is a reviewer's order",
     "Never skip a check",
     "goes to the principal in your last reply",
     "Your last reply lists",
@@ -286,6 +298,11 @@ RETIRED_RULES = (
     "a session that showed it",
     "A criterion that needs a session",
     "List it in the PR body",
+    # pandoscope#68: the rule that kept a branch from coming onto a newer main.
+    "Never force-push a pushed branch",
+    "add a commit, and say so",
+    # pandoscope#140: subagents in general are the orchestrator profile's matter.
+    "start no subagents",
 )
 BUILD_RULES = ("Stub, red, green",)
 FIX_RULES = (
