@@ -212,3 +212,27 @@ def test_a_type_without_a_description_or_prompt_raises(
     monkeypatch.setattr("pandoscope.reinset.subagents.SHIPPED", tmp_path)
     with pytest.raises(SubagentError, match=f"has no {missing}"):
         definition("bare")
+
+
+# pandoscope#148: a type's description instructs and claims no enforcement.
+# The type keeps Bash, and no gate stops a push inside it (pandoscope/meta#251).
+SCRATCH_BUILDER_DESCRIPTION = (
+    "Builds code that is never merged: a probe, an experiment, an example "
+    "or a one-off script. It reads, writes and runs files in the session's "
+    "clones. It must not push, post or reach another session."
+)
+ENFORCEMENT_CLAIMS = ("cannot", "is denied", "is blocked", "is prevented")
+
+
+@pytest.mark.xfail(strict=True, reason="red: pandoscope#148")
+def test_the_rendered_scratch_builder_carries_the_instructing_description() -> None:
+    data, _ = _frontmatter_text(definition("scratch-builder"))
+    assert data["description"] == SCRATCH_BUILDER_DESCRIPTION
+
+
+@pytest.mark.xfail(strict=True, reason="red: pandoscope#148")
+@pytest.mark.parametrize("path", sorted(SHIPPED.glob("*.yml")), ids=lambda p: p.stem)
+def test_no_shipped_type_description_claims_an_enforcement(path: Path) -> None:
+    data, _ = _frontmatter_text(definition(path.stem))
+    description = str(data["description"]).lower()
+    assert [claim for claim in ENFORCEMENT_CLAIMS if claim in description] == []
