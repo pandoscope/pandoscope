@@ -61,7 +61,6 @@ def assert_material_unseen(forge: OrgForge, result: Result) -> None:
     assert "key material" not in text(result)
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 5")
 def test_a_newer_file_is_a_planned_replacement_of_the_org_secret_and_writes_nothing(
     tmp_path: Path,
 ) -> None:
@@ -81,7 +80,6 @@ def test_a_newer_file_is_a_planned_replacement_of_the_org_secret_and_writes_noth
     assert forge.org_secrets["BOT_KEY"] == UPDATED
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 5")
 def test_a_newer_file_replaces_the_org_secret_once_with_the_material_on_stdin(
     tmp_path: Path,
 ) -> None:
@@ -105,7 +103,6 @@ def test_a_newer_file_replaces_the_org_secret_once_with_the_material_on_stdin(
     assert again.code == 0, text(again)
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 5")
 def test_a_newer_file_replaces_a_private_repos_copy_once_with_the_material_on_stdin(
     tmp_path: Path,
 ) -> None:

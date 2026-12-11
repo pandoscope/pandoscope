@@ -61,10 +61,19 @@ def changed_at(path: Path) -> str:
     return datetime.fromtimestamp(int(mtime), UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def shown(path: Path) -> str:
+    """
+    Name ``path``, a file of the secrets directory, as the report shows it.
+
+    Finding 5 of #137: relative to the config checkout, never the local path.
+    """
+    return f"{SECRETS_DIR}/{path.name}"
+
+
 def replace_text(path: Path, *, done: bool = False) -> str:
     """The words of a secret replaced from ``path``, a newer file than its copy."""
     verb = "replaced it" if done else "would replace it"
-    return f"the file is newer than the forge's secret: {verb} from {path}"
+    return f"the file is newer than the forge's secret: {verb} from {shown(path)}"
 
 
 def secret_records(
@@ -89,7 +98,7 @@ def secret_records(
         path = directory / secret.file
         state = file_state(path)
         if state != "filled":
-            records.append(_missing(what, path, directory, secret, state))
+            records.append(_missing(what, path, secret, state))
             continue
         if secret.scope.startswith("only:") or not readable:
             continue
@@ -111,7 +120,7 @@ def secret_records(
             )
             records.append(Record(what, "NOTE", text, observed=str(held["updated_at"])))
         else:
-            text = f"would set from {path}"
+            text = f"would set from {shown(path)}"
             records.append(Record(what, "CHANGE", text, "present", "absent"))
     if not readable:
         reason = live.get("unreadable") if isinstance(live, dict) else live
@@ -130,12 +139,10 @@ def secret_records(
     return records
 
 
-def _missing(
-    what: str, path: Path, directory: Path, secret: Secret, state: str
-) -> Record:
+def _missing(what: str, path: Path, secret: Secret, state: str) -> Record:
     purpose = f": {secret.purpose}" if secret.purpose else ""
     text = (
-        f"file {path.name} is {state} in the secrets directory {directory};"
-        f" put its material into {path}{purpose}"
+        f"file {path.name} is {state} in the secrets directory {SECRETS_DIR};"
+        f" put its material into {shown(path)}{purpose}"
     )
     return Record(what, "MISSING", text, "filled", state)

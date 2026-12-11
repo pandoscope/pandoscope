@@ -101,7 +101,6 @@ def test_an_error_follows_what_stdout_said_before_it(
     assert "".join(said) == "acting as principal (gh)\nerror: gh api orgs/o: HTTP 502\n"
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 5")
 def test_the_secrets_lines_name_the_secrets_directory_relative_to_the_checkout(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

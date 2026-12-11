@@ -65,7 +65,7 @@ def write_all(
         record_in_org_file(meta / ORG_FILE, bot=bot)
         text = (
             f"created the GitHub App {bot['slug']} (client ID {bot['client_id']}),"
-            f" its key in {meta / SECRETS_DIR}; recorded in {ORG_FILE}"
+            f" its key in {SECRETS_DIR}; recorded in {ORG_FILE}"
         )
         written.append(Record(f"{org} release bot", "DONE", text, name, bot["slug"]))
     if any(r.what == f"{org} board" and r.state == "CHANGE" for r in org_recs):

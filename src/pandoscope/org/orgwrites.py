@@ -21,7 +21,7 @@ from pandoscope.org import forge
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, SECRETS_DIR
 from pandoscope.org.orgconf import admits
-from pandoscope.org.orgsecrets import file_state, newer, replace_text
+from pandoscope.org.orgsecrets import file_state, newer, replace_text, shown
 from pandoscope.org.orgsection import SECTION_KEY, OrgSection
 from pandoscope.org.plan import Repo
 from pandoscope.org.records import Record
@@ -131,7 +131,7 @@ def write_org_level(
         held = secrets.get(secret.name)
         what = f"{org} secrets {secret.name}"
         if held is None:
-            record = Record(what, "DONE", f"set from {path}")
+            record = Record(what, "DONE", f"set from {shown(path)}")
         elif newer(path, held.get("updated_at")):
             # The forge's update time before the write: read_back sees it move.
             before = str(held["updated_at"])

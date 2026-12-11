@@ -346,7 +346,6 @@ def test_the_result_says_each_limit_of_the_plan_once_as_the_plan_does(
     assert all("on meta, lean," in line for line in folded)
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 5")
 def test_a_run_that_creates_the_release_bot_sets_its_key_at_org_level_too(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

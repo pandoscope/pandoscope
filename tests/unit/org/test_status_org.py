@@ -78,7 +78,6 @@ def test_a_fresh_org_names_its_plan_first_and_what_apply_would_do(
     assert tree(meta) == before
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 5")
 def test_each_empty_secret_file_is_listed_once_by_path_and_directory(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

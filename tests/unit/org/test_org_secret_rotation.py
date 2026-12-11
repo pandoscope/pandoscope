@@ -29,7 +29,6 @@ NEWER = "the file is newer than the forge's secret"
 LATER = "2026-12-03T00:00:00Z"
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 5")
 def test_status_org_plans_replacing_the_org_secret_and_each_copy_from_a_newer_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -72,7 +71,6 @@ def test_status_org_leaves_a_secret_whose_file_is_not_newer_as_a_note(
     assert not any(NEWER in line for line in lines)
 
 
-@pytest.mark.xfail(strict=True, reason="red: #137 finding 5")
 def test_apply_org_replaces_the_org_secret_once_after_the_approval(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
