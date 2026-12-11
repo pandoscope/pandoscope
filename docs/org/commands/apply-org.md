@@ -92,7 +92,8 @@ By default the owner approves the whole plan.
    a created repository without its stamp,
    anything of a repository without the repository,
    a part of a created repository, which is reconciled whole,
-   and an **org**-level variable or secret scoped to repositories without those the run creates.
+   and an **org**-level variable or secret scoped to repositories without those the run creates
+   that its **org**-level copy reaches: the public ones an `except:` scope admits.
    Each refusal names the file, the section and the key; the selection stays staged.
 4. It shows the plan cut to the staged changes, asks the one approval for it, and writes exactly it.
    A change no snapshot shows cannot be chosen, and a `NOTE` names it:

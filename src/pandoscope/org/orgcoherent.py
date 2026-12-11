@@ -7,14 +7,16 @@ What ``apply org --patch`` and ``--staged`` check before any write:
 - a repository's settings, and anything else of it, need the repository;
 - a created repository is reconciled whole, so its creation needs all of it;
 - an org-level variable or secret scoped to repositories needs those
-  repositories, where this run creates them.
+  repositories, where this run creates them: the public ones an ``except:``
+  scope admits, as its org-level copy reaches no private one
+  (``orgwrites.selection``).
 """
 
 from __future__ import annotations
 
-from pandoscope.org.orgconf import admits
 from pandoscope.org.orgproject import ORG, STAMPED, TAKEN, Change
 from pandoscope.org.orgstatus import OrgConfig
+from pandoscope.org.orgwrites import selection
 
 
 def incoherent(
@@ -35,13 +37,13 @@ def incoherent(
         scope = scopes.get((change.section, change.key), "all")
         if change.name != ORG or scope == "all":
             continue
-        for repo in config.plan:
-            needed = creations.get(repo.name)
-            if needed is None or needed in chosen or not admits(scope, repo.name):
+        for name in selection(scope, config.plan):
+            needed = creations.get(name)
+            if needed is None or needed in chosen:
                 continue
             found.append(
                 f"{org} {change.section} {change.key}: scoped {scope}, it needs"
-                f" {org}/{repo.name}, whose creation is not staged"
+                f" {org}/{name}, whose creation is not staged"
             )
     return found
 

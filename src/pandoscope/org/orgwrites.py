@@ -217,7 +217,20 @@ def _visibility(scope: str, plan: list[Repo]) -> list[str] | None:
         return ["--visibility", "all"]
     if scope.startswith("only:"):
         return None
-    selected = [r.name for r in plan if not r.private and admits(scope, r.name)]
+    selected = selection(scope, plan)
     if not selected:
         return None
     return ["--visibility", "selected", "--repos", ",".join(selected)]
+
+
+def selection(scope: str, plan: list[Repo]) -> list[str]:
+    """
+    Return the repositories of ``plan`` an org-level copy for ``scope`` names.
+
+    ``except:`` names the public repositories it admits: an org-level copy does
+    not reach a private one. ``all`` names none, as it reaches every repository;
+    ``only:`` has no org-level copy.
+    """
+    if not scope.startswith("except:"):
+        return []
+    return [r.name for r in plan if not r.private and admits(scope, r.name)]

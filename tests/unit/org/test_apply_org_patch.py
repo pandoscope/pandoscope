@@ -29,15 +29,26 @@ SNAPSHOTS = [
 
 
 def settled(
-    tmp_path: Path, forge: OrgForge, *, absent: tuple[str, ...] = (), section: str = ""
+    tmp_path: Path,
+    forge: OrgForge,
+    *,
+    absent: tuple[str, ...] = (),
+    section: str = "",
+    public: tuple[str, ...] = (),
 ) -> Path:
     """
     A config pull request of org o whose snapshots match live.
 
     ``absent`` repositories are not on the forge; ``section`` replaces the
-    org section of the org file.
+    org section of the org file; ``public`` repositories it declares public.
     """
     meta = checkout(tmp_path, forge)
+    for name in public:
+        text = (meta / "org.yml").read_text()
+        entry = f"  - name: {name}\n"
+        (meta / "org.yml").write_text(
+            text.replace(entry, f"{entry}    private: false\n")
+        )
     if section:
         text = (meta / "org.yml").read_text()
         start = text.index("org_settings:")
@@ -312,19 +323,24 @@ def test_a_repository_s_settings_need_the_repository(
     assert forge.writes() == []
 
 
+# An org-level variable scoped except:waybill, and a board org.yml names already.
+DOCS_SITE_SECTION = ORG_SECTION.replace(
+    "    title: o\n",
+    "    title: o\n    url: https://github.com/orgs/o/projects/1\n",
+).replace(
+    "  secrets:\n",
+    "    - name: DOCS_SITE\n      value: https://o.example\n"
+    "      scope: except:waybill\n  secrets:\n",
+)
+
+
 def test_a_variable_scoped_to_repositories_needs_those_repositories(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     forge = OrgForge()
-    section = ORG_SECTION.replace(
-        "    title: o\n",
-        "    title: o\n    url: https://github.com/orgs/o/projects/1\n",
-    ).replace(
-        "  secrets:\n",
-        "    - name: DOCS_SITE\n      value: https://o.example\n"
-        "      scope: except:waybill\n  secrets:\n",
+    meta = settled(
+        tmp_path, forge, absent=("lean",), section=DOCS_SITE_SECTION, public=("lean",)
     )
-    meta = settled(tmp_path, forge, absent=("lean",), section=section)
 
     def stage(where: Path, paths: list[str]) -> None:
         planned = yaml.safe_load((where / "snapshot" / "org.yml").read_text())
@@ -339,6 +355,25 @@ def test_a_variable_scoped_to_repositories_needs_those_repositories(
     assert asked == []
     assert "DOCS_SITE" not in forge.org_variables
     assert forge.writes() == []
+
+
+def test_an_except_scope_needs_no_private_repository_it_never_reaches(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """
+    An ``except:`` copy reaches the public repositories it admits only.
+
+    lean is private, so the org-level DOCS_SITE never reaches it: the variable
+    staged without lean's creation hangs together.
+    """
+    forge = OrgForge()
+    meta = settled(tmp_path, forge, absent=("lean",), section=DOCS_SITE_SECTION)
+
+    code, lines, _ = run(meta, forge, capsys, stage_whole("org"))
+
+    assert code != 2, lines
+    assert "refused:" not in lines
+    assert "lean" not in forge.repos
 
 
 def test_a_value_staged_in_part_is_refused_before_any_write(
