@@ -335,7 +335,7 @@ Add packages using the package manager only, never edit requirements/dependencie
 
 ## Failures Become Rules
 
-When something fails that automation or an instruction could have prevented — a lint run nobody made, a tool nobody installed, a convention discovered only in review — the fix is incomplete until the prevention is encoded: a hook, a doctor check, or a rule in the template repo's AGENTS.md/skills (preferred, so every generated repo inherits it); [docs/conventions.md](docs/conventions.md) only when it is genuinely repo-local. File the ticket on the owning repo in the same session the failure surfaced. Fixing only the instance guarantees a repeat.
+A preventable failure counts as unfixed until its prevention is encoded: a hook or CI check; else a doctor check; else a prose rule, in the rules artifact of agentic-engineering-template#123 with an ID and a tier, or in the skill it alone applies to. Until #123 is built, the rule waits as a ticket on #123. Before filing on the owning repo, search the org's open tickets for the same defect; add to an existing ticket when there is one.
 
 ## Project Conventions
 
