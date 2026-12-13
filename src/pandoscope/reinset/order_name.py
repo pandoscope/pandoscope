@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +30,8 @@ ROLE_OF_WORD = {
 _PATTERN_SEPARATOR = re.compile(rf"{SEPARATOR}(?![^<]*>)")
 # The step counts from 1; a repeat run of a step takes b, c and so on.
 STEP = re.compile(r"[1-9][0-9]*[b-z]?")
+# The repeat letters of a step, in their order.
+REPEATS = "bcdefghijklmnopqrstuvwxyz"
 _SUBJECT = re.compile(r"^(?P<repo>[^#]+)#(?P<n>\d+)$")
 # The step's token in every pattern.
 _STEP_TOKEN = "<step>"  # noqa: S105 — a pattern token, not a secret
@@ -189,9 +191,9 @@ def order_name(
 
 def step_of(
     name: str, data: Mapping[str, Any], shortcodes: Mapping[str, str]
-) -> int | None:
+) -> str | None:
     """
-    Return the step number of the order name ``name``, without its letter.
+    Return the step of the order name ``name``, with its letter, as ``2b``.
 
     Returns None when ``name`` is not the name of an order
     with ``data``'s role, pass, model tier and subject at some step.
@@ -204,7 +206,37 @@ def step_of(
     step = name[len(before) : len(name) - len(after)]
     if not STEP.fullmatch(step):
         return None
-    return int(step.rstrip("bcdefghijklmnopqrstuvwxyz"))
+    return step
+
+
+def repeat_step(step: int, taken: Iterable[str]) -> str:
+    """
+    Return the step text of a new order at ``step``, with its repeat letter.
+
+    ``taken`` holds the steps, as ``step_of`` gives them,
+    of the existing orders with the new order's role, pass, tier and subject.
+    With no step of the number ``step`` taken, the text is the number alone.
+    Otherwise it carries the letter after the highest letter taken at ``step``,
+    the number alone ranking as ``a``: ``2`` taken gives ``2b``,
+    and ``2`` and ``2b`` taken give ``2c``.
+    Raises ValueError when ``step`` is below 1,
+    and when the letter ``z`` is taken at ``step``.
+    """
+    if step < 1:
+        msg = f"the step is a whole number from 1, and got {step}"
+        raise ValueError(msg)
+    number = str(step)
+    letters = {text[len(number) :] for text in taken if text.rstrip(REPEATS) == number}
+    if not letters:
+        return number
+    # DECISION: the letter follows the highest letter taken, and fills no gap:
+    # a repeat run comes after every run before it, and a step whose bare
+    # number is gone but whose `2b` stands is still a step that ran.
+    highest = max(letter or "a" for letter in letters)
+    if highest == REPEATS[-1]:
+        msg = f"every repeat letter of step {step} is taken, up to {number}{highest}"
+        raise ValueError(msg)
+    return f"{number}{chr(ord(highest) + 1)}"
 
 
 def _subject_part(subject: str, shortcodes: Mapping[str, str]) -> str:

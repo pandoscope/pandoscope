@@ -57,7 +57,8 @@ def remote(tmp_path: Path) -> Path:
     The waybill's remote, ``pandoscope/waybill.git``, on its default branch ``main``.
 
     It holds ``shortcodes.json``, an order of another subject,
-    and the order branches at steps 1, 2 and 2b of ``PREFIX``.
+    an order of another tier at step 1,
+    and the order branches at steps 2, 2b and 5 of ``PREFIX``.
     """
     bare = tmp_path / "pandoscope" / "waybill.git"
     bare.parent.mkdir()
@@ -71,9 +72,10 @@ def remote(tmp_path: Path) -> Path:
     git(seed, "commit", "-m", "seed")
     git(seed, "push", "origin", "main")
     for name in (
-        f"{PREFIX}1",
         f"{PREFIX}2",
         f"{PREFIX}2b",
+        f"{PREFIX}5",
+        "implement_build_sonnet_pando27_1",
         "implement_build_opus_pando28_7",
     ):
         git(seed, "push", "origin", f"main:refs/heads/order/{name}")
@@ -106,10 +108,11 @@ def state(clone: Path, remote: Path) -> tuple[str, str, str, str]:
 def place(
     clone: Path, pulls: Pulls, fields: dict[str, Any] | None = None, **options: Any
 ) -> int:
-    """Run ``place_order`` with ``FIELDS``, or ``fields``, on ``clone``."""
+    """Run ``place_order`` with ``FIELDS``, or ``fields``, on ``clone``, at step 1."""
     return place_order(
         FIELDS if fields is None else fields,
         clone,
+        step=options.get("step", 1),
         dry_run=options.get("dry_run", False),
         session_url=options.get("session_url", SESSION),
         open_pull=pulls,
@@ -139,11 +142,90 @@ def test_fields_the_check_refuses_place_nothing(
     assert next(iter(refused)) in capsys.readouterr().out
 
 
-def test_the_step_is_one_more_than_the_highest_on_the_remote(
+def placed_name(argv: list[str], capsys: pytest.CaptureFixture[str]) -> str:
+    """The name that a dry run of ``order place`` with ``argv`` prints."""
+    assert main(["order", "place", *argv, "--dry-run"]) == 0
+    printed = capsys.readouterr().out
+    return str(yaml.safe_load(printed[printed.index("id: ") :])["id"])
+
+
+def flags(clone: Path) -> list[str]:
+    """The flags of ``FIELDS``, on ``clone``."""
+    return [
+        "--waybill",
+        str(clone),
+        "--role",
+        "implementer",
+        "--pass",
+        "build",
+        "--model-tier",
+        "opus",
+        "--subject",
+        "pandoscope/pandoscope#27",
+        "--tickets",
+        "pandoscope/pandoscope#27",
+    ]
+
+
+def test_without_step_the_name_ends_in_step_1(
     clone: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert place(clone, Pulls(), dry_run=True) == 0
-    assert f"{PREFIX}3" in capsys.readouterr().out
+    assert placed_name(flags(clone), capsys) == f"{PREFIX}1"
+
+
+@pytest.mark.parametrize("step", ["3", "1", "7"])
+def test_the_name_ends_in_the_step_given_whatever_other_steps_exist(
+    clone: Path, step: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert placed_name([*flags(clone), "--step", step], capsys) == f"{PREFIX}{step}"
+
+
+def test_an_existing_branch_at_the_step_gives_the_letter_b(
+    clone: Path, remote: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(remote, "branch", "-D", f"order/{PREFIX}2b")
+    assert placed_name([*flags(clone), "--step", "2"], capsys) == f"{PREFIX}2b"
+    assert placed_name([*flags(clone), "--step", "5"], capsys) == f"{PREFIX}5b"
+
+
+def test_existing_branches_at_2_and_2b_give_the_letter_c(
+    clone: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert placed_name([*flags(clone), "--step", "2"], capsys) == f"{PREFIX}2c"
+
+
+def test_the_letter_follows_the_highest_letter_at_the_step(
+    clone: Path, remote: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(remote, "branch", "-D", f"order/{PREFIX}2")
+    assert placed_name([*flags(clone), "--step", "2"], capsys) == f"{PREFIX}2c"
+
+
+def test_a_step_whose_letters_are_all_taken_is_refused(
+    clone: Path, remote: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    git(remote, "branch", f"order/{PREFIX}2z", "main")
+    before = state(clone, remote)
+    pulls = Pulls()
+    assert place(clone, pulls, step=2) == 1
+    assert state(clone, remote) == before
+    assert pulls.opened == []
+    assert "--step" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("step", ["0", "-1", "2b", "b", "x", "1.5", "", "²"])
+def test_step_refuses_anything_but_a_positive_whole_number(
+    clone: Path, step: str
+) -> None:
+    with pytest.raises(SystemExit) as exit_:
+        main(["order", "place", *flags(clone), "--dry-run", "--step", step])
+    assert exit_.value.code == 2
+
+
+@pytest.mark.parametrize("step", [0, -1])
+def test_place_order_refuses_a_step_below_1(clone: Path, step: int) -> None:
+    with pytest.raises(ValueError, match="step"):
+        place(clone, Pulls(), step=step, dry_run=True)
 
 
 def test_the_first_order_of_a_subject_is_step_1(
@@ -191,20 +273,20 @@ def test_a_dry_run_writes_nothing_outside_the_scratch_place(
     assert files() == before
     assert pulls.opened == []
     printed = capsys.readouterr().out
-    assert f"{PREFIX}3" in printed
+    assert f"{PREFIX}1" in printed
     assert "subject: pandoscope/pandoscope#27" in printed
 
 
 def test_an_existing_branch_of_the_same_name_is_refused(
     clone: Path, remote: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    git(clone, "branch", f"order/{PREFIX}3")
+    git(clone, "branch", f"order/{PREFIX}1")
     before = state(clone, remote)
     pulls = Pulls()
     assert place(clone, pulls) == 1
     assert state(clone, remote) == before
     assert pulls.opened == []
-    assert f"order/{PREFIX}3" in capsys.readouterr().out
+    assert f"order/{PREFIX}1" in capsys.readouterr().out
 
 
 def test_a_clone_with_uncommitted_changes_is_refused(
@@ -225,7 +307,7 @@ def test_placing_pushes_the_order_and_opens_its_pull_request(
     fields = {**FIELDS, "checkouts": {"pandoscope/skills": "main"}, "base": "next"}
     pulls = Pulls()
     assert place(clone, pulls, fields) == 0
-    name = f"{PREFIX}3"
+    name = f"{PREFIX}1"
     branch = f"order/{name}"
     check = tmp_path / "check"
     git(tmp_path, "clone", "-b", branch, str(remote), str(check))
@@ -254,7 +336,7 @@ def test_without_a_session_url_the_order_names_no_session(
     pulls = Pulls()
     assert place(clone, pulls, session_url=None) == 0
     check = tmp_path / "check"
-    git(tmp_path, "clone", "-b", f"order/{PREFIX}3", str(remote), str(check))
+    git(tmp_path, "clone", "-b", f"order/{PREFIX}1", str(remote), str(check))
     assert "Session" not in git(check, "log", "-1", "--format=%B")
     assert "session" not in pulls.opened[0][4].lower()
 
@@ -287,7 +369,7 @@ def test_order_place_takes_a_flag_for_each_field_of_the_schema_but_id(
         "pandoscope/meta": "next",
     }
     assert order["tickets"] == ["pandoscope/pandoscope#27", "pandoscope/skills#195"]
-    assert order["id"] == f"{PREFIX}3"
+    assert order["id"] == f"{PREFIX}1"
 
 
 def test_order_place_reads_the_session_url_from_the_environment(
@@ -314,7 +396,7 @@ def test_order_place_reads_the_session_url_from_the_environment(
     assert "https://github.com/pandoscope/waybill/pull/1" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("flag", ["--id", "--name", "--step"])
+@pytest.mark.parametrize("flag", ["--id", "--name"])
 def test_order_place_refuses_a_flag_the_schema_does_not_know(
     clone: Path, flag: str
 ) -> None:

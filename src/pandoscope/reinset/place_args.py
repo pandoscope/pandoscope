@@ -42,6 +42,13 @@ def add_place_parser(
         "--waybill", required=True, help="the clone of the waybill repository"
     )
     parser.add_argument(
+        "--step",
+        type=_step,
+        default=1,
+        help="the order's position in its chain, a whole number from 1 (default 1);"
+        " a repeat run takes its letter from the remote's order branches",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="print the name and the order file, and stop after the check",
@@ -90,6 +97,19 @@ def add_place_parser(
             )
             raise ValueError(msg)
     return parser
+
+
+def _step(text: str) -> int:
+    """
+    Return the step that ``--step`` gives, a whole number from 1.
+
+    Raises argparse.ArgumentTypeError for anything else, a letter too:
+    the command gives the repeat letter, and the placer cannot.
+    """
+    if not (text.isascii() and text.isdigit()) or int(text) < 1:
+        msg = f"takes a whole number from 1, and got {text!r}"
+        raise argparse.ArgumentTypeError(msg)
+    return int(text)
 
 
 def fields_from_args(args: argparse.Namespace) -> dict[str, Any]:

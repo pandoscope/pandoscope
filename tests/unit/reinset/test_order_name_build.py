@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from pandoscope.reinset.order import ROLES, validate_order
-from pandoscope.reinset.order_name import order_name, step_of
+from pandoscope.reinset.order_name import order_name, repeat_step, step_of
 
 SHORTCODES = {"pandoscope/pandoscope": "pando", "pandoscope/skills": "sk"}
 FIELDS = {
@@ -29,9 +29,38 @@ def test_the_computed_name_passes_the_order_check_for_every_role(role: str) -> N
         assert validate_order({"id": name, **fields}, name, SHORTCODES) == []
 
 
-def test_a_name_of_the_same_order_gives_its_step_without_the_letter() -> None:
-    assert step_of("implement_build_opus_pando27_2", FIELDS, SHORTCODES) == 2
-    assert step_of("implement_build_opus_pando27_14b", FIELDS, SHORTCODES) == 14
+def test_a_name_of_the_same_order_gives_its_step_with_the_letter() -> None:
+    assert step_of("implement_build_opus_pando27_2", FIELDS, SHORTCODES) == "2"
+    assert step_of("implement_build_opus_pando27_14b", FIELDS, SHORTCODES) == "14b"
+
+
+@pytest.mark.parametrize(
+    ("step", "taken", "expected"),
+    [
+        (1, [], "1"),
+        (3, ["1", "2", "2b", "4"], "3"),
+        (2, ["2"], "2b"),
+        (2, ["2", "2b"], "2c"),
+        (2, ["2b"], "2c"),
+        (2, ["2", "2d", "12", "12e"], "2e"),
+        (1, ["12", "12b", "11"], "1"),
+    ],
+)
+def test_the_repeat_letter_follows_the_highest_taken_at_the_step(
+    step: int, taken: list[str], expected: str
+) -> None:
+    assert repeat_step(step, taken) == expected
+
+
+def test_a_step_with_every_letter_taken_raises() -> None:
+    with pytest.raises(ValueError, match="2z"):
+        repeat_step(2, ["2", "2z"])
+
+
+@pytest.mark.parametrize("step", [0, -3])
+def test_a_step_below_1_raises(step: int) -> None:
+    with pytest.raises(ValueError, match="step"):
+        repeat_step(step, [])
 
 
 @pytest.mark.parametrize(

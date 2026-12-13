@@ -179,10 +179,16 @@ pandoscope order place --waybill ../waybill \
   and a map field, as `--checkouts`, takes `owner/repo=ref` entries the same way.
   A flag the schema does not know is refused.
   `--waybill` names the clone of the waybill repository.
+- **The placer gives the step, and the command adds the repeat letter.**
+  `--step` takes the order's position in its chain, a whole number from 1, and defaults to 1.
+  Orders that run side by side share a number.
+  The command never derives the number from existing branches.
+  When the remote holds an order branch of the same role, pass, tier, subject and step,
+  the command appends the next letter:
+  `2` exists, so the new order is `2b`; `2` and `2b` exist, so it is `2c`.
+  The letter follows the highest letter taken at the step, and `--step` takes no letter.
 - **The name is computed.**
   The command builds the name by the rule that `order check` reads.
-  Its step is one more than the highest step among the remote's order branches
-  of the same role, pass, tier and subject, and 1 for the first.
 - **The check comes first.**
   The command writes the order file in a scratch folder and runs `order check` on it.
   When the check fails, the command prints the check's message, exits 1 and writes nothing to the waybill.
@@ -195,7 +201,8 @@ pandoscope order place --waybill ../waybill \
 With `--dry-run`, the command prints the name and the order file and stops after the check.
 
 The command refuses, exits 1 and says what to do,
-when the clone has uncommitted changes
+when the clone has uncommitted changes,
+when every repeat letter of the step is taken,
 and when the clone holds a branch of the computed name already.
 A dry run skips the first refusal.
 

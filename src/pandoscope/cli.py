@@ -336,6 +336,7 @@ def run_order_place(args: argparse.Namespace) -> int:
     return place_order(
         fields,
         Path(args.waybill),
+        step=args.step,
         dry_run=args.dry_run,
         session_url=os.environ.get("LEDGER_SESSION_URL") or None,
         open_pull=open_pull_request,

@@ -20,7 +20,7 @@ from pandoscope.reinset.order import (
     load_shortcodes,
 )
 from pandoscope.reinset.order_check import run_order_check
-from pandoscope.reinset.order_name import order_name, step_of
+from pandoscope.reinset.order_name import order_name, repeat_step, step_of
 
 # Opens the order's pull request: the waybill's `owner/repo`, the head branch,
 # the base branch, the title and the body. Returns the pull request's URL.
@@ -38,6 +38,7 @@ def place_order(
     fields: Mapping[str, Any],
     waybill: Path,
     *,
+    step: int,
     dry_run: bool,
     session_url: str | None,
     open_pull: OpenPull,
@@ -46,9 +47,10 @@ def place_order(
     Place the order with ``fields`` in the waybill clone ``waybill``.
 
     ``fields`` holds every field of the order but its ``id``.
-    The command computes the name, with the step one more than the highest
-    step among the remote's order branches of the same role, pass, tier and
-    subject.
+    The command computes the name at ``step``.
+    When the remote holds an order branch of the same role, pass, tier,
+    subject and step, the name takes the next repeat letter, as
+    ``repeat_step`` gives it.
     It writes the order file in a scratch folder and runs the order check on it.
     With ``dry_run``, it prints the name and the file and stops there.
     Otherwise it creates the branch ``order/<name>`` from the waybill's default
@@ -60,10 +62,15 @@ def place_order(
     with nothing written to the waybill.
     Refusals: a clone with uncommitted changes (not on a dry run),
     a waybill without its one shortcodes file,
+    a step whose every repeat letter is taken on the remote,
     and a branch ``order/<name>`` that exists already in the clone.
     Raises RuntimeError with git's output when a git command fails,
-    and KeyError when the role has no name pattern.
+    KeyError when the role has no name pattern,
+    and ValueError when ``step`` is below 1.
     """
+    if step < 1:
+        msg = f"order place: the step is a whole number from 1, and got {step}"
+        raise ValueError(msg)
     if not dry_run:
         dirty = run(["git", "status", "--porcelain"], waybill)
         if dirty:
@@ -81,8 +88,12 @@ def place_order(
         return 1
     remote_names = _remote_order_names(waybill)
     steps = [step_of(name, fields, shortcodes) for name in remote_names]
-    step = max((found for found in steps if found is not None), default=0) + 1
-    name = order_name(fields, shortcodes, str(step))
+    try:
+        text_of_step = repeat_step(step, [found for found in steps if found])
+    except ValueError as error:
+        print(f"order place: {error}; give another step with --step. {NOTHING_PLACED}")
+        return 1
+    name = order_name(fields, shortcodes, text_of_step)
     text = yaml.safe_dump({"id": name, **fields}, sort_keys=False)
     with tempfile.TemporaryDirectory(prefix="order-place-") as scratch:
         if not _check(Path(scratch), source, name, text):
@@ -167,8 +178,8 @@ def _taken(waybill: Path, branch: str) -> str:
     """
     Return why ``branch`` cannot be placed, or an empty text when it can.
 
-    The remote holds no branch of the computed name, since its step is past
-    every step there; a branch left in the clone by an earlier run can.
+    The remote holds no branch of the computed name, since its repeat letter
+    is past every letter there; a branch left in the clone by an earlier run can.
     """
     if run(["git", "branch", "--list", branch], waybill):
         return (
