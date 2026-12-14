@@ -51,7 +51,8 @@ def implementer_task(session_root: Path, order: Order) -> str:
       or the pass fix and the subject an issue, naming both,
     - when the composer does not know which subject the pass works on,
     - when no branch or more than one points at a pull request's head,
-    - when a fix round's work list is empty, or a source of it cannot be read,
+    - when a fix round's work list is empty, or names a review without findings,
+      or a source of it cannot be read,
     - when a fix round finds no disposition folder.
     """
     path = PASS_DIR / f"{order.pass_}.md.j2"
@@ -160,10 +161,10 @@ def _fix_round(
     except WorkListError as error:
         msg = f"cannot read the work list of {order.subject}: {error}"
         raise ImplementError(msg) from error
-    # DECISION:SCOPE — the composer refuses an empty work list as order check
-    # does (pandoscope#164): a session with nothing to fix would start,
+    # DECISION:SCOPE — the composer refuses the work list that order check
+    # refuses (pandoscope#164): a session with nothing to fix would start,
     # find nothing and end.
-    if work.empty:
+    if work.refused:
         raise ImplementError(work.refusal())
     return {
         "branch": branches[0],

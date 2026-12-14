@@ -62,13 +62,21 @@ class WorkList:
     entries: list[Entry]
 
     @property
-    def empty(self) -> bool:
-        """Return True when neither source gives the order any work."""
+    def refused(self) -> bool:
+        """
+        Return True when the order may not take this work list.
+
+        That is when the order names a review whose result holds no finding
+        or does not exist, whatever the disposition entries hold,
+        and when neither source gives the order any work.
+        """
+        if self.review is not None and not self.findings:
+            return True
         return not self.findings and not self.entries
 
     def refusal(self) -> str:
         """
-        Return the message that refuses an empty work list.
+        Return the message that refuses the work list.
 
         It names what each source held and says what to do.
         """
@@ -84,6 +92,16 @@ class WorkList:
                 f"the result of the review {self.review}, {self.review_source}, "
                 "holds no finding"
             )
+        if self.review is not None and self.entries:
+            return (
+                f"the fix order has no work from the review it names: {review}; "
+                "a fix order that names a review in `answers` is refused "
+                "without that review's findings, "
+                "whatever the disposition files hold; "
+                "name a review with findings in `answers`, "
+                f"or drop `answers` to work on the open entries of {self.subject} "
+                f"under {self.dispositions}"
+            )
         return (
             f"the fix order has no work: {review}, "
             f"and no disposition file under {self.dispositions} has an entry "
@@ -95,19 +113,20 @@ class WorkList:
 
 def fix_violations(data: Mapping[str, Any], waybill: Path) -> list[str]:
     """
-    Return the refusal of a fix order whose work list is empty.
+    Return the refusal of a fix order whose work list is refused.
 
     ``data`` is an order that validates; ``waybill`` is the waybill's checkout.
     Returns an empty list for an order that is no fix,
     without reading anything of the waybill,
     and for a fix order with work.
-    Returns one violation, ``work list: <refusal>``, for a fix order without work.
+    Returns one violation, ``work list: <refusal>``, for a fix order without work,
+    and for a fix order that names a review without findings (``WorkList.refused``).
     Raises WorkListError as ``work_list`` does.
     """
     if data.get("role") != "implementer" or data.get("pass") != "fix":
         return []
     work = work_list(waybill, str(data["subject"]), data.get("answers"))
-    if work.empty:
+    if work.refused:
         return [f"work list: {work.refusal()}"]
     return []
 

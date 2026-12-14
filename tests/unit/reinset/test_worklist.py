@@ -176,6 +176,33 @@ def test_a_fix_order_naming_a_review_without_findings_is_refused(
     assert str(clone / "dispositions") in out, out
 
 
+@pytest.mark.parametrize(
+    ("branch", "said"),
+    [
+        (result([]), "holds no finding"),
+        (None, "does not exist"),
+    ],
+    ids=["no-finding", "no-result"],
+)
+def test_a_named_review_without_findings_is_refused_whatever_the_entries_hold(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    branch: str | None,
+    said: str,
+) -> None:
+    # A named review without findings is a slip of the placer, and an open
+    # entry of the subject does not make up for it (pandoscope#164, criterion 4).
+    clone = waybill(tmp_path, review_branch=branch)
+    dispositions(clone, entry([SUBJECT], "open"))
+    assert check(clone, FIX, FIX_ORDER + ANSWERS) == 1
+    out = capsys.readouterr().out
+    assert f"{FIX}.yml: work list:" in out, out
+    assert said in out, out
+    assert REVIEW in out, out
+    assert "whatever the disposition files hold" in out, out
+    assert ": ok" not in out
+
+
 def test_a_review_branch_without_the_result_file_is_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

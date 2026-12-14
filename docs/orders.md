@@ -29,6 +29,8 @@ The pass names its role's pass file, and the composer fails a pass without one.
 
 A fix order works through a list of findings.
 The list has two sources, and a fix order needs work from at least one of them.
+A fix order that names a review needs that review's findings,
+whatever the disposition files hold.
 
 The first source is the review that the order names in `answers`.
 That review's result holds its findings,
@@ -140,8 +142,10 @@ So does a second shortcode map anywhere in the waybill,
 such as another `shortcodes.json` or a `repo-codes.json`.
 
 A fix order fails when its [work list](#a-fix-orders-work-list) is empty.
+It also fails when it names a review whose result holds no finding or does not exist,
+even when a disposition entry gives it work.
 The message says what each source held,
-and asks for a review in `answers` or a disposition entry first.
+and asks for a review with findings in `answers`, or a disposition entry first.
 The check finds each source from the waybill checkout that holds the order:
 
 - The disposition files stand in its `dispositions/` folder.

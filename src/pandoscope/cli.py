@@ -322,8 +322,9 @@ def run_order_check(files: list[str]) -> int:
 
     Each file is ``<waybill>/orders/<name>.yml``; the subject's shortcode
     comes from ``<waybill>/shortcodes.json``, and a file without it fails.
-    A fix order that validates fails when its work list is empty
-    (``worklist.fix_violations``), and fails as one that cannot be checked
+    A fix order that validates fails when its work list is empty,
+    or when it names a review without findings (``worklist.fix_violations``),
+    and fails as one that cannot be checked
     when a source of its work list cannot be read.
     """
     failed = 0

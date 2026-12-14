@@ -141,3 +141,18 @@ def test_a_fix_round_with_an_empty_work_list_is_an_error(
     order = order_of(session_root, FIX, FIX_ORDER + answers)
     with pytest.raises(ImplementError, match="write a disposition entry first"):
         implementer_task(session_root, order)
+
+
+def test_a_named_review_without_findings_is_an_error_beside_open_entries(
+    session_root: Path,
+) -> None:
+    folder = fix_round(session_root)
+    review_result(session_root, [])
+    disposition_file(
+        folder,
+        "review-a",
+        [{"finding": 4, "at": "src/d.py:7", "owner": [SUBJECT], "status": "open"}],
+    )
+    order = order_of(session_root, FIX, FIX_ORDER + f"answers: {REVIEW}\n")
+    with pytest.raises(ImplementError, match="whatever the disposition files hold"):
+        implementer_task(session_root, order)
