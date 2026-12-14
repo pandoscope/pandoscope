@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 # DECISION: one pattern per role, in this table and nowhere else.
@@ -51,6 +53,9 @@ def name_violations(
     whatever the order's role,
     a separator violation when a hyphen follows the role's word,
     and otherwise one violation that names the first part of the name that is off.
+    The order's ``answers``, when it has one, must fit the reviewer's pattern
+    with the order's own subject part: a fix answers a review of its pull request.
+    Returns one violation of ``answers`` when it does not.
     Returns an empty list when the name fits.
     """
     subject = _SUBJECT.match(data["subject"])
@@ -61,6 +66,48 @@ def name_violations(
             f"subject: {subject['repo']!r} has no shortcode in shortcodes.json, "
             "and every order needs one"
         ]
+    part = f"{code}{subject['n']}"
+    return _id_violations(data, part) + _answers_violations(data, part)
+
+
+# DECISION:SCOPE — the review that a fix answers is a review of the fix's own
+# subject: both orders of a chain carry the pull request's part, as
+# `review_spec-fidelity_opus_pando132_3` and `implement_fix_opus_pando132_4`.
+# An `answers` with another subject part is refused as a slip of the placer.
+# The pass and the tier of the review take their form from the order schema.
+_FIELDS = json.loads((Path(__file__).parent / "schemas" / "order.json").read_text())[
+    "properties"
+]
+_REVIEW_PASS = re.compile(_FIELDS["pass"]["pattern"])
+_REVIEW_TIER = re.compile(_FIELDS["model_tier"]["pattern"])
+
+
+def _answers_violations(data: Mapping[str, Any], part: str) -> list[str]:
+    """Return a violation when ``answers`` names no review of the subject ``part``."""
+    if "answers" not in data:
+        return []
+    named = str(data["answers"])
+    pattern = name_pattern("reviewer").replace("<code><n>", part)
+    word = pattern.split(SEPARATOR, 1)[0]
+    parts = named.split(SEPARATOR)
+    fits = (
+        len(parts) == len(_PATTERN_SEPARATOR.split(pattern))
+        and parts[0] == word
+        and _REVIEW_PASS.search(parts[1]) is not None
+        and _REVIEW_TIER.search(parts[2]) is not None
+        and parts[3] == part
+        and STEP.fullmatch(parts[4]) is not None
+    )
+    if fits:
+        return []
+    return [
+        f"answers: {named!r} is no review order of {data['subject']}: "
+        f"the name of the review a fix answers reads {pattern}"
+    ]
+
+
+def _id_violations(data: Mapping[str, Any], part: str) -> list[str]:
+    """Return how the order's ``id`` departs from its role's name pattern."""
     name = str(data["id"])
     word = name.split(SEPARATOR, 1)[0]
     owner = ROLE_OF_WORD.get(word)
@@ -76,7 +123,7 @@ def name_violations(
     values = {
         "pass": data["pass"],
         "model_tier": data["model_tier"],
-        "subject": f"{code}{subject['n']}",
+        "subject": part,
     }
     parts = name.split(SEPARATOR)
     tokens = _PATTERN_SEPARATOR.split(pattern)

@@ -35,6 +35,7 @@ from pandoscope.reinset.order import (
 )
 from pandoscope.reinset.result import add_result_parser, run_result_check
 from pandoscope.reinset.role import RoleRefused
+from pandoscope.reinset.worklist import WorkListError, fix_violations
 from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp
 
 # `pandoscope compose --declare` exits with this code when the role line
@@ -321,18 +322,25 @@ def run_order_check(files: list[str]) -> int:
 
     Each file is ``<waybill>/orders/<name>.yml``; the subject's shortcode
     comes from ``<waybill>/shortcodes.json``, and a file without it fails.
+    A fix order that validates fails when its work list is empty,
+    or when it names a review without findings (``worklist.fix_violations``),
+    and fails as one that cannot be checked
+    when a source of its work list cannot be read.
     """
     failed = 0
     for name in files:
         path = Path(name)
+        waybill = path.resolve().parent.parent
         try:
             data = yaml.safe_load(path.read_text())
-            shortcodes = load_shortcodes(find_shortcodes(path.resolve().parent.parent))
-        except (OSError, yaml.YAMLError, ShortcodeError) as error:
+            shortcodes = load_shortcodes(find_shortcodes(waybill))
+            violations = validate_order(data, path.stem, shortcodes)
+            if not violations:
+                violations = fix_violations(data, waybill)
+        except (OSError, yaml.YAMLError, ShortcodeError, WorkListError) as error:
             print(f"{path}: cannot check: {error}")
             failed += 1
             continue
-        violations = validate_order(data, path.stem, shortcodes)
         if violations:
             failed += 1
             for violation in violations:

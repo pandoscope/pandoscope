@@ -68,7 +68,7 @@ A pass reads only its own file:
 | Pass | Works on | With |
 | --- | --- | --- |
 | `build` | an issue, for a first build | the tickets, and the branch `claude/<code><n>-implement-<step>` from the order's base |
-| `fix` | a pull request, for a fix round | the pull request's branch, and the open entries that it owns in the disposition files under `waybill/dispositions/` |
+| `fix` | a pull request, for a fix round | the pull request's branch, and its [work list](orders.md#a-fix-orders-work-list): the findings of the review it answers, and the open entries that it owns in the disposition files under `waybill/dispositions/` |
 
 The composer reads the subject from the clone of its repository:
 a ref `refs/pull/<n>/head` makes it a pull request.

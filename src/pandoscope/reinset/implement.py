@@ -10,6 +10,7 @@ import jinja2
 from pandoscope.reinset.order_name import SEPARATOR
 from pandoscope.reinset.receive import WAYBILL, Order
 from pandoscope.reinset.review import ReviewError, _check_origin, _default_branch, _git
+from pandoscope.reinset.worklist import WorkListError, work_list
 
 # DECISION: an implementer's pass files live beside the composer for now,
 # and move into skills with pandoscope/skills#285 (decision 137).
@@ -21,7 +22,6 @@ PASS_DIR = Path(__file__).parent / "tasks" / "implementer"
 # The table stays until pandoscope/pandoscope#66 replaces it; a test holds
 # it to the pass files, and docs/compose.md tells the reader of the line.
 WORKS_ON_A_PULL_REQUEST = {"build": False, "fix": True}
-DISPOSITIONS = Path(WAYBILL) / "dispositions"
 
 
 class ImplementError(Exception):
@@ -35,8 +35,11 @@ def implementer_task(session_root: Path, order: Order) -> str:
     The order's pass names the file under ``PASS_DIR`` (decision 137),
     and its subject must fit the pass.
     The pass fix makes a fix round on a pull request of ``order.repo``:
-    the file gets the pull request's branch
-    and the waybill's disposition files under the session root.
+    the file gets the pull request's branch and its work list,
+    read from the waybill clone under the session root:
+    the findings of the review that the order's ``answers`` names,
+    and the open entries of the disposition files that the subject owns
+    (``worklist.work_list``).
     The pass build makes a first build on an issue:
     the file gets the tickets, the order's base or the default branch,
     and a new branch ``claude/<code><n>-implement-<step>``.
@@ -48,6 +51,8 @@ def implementer_task(session_root: Path, order: Order) -> str:
       or the pass fix and the subject an issue, naming both,
     - when the composer does not know which subject the pass works on,
     - when no branch or more than one points at a pull request's head,
+    - when a fix round's work list is empty, or names a review without findings,
+      or a source of it cannot be read,
     - when a fix round finds no disposition folder.
     """
     path = PASS_DIR / f"{order.pass_}.md.j2"
@@ -62,7 +67,7 @@ def implementer_task(session_root: Path, order: Order) -> str:
         _check_origin(clone, order.repo)
         head = _pull_head(clone, order.number)
         _check_pass(order, head)
-        values = {
+        values: dict[str, object] = {
             "id": order.data["id"],
             "model_tier": order.model_tier,
             "subject": order.subject,
@@ -134,11 +139,7 @@ def _first_build(clone: Path, order: Order) -> dict[str, str]:
 
 def _fix_round(
     session_root: Path, clone: Path, order: Order, head: str
-) -> dict[str, str]:
-    folder = session_root / DISPOSITIONS
-    if not folder.is_dir():
-        msg = f"a fix round reads the disposition files, and {folder} is missing"
-        raise ImplementError(msg)
+) -> dict[str, object]:
     # The forge keeps a pull request's branch at its head;
     # git names the branch only by that sha.
     heads = _git(clone, "ls-remote", "--heads", "origin").splitlines()
@@ -154,8 +155,22 @@ def _fix_round(
             f"of origin, and found {found}"
         )
         raise ImplementError(msg)
+    answers = order.data.get("answers")
+    try:
+        work = work_list(session_root / WAYBILL, order.subject, answers)
+    except WorkListError as error:
+        msg = f"cannot read the work list of {order.subject}: {error}"
+        raise ImplementError(msg) from error
+    # DECISION:SCOPE — the composer refuses the work list that order check
+    # refuses (pandoscope#164): a session with nothing to fix would start,
+    # find nothing and end.
+    if work.refused:
+        raise ImplementError(work.refusal())
     return {
         "branch": branches[0],
-        "dispositions": str(folder),
+        "dispositions": str(work.dispositions),
         "tickets": ", ".join(order.tickets) or "none",
+        "review": work.review,
+        "findings": work.findings,
+        "entries": work.entries,
     }

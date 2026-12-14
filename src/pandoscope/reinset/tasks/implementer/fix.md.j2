@@ -5,11 +5,22 @@ Its tickets: {{ tickets }}.
 - Work on the pull request's branch `{{ branch }}` in the clone `{{ clone }}`,
   and push your commits to it.
   Open no other pull request.
-- Your work list is every entry with `status: open` whose `owner` lists {{ subject }},
-  in the disposition files under `{{ dispositions }}`.
-  Fix or decline each entry.
+- Your work list follows. Fix or decline each finding on it.
+{% if findings %}
+- The findings of the review {{ review }}, from its result:
+{% for finding in findings %}
+  - finding {{ finding.index }}: `{{ finding.file }}:{{ finding.line }}`: {{ finding.text }}
+{% endfor %}
+{% endif %}
+{% if entries %}
+- The entries with `status: open` whose `owner` lists {{ subject }},
+  in the disposition files under `{{ dispositions }}`:
+{% for entry in entries %}
+  - `{{ entry.file }}`, finding {{ entry.finding }}{% if entry.at %} at `{{ entry.at }}`{% endif %}{% if entry.note %}: {{ entry.note }}{% endif +%}
+{% endfor %}
 - Set each entry's `status` as `{{ dispositions }}/README.md` says,
   and push that change straight to `main` of the waybill repository.
+{% endif %}
 
 ### Rules of the fix pass
 

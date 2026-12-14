@@ -21,8 +21,46 @@ The schema rejects unknown keys.
 | `subject` | the issue or the pull request under work, as `owner/repo#n` |
 | `tickets` | a list of the same form |
 | `checkouts` | a map from `owner/repo` to a ref |
+| `answers` | on a fix order only: the id of the review order it answers, a review of the same subject |
 
 The pass names its role's pass file, and the composer fails a pass without one.
+
+## A fix order's work list
+
+A fix order works through a list of findings.
+The list has two sources, and a fix order needs work from at least one of them.
+A fix order that names a review needs that review's findings,
+whatever the disposition files hold.
+
+The first source is the review that the order names in `answers`.
+That review's result holds its findings,
+as `results/<review id>.json` on the review's branch `order/<review id>`:
+
+```yaml
+id: implement_fix_opus_pando162_3
+role: implementer
+pass: fix
+model_tier: opus
+subject: pandoscope/pandoscope#162
+tickets: [pandoscope/pandoscope#160]
+answers: review_spec-fidelity_opus_pando162_2
+```
+
+The second source is the waybill's disposition files, `dispositions/<name>.yml`.
+Each entry with `status: open` whose `owner` lists the order's subject is work for the order.
+A fix order without `answers` reads this source alone:
+
+```yaml
+entries:
+  - finding: 0
+    at: src/pandoscope/cli.py:12
+    owner: [pandoscope/pandoscope#162]
+    status: open
+```
+
+The composer renders both sources into the fix task:
+each finding with its index, file, line and text,
+and each open entry with its file, finding, place and note.
 
 An orchestrator and a probe have no order:
 the [principal](glossary/principal.md) starts an orchestrator, and a probe is started from within a session.
@@ -102,6 +140,23 @@ The shortcodes come from `shortcodes.json` beside the `orders/` folder,
 and a missing shortcodes file fails every order.
 So does a second shortcode map anywhere in the waybill,
 such as another `shortcodes.json` or a `repo-codes.json`.
+
+A fix order fails when its [work list](#a-fix-orders-work-list) is empty.
+It also fails when it names a review whose result holds no finding or does not exist,
+even when a disposition entry gives it work.
+The message says what each source held,
+and asks for a review with findings in `answers`, or a disposition entry first.
+The check finds each source from the waybill checkout that holds the order:
+
+- The disposition files stand in its `dispositions/` folder.
+  A checkout without that folder cannot check a fix order.
+- The review's result stands in its own tree when the order's branch stacks on the review's branch.
+  Otherwise the check asks `origin` for the branch `order/<review id>` and fetches it.
+  A checkout that has not fetched the branch, as a pull request check's has not, reads the result all the same.
+  A missing branch, or a branch without the result, means the result does not exist.
+  A checkout that is no git clone, or a fetch that fails, cannot check the order.
+
+The check reads nothing of the waybill for any other order.
 
 The command prints every violation with its field.
 It exits 1 when any file fails.

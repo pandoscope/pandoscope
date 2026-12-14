@@ -45,6 +45,11 @@ def dispositions(session_root: Path) -> Path:
     path = session_root / "waybill" / "dispositions"
     path.mkdir(parents=True)
     (path / "README.md").write_text("# Disposition files\n")
+    # A fix round needs work: one open entry that pull request 262 owns.
+    (path / "review-x.yml").write_text(
+        "order: review-x\nentries:\n"
+        "  - {finding: 0, at: 'a:1', owner: [pandoscope/aet#262], status: open}\n"
+    )
     return path
 
 
@@ -169,7 +174,7 @@ def test_the_docstring_lists_each_case_that_raises() -> None:
     lines = doc.split(intro, 1)[1].strip().splitlines()
     items = [line for line in lines if not line.startswith("  ")]
     assert all(item.startswith("- when ") for item in items), items
-    assert len(items) == 7, items
+    assert len(items) == 8, items
     assert items[-1] == "- when a fix round finds no disposition folder.", items
 
 

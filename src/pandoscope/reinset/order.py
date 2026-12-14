@@ -141,6 +141,20 @@ def validate_order(data: Any, name: str, shortcodes: Mapping[str, str]) -> list[
     validator = jsonschema.Draft202012Validator(schema)
     violations: list[str] = []
     for error in sorted(validator.iter_errors(data), key=lambda e: list(e.path)):
+        # DECISION:IFACE — the field is named `answers` (pandoscope#164 leaves
+        # the name open): a fix order answers a review, and its value is the
+        # review's order id, as `subject` names a ticket.
+        if error.relative_schema_path[0] == "dependentSchemas":
+            # The schema's rule on `answers` fails at `role` or `pass`;
+            # the violation names the field that the rule is about.
+            violation = (
+                "answers: only an order with the role 'implementer' and the pass "
+                "'fix' names the review it answers, and this order's role is "
+                f"{data.get('role')!r} and its pass {data.get('pass')!r}"
+            )
+            if violation not in violations:
+                violations.append(violation)
+            continue
         field = "/".join(str(part) for part in error.path) or _field_of(error)
         violations.append(f"{field}: {error.message}")
     if data.get("id") != name:
