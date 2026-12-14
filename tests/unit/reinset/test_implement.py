@@ -165,7 +165,6 @@ def test_the_compose_page_says_a_new_pass_needs_its_file_and_its_table_line() ->
     assert not re.search(r"#\d+", page), "the compose page names a ticket"
 
 
-@pytest.mark.xfail(strict=True, reason="pandoscope#164")
 def test_the_docstring_lists_each_case_that_raises() -> None:
     # Finding 4 of review-principal-pando64-9: the cases that raise
     # ImplementError stand as a list, one item per case.

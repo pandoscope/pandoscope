@@ -2,10 +2,20 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+import yaml
+
+from pandoscope.reinset.receive import ORDER_BRANCH_PREFIX
+
+RESULTS = "results"
+DISPOSITIONS = "dispositions"
+OPEN = "open"
 
 
 class WorkListError(Exception):
@@ -24,7 +34,7 @@ class Finding:
 
 @dataclass(frozen=True)
 class Entry:
-    """One open entry of a disposition file."""
+    """One open entry of a disposition file: the file's name and the entry's fields."""
 
     file: str
     finding: str
@@ -34,10 +44,18 @@ class Entry:
 
 @dataclass(frozen=True)
 class WorkList:
-    """The work of a fix order, from both of its sources."""
+    """
+    The work of a fix order on ``subject``, from both of its sources.
+
+    ``review`` is the review order that the fix answers, or None.
+    ``review_source`` says where its result was read,
+    or where it was looked for when ``review_found`` is False.
+    ``entries`` are the open entries under ``dispositions`` that ``subject`` owns.
+    """
 
     subject: str
     review: str | None
+    review_found: bool
     review_source: str
     findings: list[Finding]
     dispositions: Path
@@ -46,18 +64,212 @@ class WorkList:
     @property
     def empty(self) -> bool:
         """Return True when neither source gives the order any work."""
-        raise NotImplementedError
+        return not self.findings and not self.entries
 
     def refusal(self) -> str:
-        """Return the message that refuses an empty work list."""
-        raise NotImplementedError
+        """
+        Return the message that refuses an empty work list.
 
-
-def work_list(waybill: Path, subject: str, review: str | None) -> WorkList:
-    """Return the work list of a fix order on ``subject`` that answers ``review``."""
-    raise NotImplementedError
+        It names what each source held and says what to do.
+        """
+        if self.review is None:
+            review = "it names no review in `answers`"
+        elif not self.review_found:
+            review = (
+                f"the result of the review {self.review} does not exist: "
+                f"looked for {self.review_source}"
+            )
+        else:
+            review = (
+                f"the result of the review {self.review}, {self.review_source}, "
+                "holds no finding"
+            )
+        return (
+            f"the fix order has no work: {review}, "
+            f"and no disposition file under {self.dispositions} has an entry "
+            f"with `status: {OPEN}` whose `owner` lists {self.subject}; "
+            "name a review with findings in `answers`, "
+            "or write a disposition entry first"
+        )
 
 
 def fix_violations(data: Mapping[str, Any], waybill: Path) -> list[str]:
-    """Return the refusal of a fix order whose work list is empty."""
-    raise NotImplementedError
+    """
+    Return the refusal of a fix order whose work list is empty.
+
+    ``data`` is an order that validates; ``waybill`` is the waybill's checkout.
+    Returns an empty list for an order that is no fix,
+    without reading anything of the waybill,
+    and for a fix order with work.
+    Returns one violation, ``work list: <refusal>``, for a fix order without work.
+    Raises WorkListError as ``work_list`` does.
+    """
+    if data.get("role") != "implementer" or data.get("pass") != "fix":
+        return []
+    work = work_list(waybill, str(data["subject"]), data.get("answers"))
+    if work.empty:
+        return [f"work list: {work.refusal()}"]
+    return []
+
+
+def work_list(waybill: Path, subject: str, review: str | None) -> WorkList:
+    """
+    Return the work list of a fix order on ``subject`` that answers ``review``.
+
+    ``waybill`` is a checkout of the waybill.
+    The entries come from ``<waybill>/dispositions/*.yml``:
+    every entry with ``status: open`` whose ``owner`` lists ``subject``.
+    The findings come from the result of ``review``, when it is not None,
+    as ``review_result`` finds it; a result without ``findings`` holds none.
+    Raises WorkListError in any of the following cases:
+    - when ``<waybill>/dispositions`` is missing,
+    - when a disposition file is no YAML or holds no list of ``entries``,
+      naming the file,
+    - when an open entry has no list ``owner`` or no ``finding``,
+    - when the review's result cannot be looked up or read (see ``review_result``),
+    - when the result is no JSON object, or its ``findings`` no list of findings
+      with ``file``, ``line`` and ``finding``.
+    """
+    folder = waybill / DISPOSITIONS
+    if not folder.is_dir():
+        msg = (
+            "a fix order's work list reads the disposition files, "
+            f"and {folder} is missing"
+        )
+        raise WorkListError(msg)
+    entries = _open_entries(folder, subject)
+    if review is None:
+        return WorkList(subject, None, False, "", [], folder, entries)
+    text, source = review_result(waybill, review)
+    findings = [] if text is None else _findings(text, source)
+    return WorkList(
+        subject, review, text is not None, source, findings, folder, entries
+    )
+
+
+def review_result(waybill: Path, review: str) -> tuple[str | None, str]:
+    """
+    Return the text of the result of ``review`` and where it was read.
+
+    The result is ``results/<review>.json`` on the branch ``order/<review>``.
+    The waybill's own tree holds it first: an order branch of a chain stacks
+    on the review's branch and carries its result.
+    Otherwise the branch at ``origin`` holds it, and the lookup fetches the
+    branch, so a clone that has not fetched it, as CI's, reads it all the same.
+    Returns None for the text, and where it looked,
+    when neither the tree nor the branch holds the file.
+    Raises WorkListError naming the branch when git cannot ask ``origin``
+    or fetch from it, as in a waybill that is no git clone.
+    """
+    name = f"{RESULTS}/{review}.json"
+    tree = waybill / name
+    if tree.is_file():
+        return tree.read_text(), str(tree)
+    branch = f"{ORDER_BRANCH_PREFIX}{review}"
+    listed = _git(waybill, branch, "ls-remote", "origin", f"refs/heads/{branch}")
+    if not listed:
+        return None, f"{tree}, and the branch {branch} of origin, which does not exist"
+    sha = listed.split()[0]
+    _git(waybill, branch, "fetch", "--quiet", "origin", f"refs/heads/{branch}")
+    shown = subprocess.run(  # noqa: S603
+        ["git", "-C", str(waybill), "cat-file", "-e", f"{sha}:{name}"],  # noqa: S607
+        check=False,
+        capture_output=True,
+    )
+    on_branch = f"{name} on the branch {branch} of origin at {sha[:7]}"
+    if shown.returncode != 0:
+        return None, f"{tree}, and {on_branch}"
+    return _git(waybill, branch, "show", f"{sha}:{name}"), on_branch
+
+
+def _git(waybill: Path, branch: str, *args: str) -> str:
+    """Run git in ``waybill``; raise WorkListError naming ``branch`` on failure."""
+    try:
+        return subprocess.run(  # noqa: S603
+            ["git", "-C", str(waybill), *args],  # noqa: S607
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout.strip()
+    except subprocess.CalledProcessError as error:
+        msg = (
+            f"cannot read the branch {branch} of origin in {waybill}: "
+            f"git {' '.join(args)}: {error.stderr.strip()}"
+        )
+        raise WorkListError(msg) from error
+
+
+def _findings(text: str, source: str) -> list[Finding]:
+    """Return the findings of a review's result ``text``, read from ``source``."""
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as error:
+        msg = f"the review result {source} is no JSON: {error}"
+        raise WorkListError(msg) from error
+    if not isinstance(data, dict):
+        msg = f"the review result {source} is no JSON object"
+        raise WorkListError(msg)
+    findings = data.get("findings", [])
+    if not isinstance(findings, list):
+        msg = f"the review result {source} holds `findings` that are no list"
+        raise WorkListError(msg)
+    work = []
+    for index, finding in enumerate(findings):
+        if not isinstance(finding, dict) or not {"file", "line", "finding"} <= set(
+            finding
+        ):
+            msg = (
+                f"the review result {source} holds finding {index} "
+                f"without `file`, `line` and `finding`: {finding!r}"
+            )
+            raise WorkListError(msg)
+        work.append(
+            Finding(
+                index,
+                str(finding["file"]),
+                finding["line"],
+                _one_line(finding["finding"]),
+            )
+        )
+    return work
+
+
+def _open_entries(folder: Path, subject: str) -> list[Entry]:
+    """Return the open entries that ``subject`` owns, file by file in name order."""
+    entries = []
+    for path in sorted(folder.glob("*.yml")):
+        try:
+            data = yaml.safe_load(path.read_text())
+        except yaml.YAMLError as error:
+            msg = f"the disposition file {path} is no YAML: {error}"
+            raise WorkListError(msg) from error
+        listed = data.get("entries") if isinstance(data, dict) else None
+        if not isinstance(listed, list):
+            msg = f"the disposition file {path} holds no list of `entries`"
+            raise WorkListError(msg)
+        for entry in listed:
+            if not isinstance(entry, dict) or entry.get("status") != OPEN:
+                continue
+            owner = entry.get("owner")
+            if not isinstance(owner, list) or "finding" not in entry:
+                msg = (
+                    f"the disposition file {path} holds an open entry "
+                    f"without a list `owner` or a `finding`: {entry!r}"
+                )
+                raise WorkListError(msg)
+            if subject in owner:
+                note = entry.get("note")
+                entries.append(
+                    Entry(
+                        path.name,
+                        str(entry["finding"]),
+                        entry.get("at"),
+                        None if note is None else _one_line(note),
+                    )
+                )
+    return entries
+
+
+def _one_line(text: object) -> str:
+    # A text on several lines would break the list item that renders it.
+    return " ".join(str(text).split())

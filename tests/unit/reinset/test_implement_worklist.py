@@ -12,8 +12,6 @@ from pandoscope.reinset.implement import ImplementError, implementer_task
 from .conftest import git, pr_clone
 from .test_implement import FIX, FIX_ORDER, PR_BRANCH, order_of
 
-# Red until the work list lands.
-pytestmark = pytest.mark.xfail(strict=True, reason="pandoscope#164")
 REVIEW = "review_spec-fidelity_opus_aet262_2"
 SUBJECT = "pandoscope/aet#262"
 

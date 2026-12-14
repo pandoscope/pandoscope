@@ -11,8 +11,6 @@ from pandoscope.cli import main
 
 from .conftest import git
 
-# Red until the work list lands.
-RED = pytest.mark.xfail(strict=True, reason="pandoscope#164")
 SUBJECT = "pandoscope/pandoscope#162"
 REVIEW = "review_spec-fidelity_opus_pando162_2"
 FIX = "implement_fix_opus_pando162_3"
@@ -110,7 +108,6 @@ def check(clone: Path, name: str, text: str) -> int:
     return main(["order", "check", str(path)])
 
 
-@RED
 def test_a_fix_order_with_no_review_and_no_open_entry_is_refused_naming_both(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -141,7 +138,6 @@ def test_the_same_fix_order_passes_with_an_open_entry_that_it_owns(
     assert check(clone, FIX, FIX_ORDER) == 0, capsys.readouterr().out
 
 
-@RED
 @pytest.mark.parametrize("where", ["tree", "branch"])
 def test_a_fix_order_naming_a_review_with_findings_passes_without_an_entry(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], where: str
@@ -157,7 +153,6 @@ def test_a_fix_order_naming_a_review_with_findings_passes_without_an_entry(
     assert check(clone, FIX, FIX_ORDER + ANSWERS) == 0, capsys.readouterr().out
 
 
-@RED
 @pytest.mark.parametrize(
     ("branch", "said"),
     [
@@ -181,7 +176,6 @@ def test_a_fix_order_naming_a_review_without_findings_is_refused(
     assert str(clone / "dispositions") in out, out
 
 
-@RED
 def test_a_review_branch_without_the_result_file_is_refused(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -196,7 +190,6 @@ def test_a_review_branch_without_the_result_file_is_refused(
     assert f"order/{REVIEW}" in out, out
 
 
-@RED
 @pytest.mark.parametrize(
     ("name", "text"),
     [(BUILD, BUILD_ORDER), (REVIEW, REVIEW_ORDER)],
@@ -212,7 +205,6 @@ def test_the_field_on_a_build_or_a_review_order_is_refused(
     assert "fix" in out, out
 
 
-@RED
 @pytest.mark.parametrize(
     "named",
     ["implement_build_opus_pando162_1", "review_spec-fidelity_opus_pando161_2"],
@@ -245,7 +237,6 @@ def test_a_build_or_a_review_order_is_checked_as_before(
     assert check(tmp_path, name, text) == 0, capsys.readouterr().out
 
 
-@RED
 def test_a_fix_order_in_a_waybill_without_dispositions_cannot_be_checked(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -258,7 +249,6 @@ def test_a_fix_order_in_a_waybill_without_dispositions_cannot_be_checked(
     assert str(clone / "dispositions") in out, out
 
 
-@RED
 def test_a_disposition_file_without_entries_cannot_be_checked(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -271,7 +261,6 @@ def test_a_disposition_file_without_entries_cannot_be_checked(
     assert "entries" in out, out
 
 
-@RED
 def test_a_review_result_that_is_no_json_cannot_be_checked(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -282,7 +271,6 @@ def test_a_review_result_that_is_no_json_cannot_be_checked(
     assert f"{REVIEW}.json" in out, out
 
 
-@RED
 def test_a_waybill_that_is_no_git_clone_cannot_look_up_a_review_branch(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
