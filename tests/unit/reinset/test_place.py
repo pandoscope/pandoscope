@@ -400,6 +400,21 @@ def test_order_place_reads_the_session_url_from_the_environment(
     assert "https://github.com/pandoscope/waybill/pull/1" in capsys.readouterr().out
 
 
+def test_order_place_without_tickets_is_refused(
+    clone: Path, remote: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pulls = Pulls()
+    monkeypatch.setattr("pandoscope.cli.open_pull_request", pulls, raising=False)
+    argv = flags(clone)
+    without_tickets = argv[: argv.index("--tickets")]
+    before = state(clone, remote)
+    with pytest.raises(SystemExit) as exit_:
+        main(["order", "place", *without_tickets])
+    assert exit_.value.code == 2
+    assert state(clone, remote) == before
+    assert pulls.opened == []
+
+
 @pytest.mark.parametrize("flag", ["--id", "--name"])
 def test_order_place_refuses_a_flag_the_schema_does_not_know(
     clone: Path, flag: str
@@ -411,6 +426,8 @@ def test_order_place_refuses_a_flag_the_schema_does_not_know(
         "--model-tier",
         "opus",
         "--subject",
+        "pandoscope/pandoscope#27",
+        "--tickets",
         "pandoscope/pandoscope#27",
     ]
     with pytest.raises(SystemExit) as exit_:

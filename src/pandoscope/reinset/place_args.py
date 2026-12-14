@@ -28,8 +28,8 @@ def add_place_parser(
     A list field takes one or more values, and may be given more than once.
     A map field takes ``KEY=VALUE`` entries the same way.
     A field with a fixed set of values takes one of them.
-    A field the schema requires is a required flag, but for a list,
-    which is empty when its flag is not given.
+    A field the schema requires is a required flag, a list too,
+    so a required list holds at least one value.
     Returns the subcommand's parser.
     Raises ValueError when the schema has a field of a type no flag can give.
     """
@@ -69,7 +69,7 @@ def add_place_parser(
                 dest=field,
                 nargs="+",
                 action="extend",
-                default=[] if field in required else None,
+                required=field in required,
                 metavar="VALUE",
                 help=f"the order's {field} (one or more)",
             )
