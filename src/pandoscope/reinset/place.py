@@ -160,7 +160,12 @@ def _check(scratch: Path, source: Path, name: str, text: str) -> bool:
     where the check looks for it. Returns whether the check passes.
     """
     (scratch / ORDERS).mkdir()
-    path = scratch / ORDERS / f"{name}.yml"
+    # DECISION: a slash in a field puts a slash in the name, which no file
+    # name holds. The file takes the name with each slash written `%2F`, so
+    # the check still runs and prints its message on the field; it then also
+    # says that the id differs from the file name. Valid fields never give a
+    # slash, since every field that enters the name has a pattern without one.
+    path = scratch / ORDERS / f"{name.replace('/', '%2F')}.yml"
     path.write_text(text)
     shutil.copyfile(source, scratch / SHORTCODES)
     return run_order_check([str(path)]) == 0

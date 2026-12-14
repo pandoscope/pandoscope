@@ -126,6 +126,10 @@ def place(
         {"subject": "pandoscope/unknown#27"},
         {"tickets": ["not a ticket"]},
         {"checkouts": {"pandoscope/skills": "has space"}},
+        # A slash in a field puts a slash in the computed name.
+        {"subject": "pandoscope/pandoscope"},
+        {"pass": "build/fix"},
+        {"model_tier": "op/us"},
     ],
 )
 def test_fields_the_check_refuses_place_nothing(
