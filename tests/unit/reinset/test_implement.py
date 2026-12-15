@@ -12,7 +12,14 @@ from pandoscope.reinset.implement import PASS_DIR, ImplementError, implementer_t
 from pandoscope.reinset.profiles import load_profile
 from pandoscope.reinset.receive import Order, find_order
 
-from .conftest import ENV_RUN7_FIRED, fire, git, pr_clone, write_waybill_order
+from .conftest import (
+    ENV_RUN7_FIRED,
+    fire,
+    git,
+    pr_clone,
+    write_ledger_paragraph,
+    write_waybill_order,
+)
 
 # pr_clone makes pull request 262; 261 is no pull request, so an issue.
 BUILD = "implement_build_opus_aet261_1"
@@ -331,6 +338,8 @@ def composed(session_root: Path, home: Path, path_dirs: list[Path], pass_: str) 
         (source / "SKILL.md").write_text(f"---\nname: {skill}\n---\n")
         for script in scripts:
             (source / script).write_text("#!/bin/bash\n")
+    # pandoscope#167: the implementer profile leaves the skill's paragraph a slot.
+    write_ledger_paragraph(session_root / "skills" / "original" / "thread-ledger")
     result = compose({**ENV_RUN7_FIRED, **fire(name)}, session_root, home, path_dirs)
     assert not [e for e in result.errors if "aet" in e], result.errors
     return result.render_text

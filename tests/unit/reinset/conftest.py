@@ -168,3 +168,55 @@ def fire(name: str) -> dict[str, str]:
         "CCR_TRIGGER_BASE_REF": "main",
         "CCR_TRIGGER_HEAD_SHA": "3cb001e",
     }
+
+
+# pandoscope#146, pandoscope/skills#342, ruling S1Q13 of 2026-12-10:
+# a session whose Stop hook runs the thread ledger's checks
+# ends each turn with the turn's reference list.
+# The command is the one pandoscope/skills#346 built.
+REFERENCES_COMMAND = 'node "$LEDGER" references --repos "$HEARTBEAT_REPO_ROOT"'
+TURN_END = (
+    f"Before a turn ends, run `{REFERENCES_COMMAND}`, "
+    "`LEDGER` being the thread-ledger skill's `ledger.mjs` "
+    "and `HEARTBEAT_REPO_ROOT` the directory that holds the session's clones. "
+    "End the reply with the attention lines, "
+    "what the principal must read or answer and nothing that is only information, "
+    "and under them the command's output, verbatim."
+)
+# pandoscope#158: the review driver claims a session whose waybill order names
+# this role, and the heartbeat then exits before its checks run.
+# Read in pandoscope/meta, environment/hooks/sk56-sentinel.sh
+# (`review-driver.mjs --is-review` first, exit 0 on a match),
+# and in pandoscope/skills, original/thread-ledger/review/policy.mjs
+# (`orderRun` matches an order whose `role` is `reviewer`).
+REVIEW_DRIVER_ROLE = "reviewer"
+
+
+def write_ledger_paragraph(skill: Path, text: str = TURN_END) -> Path:
+    """
+    Give the thread-ledger skill at ``skill`` its paragraph file (pandoscope#167).
+
+    The file stands for `original/thread-ledger/role-paragraph.md`
+    of pandoscope/skills: the paragraph, its lines broken at clauses,
+    for every role but the one whose sessions the review driver claims.
+
+    Args:
+        skill: the skill's folder; it must exist.
+        text: the paragraph.
+
+    Returns:
+        The path of the written file.
+
+    """
+    lines = text.replace(", ", ",\n").replace(". ", ".\n")
+    path = skill / "role-paragraph.md"
+    path.write_text(
+        "---\n"
+        "title: The turn's end\n"
+        "# The roles whose sessions run no Stop check of this skill.\n"
+        f"except_roles: [{REVIEW_DRIVER_ROLE}]\n"
+        "---\n"
+        "\n"
+        f"{lines}\n"
+    )
+    return path
