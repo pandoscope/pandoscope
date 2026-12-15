@@ -9,7 +9,7 @@ import yaml
 from pandoscope.cli import DECLARATION_REFUSED, main
 from pandoscope.reinset.stores import STORES, url_variable
 
-from .conftest import fire
+from .conftest import fire, write_ledger_paragraph
 
 # The families of variables reinset reads: the Routine's trigger, reinset's
 # own, the harness's, the CI marker and the stores' URLs.
@@ -69,6 +69,8 @@ def cli_env(
         skill = session_root / "skills" / "original" / name
         skill.mkdir(parents=True)
         (skill / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
+    # pandoscope#167: the implementer profile leaves the skill's paragraph a slot.
+    write_ledger_paragraph(session_root / "skills" / "original" / "thread-ledger")
     for script in ("guard.sh", "verify.sh"):
         (session_root / "skills" / "original" / "handing-off" / script).write_text("")
     return answers

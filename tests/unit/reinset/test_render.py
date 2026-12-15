@@ -14,6 +14,9 @@ from pandoscope.reinset.render import (
     render,
     write_render,
 )
+from pandoscope.reinset.skill_paragraph import bundle_paragraphs, place_paragraphs
+
+from .conftest import REVIEW_DRIVER_ROLE, TURN_END, write_ledger_paragraph
 
 IMPLEMENTER = Profile(
     "implementer",
@@ -146,6 +149,7 @@ def test_the_orchestrator_render_says_it_checks_its_workers_results(
     assert "reviews their results" not in text
 
 
+@pytest.mark.xfail(strict=True)
 def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
     session_root: Path,
 ) -> None:
@@ -154,8 +158,9 @@ def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
     data = load_profile("orchestrator", session_root).data
     assert data["summary"] == ORCHESTRATOR_SUMMARY
     paragraphs = data["prose"].rstrip().split("\n\n")
-    # pandoscope#146 adds the turn's end after the check.
-    assert " ".join(paragraphs[-1].split()) == TURN_END
+    # pandoscope#146 adds the turn's end after the check;
+    # pandoscope#167 leaves its slot there, and the skill fills it.
+    assert paragraphs[-1] == LEDGER_SLOT
     paragraphs = paragraphs[:-1]
     assert " ".join(paragraphs[-1].split()) == ORCHESTRATOR_CHECK
     assert paragraphs[-2].startswith("The line is the merge (pandoscope#140).")
@@ -193,28 +198,9 @@ def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
     }
 
 
-# pandoscope#146, pandoscope/skills#342, ruling S1Q13 of 2026-12-10:
-# a session whose Stop hook runs the thread ledger's checks
-# ends each turn with the turn's reference list.
-# The command is the one pandoscope/skills#346 built.
-REFERENCES_COMMAND = 'node "$LEDGER" references --repos "$HEARTBEAT_REPO_ROOT"'
-TURN_END = (
-    f"Before a turn ends, run `{REFERENCES_COMMAND}`, "
-    "`LEDGER` being the thread-ledger skill's `ledger.mjs` "
-    "and `HEARTBEAT_REPO_ROOT` the directory that holds the session's clones. "
-    "End the reply with the attention lines, "
-    "what the principal must read or answer and nothing that is only information, "
-    "and under them the command's output, verbatim."
-)
-
-
-# pandoscope#158: the review driver claims a session whose waybill order names
-# this role, and the heartbeat then exits before its checks run.
-# Read in pandoscope/meta, environment/hooks/sk56-sentinel.sh
-# (`review-driver.mjs --is-review` first, exit 0 on a match),
-# and in pandoscope/skills, original/thread-ledger/review/policy.mjs
-# (`orderRun` matches an order whose `role` is `reviewer`).
-REVIEW_DRIVER_ROLE = "reviewer"
+# pandoscope#167: the thread-ledger skill brings the paragraph of the turn's end,
+# and a profile names the place it takes.
+LEDGER_SLOT = "{paragraph: thread-ledger}"
 
 
 def ledger_roles() -> list[str]:
@@ -235,30 +221,113 @@ def ledger_roles() -> list[str]:
     return roles
 
 
+def shipped_roles() -> list[str]:
+    """Every role the package ships a profile for."""
+    return sorted(path.stem for path in SHIPPED.glob("*.yml"))
+
+
+def role_text(
+    role: str, session_root: Path, skills: Path, paragraph: str = TURN_END
+) -> tuple[str, str]:
+    """
+    Render the shipped ``role`` with the paragraphs its skills bring.
+
+    Args:
+        role: the shipped role.
+        session_root: the session root the profile loads from.
+        skills: an empty folder that takes a source for each skill of the role.
+        paragraph: the paragraph that the thread-ledger skill brings.
+
+    Returns:
+        The rendered role, and the comment that names the paragraph's source.
+
+    """
+    profile = load_profile(role, session_root)
+    sources = {}
+    for name in profile.data.get("skills") or []:
+        sources[name] = skills / name
+        sources[name].mkdir()
+    ledger = skills / "thread-ledger"
+    ledger.mkdir(exist_ok=True)
+    path = write_ledger_paragraph(ledger, paragraph)
+    placed = place_paragraphs(profile, bundle_paragraphs(profile, sources))
+    note = f"<!-- from the thread-ledger skill: {path} -->"
+    return render(answers(role, "order"), placed, []), note
+
+
 def test_the_ledger_roles_are_the_orchestrator_and_the_implementer() -> None:
     # The parametrized test below covers no role if this list comes up empty.
     assert ledger_roles() == ["implementer", "orchestrator"]
 
 
+@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("role", ledger_roles())
-def test_a_ledger_role_ends_each_turn_with_the_reference_list(
-    role: str, session_root: Path
+def test_a_ledger_role_ends_each_turn_with_the_reference_list_once(
+    role: str, session_root: Path, tmp_path: Path
 ) -> None:
-    profile = load_profile(role, session_root)
-    text = render(answers(role, "order"), profile, [])
+    text, note = role_text(role, session_root, tmp_path)
     # The prose breaks its lines at clauses; the words are what must match.
-    assert TURN_END in " ".join(text.split())
+    assert " ".join(text.split()).count(TURN_END) == 1
+    assert text.count(note) == 1
 
 
-def test_the_reviewer_role_does_not_end_its_turns_with_the_reference_list(
-    session_root: Path,
+@pytest.mark.parametrize(
+    "role",
+    [
+        pytest.param(role, marks=pytest.mark.xfail(strict=True))
+        if role in ledger_roles()
+        else role
+        for role in shipped_roles()
+    ],
+)
+def test_no_profile_repeats_the_paragraph_the_thread_ledger_brings(role: str) -> None:
+    # pandoscope#167: the paragraph has one home, the skill.
+    prose = yaml.safe_load((SHIPPED / f"{role}.yml").read_text()).get("prose") or ""
+    assert TURN_END not in " ".join(prose.split())
+    assert "references --repos" not in prose
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_orchestrator_prose_ends_with_the_paragraph_under_its_note(
+    session_root: Path, tmp_path: Path
+) -> None:
+    # pandoscope#146 put the paragraph after the check; it stays there.
+    text, note = role_text("orchestrator", session_root, tmp_path)
+    paragraphs = text.rstrip().split("\n\n")
+    assert " ".join(paragraphs[-2].split()) == ORCHESTRATOR_CHECK
+    assert paragraphs[-1].splitlines()[0] == note
+    assert " ".join(paragraphs[-1].splitlines()[1:]) == TURN_END
+
+
+@pytest.mark.xfail(strict=True)
+@pytest.mark.parametrize("role", ["reviewer", "probe"])
+def test_a_role_without_the_stop_checks_does_not_end_its_turns_with_the_reference_list(
+    role: str, session_root: Path, tmp_path: Path
 ) -> None:
     # pandoscope#158: no hook compares a review session's last reply with a list.
-    profile = load_profile("reviewer", session_root)
-    text = " ".join(render(answers("reviewer", "order"), profile, []).split())
-    assert TURN_END not in text
-    assert "references --repos" not in text
-    assert "attention lines" not in text
+    text, note = role_text(role, session_root, tmp_path)
+    flat = " ".join(text.split())
+    assert TURN_END not in flat
+    assert note not in text
+    assert "references --repos" not in flat
+    assert "attention lines" not in flat
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_changed_paragraph_reaches_every_role_that_carries_it_and_no_profile(
+    session_root: Path, tmp_path: Path
+) -> None:
+    profiles = {path: path.read_bytes() for path in SHIPPED.glob("*.yml")}
+    changed = "Before a turn ends, run `ledger turn-end`. Then say so."
+    for role in ledger_roles():
+        skills = tmp_path / role
+        skills.mkdir()
+        text, note = role_text(role, session_root, skills, changed)
+        flat = " ".join(text.split())
+        assert flat.count(changed) == 1
+        assert TURN_END not in flat
+        assert note in text
+    assert {path: path.read_bytes() for path in SHIPPED.glob("*.yml")} == profiles
 
 
 def test_the_reviewer_profile_is_as_it_was_before_the_reference_list(
@@ -321,19 +390,20 @@ IMPLEMENTER_REPORT = (
 )
 
 
+@pytest.mark.xfail(strict=True)
 def test_the_implementer_last_reply_has_one_ending_closed_by_the_reference_list(
-    session_root: Path,
+    session_root: Path, tmp_path: Path
 ) -> None:
     # pandoscope#158: one instruction, the report first,
     # the attention lines and the reference list last.
-    profile = load_profile("implementer", session_root)
-    text = render(answers("implementer", "order"), profile, [])
+    # pandoscope#167: the paragraph stands where it stood, under its note.
+    text, note = role_text("implementer", session_root, tmp_path)
     endings = [
         item
         for item in bullets(text)
         if "End the reply with" in item or "Your last reply lists" in item
     ]
-    assert endings == [f"{IMPLEMENTER_REPORT} {TURN_END} Then stop."]
+    assert endings == [f"{IMPLEMENTER_REPORT} {note} {TURN_END} Then stop."]
     flat = " ".join(text.split())
     assert flat.count("End the reply with") == 1
     assert flat.count("Then stop.") == 1

@@ -18,6 +18,7 @@ from .conftest import (
     ORG_SALT,
     fire,
     pr_clone,
+    write_ledger_paragraph,
     write_waybill_order,
 )
 
@@ -231,11 +232,19 @@ def test_an_order_of_a_role_that_is_no_worker_is_a_composer_error(
 
 
 def _skill(session_root: Path, name: str, *scripts: str) -> None:
+    """
+    Give the skills clone the skill ``name`` with ``scripts``.
+
+    The thread-ledger skill gets its paragraph file too:
+    the shipped profiles leave it a slot (pandoscope#167).
+    """
     skill = session_root / "skills" / "original" / name
     skill.mkdir(parents=True, exist_ok=True)
     (skill / "SKILL.md").write_text(f"---\nname: {name}\n---\n")
     for script in scripts:
         (skill / script).write_text("#!/bin/bash\n")
+    if name == "thread-ledger":
+        write_ledger_paragraph(skill)
 
 
 def _bundles(session_root: Path) -> None:
