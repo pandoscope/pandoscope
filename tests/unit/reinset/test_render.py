@@ -149,7 +149,6 @@ def test_the_orchestrator_render_says_it_checks_its_workers_results(
     assert "reviews their results" not in text
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
     session_root: Path,
 ) -> None:
@@ -260,7 +259,6 @@ def test_the_ledger_roles_are_the_orchestrator_and_the_implementer() -> None:
     assert ledger_roles() == ["implementer", "orchestrator"]
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("role", ledger_roles())
 def test_a_ledger_role_ends_each_turn_with_the_reference_list_once(
     role: str, session_root: Path, tmp_path: Path
@@ -271,15 +269,7 @@ def test_a_ledger_role_ends_each_turn_with_the_reference_list_once(
     assert text.count(note) == 1
 
 
-@pytest.mark.parametrize(
-    "role",
-    [
-        pytest.param(role, marks=pytest.mark.xfail(strict=True))
-        if role in ledger_roles()
-        else role
-        for role in shipped_roles()
-    ],
-)
+@pytest.mark.parametrize("role", shipped_roles())
 def test_no_profile_repeats_the_paragraph_the_thread_ledger_brings(role: str) -> None:
     # pandoscope#167: the paragraph has one home, the skill.
     prose = yaml.safe_load((SHIPPED / f"{role}.yml").read_text()).get("prose") or ""
@@ -287,7 +277,6 @@ def test_no_profile_repeats_the_paragraph_the_thread_ledger_brings(role: str) ->
     assert "references --repos" not in prose
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_orchestrator_prose_ends_with_the_paragraph_under_its_note(
     session_root: Path, tmp_path: Path
 ) -> None:
@@ -312,7 +301,6 @@ def test_a_role_without_the_stop_checks_does_not_end_its_turns_with_the_referenc
     assert "attention lines" not in flat
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_changed_paragraph_reaches_every_role_that_carries_it_and_no_profile(
     session_root: Path, tmp_path: Path
 ) -> None:
@@ -389,7 +377,6 @@ IMPLEMENTER_REPORT = (
 )
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_implementer_last_reply_has_one_ending_closed_by_the_reference_list(
     session_root: Path, tmp_path: Path
 ) -> None:

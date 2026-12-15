@@ -12,7 +12,7 @@ import yaml
 from pandoscope.reinset.detect import detect
 from pandoscope.reinset.hooks import render_hooks
 from pandoscope.reinset.implement import ImplementError, implementer_task
-from pandoscope.reinset.install import install_bundle, remove_bundle
+from pandoscope.reinset.install import find_skill, install_bundle, remove_bundle
 from pandoscope.reinset.principal import UNKNOWN
 from pandoscope.reinset.profiles import Profile, load_profile
 from pandoscope.reinset.receive import Order, OrderError, find_order, order_name
@@ -26,6 +26,11 @@ from pandoscope.reinset.role import (
     check_declaration,
     environment_role,
     tool_gate,
+)
+from pandoscope.reinset.skill_paragraph import (
+    SkillParagraphError,
+    bundle_paragraphs,
+    place_paragraphs,
 )
 from pandoscope.reinset.stores import StoreError, missing_required
 from pandoscope.reinset.subagents import (
@@ -99,7 +104,9 @@ def compose(
     a profile whose subagent list is off the schema (pandoscope#139),
     an agent definition file that the composer did not write,
     an environment that names a role it may not set,
-    a bundle skill or hook with no source, and a harness with no skill format.
+    a bundle skill or hook with no source, a harness with no skill format,
+    and a paragraph of a bundle skill that the profile cannot take
+    (``skill_paragraph.place_paragraphs`` says when, pandoscope#167).
     The composer renders its errors and never raises them,
     because the session must hear them.
     The render step raises UnmanagedTargetError.
@@ -164,6 +171,11 @@ def compose(
             hooks_path,
             errors,
         )
+    if profile is not None and not errors:
+        try:
+            profile = _with_paragraphs(profile, session_root, detected)
+        except SkillParagraphError as error:
+            errors.append(str(error))
     if errors:
         # meta#195: a composer error leaves the session without a role.
         role, source, profile = None, None, None
@@ -237,6 +249,24 @@ def _install(
     hooks, hook_errors = render_hooks(profile, home, hooks_path, gate)
     errors += hook_errors
     return report.installed, written, hooks
+
+
+def _with_paragraphs(
+    profile: Profile, session_root: Path, detected: dict[str, Any]
+) -> Profile:
+    """
+    Return ``profile`` with the paragraphs its skills bring placed in its prose.
+
+    Each skill's paragraph is read from the source that the bundle installs
+    (pandoscope#167).
+    Raises SkillParagraphError as ``bundle_paragraphs`` and ``place_paragraphs`` do.
+    """
+    sources: dict[str, Path] = {}
+    for name in profile.data.get("skills") or []:
+        source = find_skill(str(name), session_root, detected["repos"])
+        if source is not None:
+            sources[str(name)] = source
+    return place_paragraphs(profile, bundle_paragraphs(profile, sources))
 
 
 def _earlier_declaration(answers_path: Path, detected: dict[str, Any]) -> str | None:

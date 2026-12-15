@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 import yaml
 
 from pandoscope.reinset.compose import compose
@@ -19,7 +18,6 @@ from .test_compose import (
 )
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_composed_role_carries_the_paragraph_its_skill_brings_and_names_it(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -39,7 +37,6 @@ def test_the_composed_role_carries_the_paragraph_its_skill_brings_and_names_it(
     assert "{paragraph:" not in result.render_text
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_skill_that_leaves_the_slot_empty_is_a_composer_error(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -54,7 +51,6 @@ def test_a_skill_that_leaves_the_slot_empty_is_a_composer_error(
     assert "COMPOSER ERROR" in result.render_text
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_profile_that_repeats_its_skill_s_paragraph_is_a_composer_error(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
