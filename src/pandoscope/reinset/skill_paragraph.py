@@ -3,7 +3,8 @@ The paragraph a skill brings to the role file of every role that loads it (#167)
 
 A skill that brings a paragraph has the file ``role-paragraph.md`` in its folder.
 The file's body is the paragraph.
-Its front matter may list ``except_roles``: the roles whose role file does not get it.
+Its front matter may name it with a ``title``,
+and may list ``except_roles``: the roles whose role file does not get it.
 The composer puts the paragraph into the prose of the role's profile,
 at the profile's slot ``{paragraph: <skill>}``, or after the prose when there is none,
 under a comment that names the file it came from.
@@ -11,13 +12,25 @@ under a comment that names the file it came from.
 
 from __future__ import annotations
 
+import dataclasses
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import yaml
+
 from pandoscope.reinset.profiles import Profile
 
 PARAGRAPH_FILE = "role-paragraph.md"
+# DECISION: a title may name the paragraph. markdownlint reads a front matter
+# title as the file's first heading (MD041), which the paragraph cannot carry.
+# The composer leaves the title out of the role file.
+FRONT_MATTER_KEYS = frozenset({"title", "except_roles"})
+FENCE = "---\n"
+CLOSING_FENCE = "\n---\n"
+# A slot stands on a line of its own; its indent becomes the paragraph's.
+SLOT = re.compile(r"(?P<indent> *)\{paragraph: (?P<skill>[^\s{}]+)\}")
 
 
 class SkillParagraphError(Exception):
@@ -35,17 +48,151 @@ class SkillParagraph:
 
 
 def read_paragraph(skill: str, source: Path) -> SkillParagraph | None:
-    """Return the paragraph of the skill at ``source``, or None when it brings none."""
-    raise NotImplementedError
+    """
+    Return the paragraph of the skill ``skill`` whose folder is ``source``.
+
+    Returns None when the folder has no ``role-paragraph.md``:
+    most skills bring no paragraph.
+    Otherwise returns the paragraph with its surrounding blank lines stripped,
+    and the roles its front matter excepts, or none without front matter.
+    A ``title`` in the front matter stays out of the paragraph.
+    Raises SkillParagraphError, naming the file, when the front matter has no
+    closing fence, is not a mapping, has a key besides ``title`` and ``except_roles``,
+    or lists ``except_roles`` as anything but a list of names;
+    and when the body is empty or holds more than one paragraph.
+    """
+    path = source / PARAGRAPH_FILE
+    if not path.is_file():
+        return None
+    front, body = _split_front_matter(path)
+    unknown = sorted(str(key) for key in front if key not in FRONT_MATTER_KEYS)
+    if unknown:
+        msg = (
+            f"{path}: the front matter knows only title and except_roles, not {unknown}"
+        )
+        raise SkillParagraphError(msg)
+    roles = front.get("except_roles", [])
+    if not isinstance(roles, list) or not all(isinstance(r, str) for r in roles):
+        msg = f"{path}: except_roles is a list of role names, not {roles!r}"
+        raise SkillParagraphError(msg)
+    text = body.strip()
+    if not text:
+        msg = f"{path} holds no paragraph"
+        raise SkillParagraphError(msg)
+    if any(not line.strip() for line in text.splitlines()):
+        msg = f"{path} holds more than one paragraph; a skill brings one paragraph"
+        raise SkillParagraphError(msg)
+    return SkillParagraph(skill, path, text, tuple(roles))
+
+
+def _split_front_matter(path: Path) -> tuple[dict[object, object], str]:
+    """Return the front matter of the file at ``path`` and its body."""
+    text = path.read_text()
+    if not text.startswith(FENCE):
+        return {}, text
+    closing = text.find(CLOSING_FENCE, len(FENCE) - 1)
+    if closing == -1:
+        msg = f"{path}: the front matter has no closing line `---`"
+        raise SkillParagraphError(msg)
+    front = yaml.safe_load(text[len(FENCE) : closing]) or {}
+    if not isinstance(front, dict):
+        msg = f"{path}: the front matter is not a mapping: {front!r}"
+        raise SkillParagraphError(msg)
+    return front, text[closing + len(CLOSING_FENCE) :]
 
 
 def bundle_paragraphs(
     profile: Profile, sources: Mapping[str, Path]
 ) -> list[SkillParagraph]:
-    """Return the paragraphs that the skills of ``profile`` bring to its role."""
-    raise NotImplementedError
+    """
+    Return the paragraphs that the skills of ``profile`` bring to its role.
+
+    ``sources`` maps each skill of the profile to its folder.
+    The paragraphs come in the order the profile lists its skills.
+    A skill whose paragraph excepts the profile's role brings none.
+    Raises SkillParagraphError when a skill of the profile has no source,
+    and as ``read_paragraph`` does.
+    """
+    found: list[SkillParagraph] = []
+    for name in profile.data.get("skills") or []:
+        source = sources.get(str(name))
+        if source is None:
+            msg = f"the skill {name!r} of the profile {profile.path} has no source"
+            raise SkillParagraphError(msg)
+        paragraph = read_paragraph(str(name), source)
+        if paragraph is not None and profile.role not in paragraph.except_roles:
+            found.append(paragraph)
+    return found
 
 
 def place_paragraphs(profile: Profile, paragraphs: Sequence[SkillParagraph]) -> Profile:
-    """Return ``profile`` with each paragraph placed in its prose."""
-    raise NotImplementedError
+    """
+    Return ``profile`` with each paragraph placed in its prose.
+
+    A paragraph takes the line of its skill's slot, at the slot's indent.
+    A paragraph without a slot follows the prose as a paragraph of its own.
+    Each paragraph opens with a comment that names its skill and its file.
+    Returns ``profile`` itself when there is no paragraph and no slot,
+    and otherwise a copy that differs in its prose alone.
+    Raises SkillParagraphError, naming the profile,
+    when its prose already holds the words of a paragraph,
+    when a slot names a skill that brings this role no paragraph,
+    and when two slots name one skill.
+    """
+    prose = str(profile.data.get("prose") or "")
+    words = " ".join(prose.split())
+    for paragraph in paragraphs:
+        if " ".join(paragraph.text.split()) in words:
+            msg = (
+                f"the profile {profile.path} repeats the paragraph that the skill "
+                f"{paragraph.skill!r} brings ({paragraph.path}); "
+                f"leave it the slot {{paragraph: {paragraph.skill}}} instead"
+            )
+            raise SkillParagraphError(msg)
+    by_skill = {paragraph.skill: paragraph for paragraph in paragraphs}
+    placed: set[str] = set()
+    lines: list[str] = []
+    for line in prose.splitlines():
+        slot = SLOT.fullmatch(line)
+        if slot is None:
+            lines.append(line)
+            continue
+        skill = slot["skill"]
+        _check_slot(profile, skill, by_skill, placed)
+        placed.add(skill)
+        lines += [slot["indent"] + part for part in _block(by_skill[skill])]
+    rest = [paragraph for paragraph in paragraphs if paragraph.skill not in placed]
+    if not placed and not rest:
+        return profile
+    while lines and not lines[-1].strip():
+        lines.pop()
+    for paragraph in rest:
+        if lines:
+            lines.append("")
+        lines += _block(paragraph)
+    data = {**profile.data, "prose": "\n".join(lines) + "\n"}
+    return dataclasses.replace(profile, data=data)
+
+
+def _check_slot(
+    profile: Profile,
+    skill: str,
+    by_skill: Mapping[str, SkillParagraph],
+    placed: set[str],
+) -> None:
+    """Raise SkillParagraphError when the slot of ``skill`` has no one paragraph."""
+    if skill not in by_skill:
+        msg = (
+            f"the profile {profile.path} leaves a slot {{paragraph: {skill}}}, "
+            f"but {skill!r} brings no paragraph to the role {profile.role!r}"
+        )
+        raise SkillParagraphError(msg)
+    if skill in placed:
+        msg = f"the profile {profile.path} leaves a slot for {skill!r} twice"
+        raise SkillParagraphError(msg)
+
+
+def _block(paragraph: SkillParagraph) -> list[str]:
+    """The lines of ``paragraph``, under the comment that names its source."""
+    note = f"<!-- from the {paragraph.skill} skill: {paragraph.path} -->"
+    return [note, *paragraph.text.splitlines()]

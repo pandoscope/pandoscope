@@ -299,7 +299,6 @@ def test_the_orchestrator_prose_ends_with_the_paragraph_under_its_note(
     assert " ".join(paragraphs[-1].splitlines()[1:]) == TURN_END
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("role", ["reviewer", "probe"])
 def test_a_role_without_the_stop_checks_does_not_end_its_turns_with_the_reference_list(
     role: str, session_root: Path, tmp_path: Path

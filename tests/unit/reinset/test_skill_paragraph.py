@@ -46,12 +46,10 @@ def note(skill: str = "ledger") -> str:
     return f"<!-- from the {skill} skill: /skills/{skill}/{PARAGRAPH_FILE} -->"
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_skill_without_the_file_brings_no_paragraph(tmp_path: Path) -> None:
     assert read_paragraph("plain", skill_dir(tmp_path, "plain")) is None
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_body_is_the_paragraph_and_the_front_matter_names_the_except_roles(
     tmp_path: Path,
 ) -> None:
@@ -66,7 +64,6 @@ def test_the_body_is_the_paragraph_and_the_front_matter_names_the_except_roles(
     )
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_title_names_the_paragraph_and_stays_out_of_it(tmp_path: Path) -> None:
     # markdownlint takes a front matter title for the file's first heading.
     folder = skill_dir(
@@ -78,7 +75,6 @@ def test_a_title_names_the_paragraph_and_stays_out_of_it(tmp_path: Path) -> None
     assert "turn's end" not in found.text
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_file_without_front_matter_is_all_paragraph_for_every_role(
     tmp_path: Path,
 ) -> None:
@@ -89,7 +85,6 @@ def test_a_file_without_front_matter_is_all_paragraph_for_every_role(
     assert found.except_roles == ()
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("content", "complaint"),
     [
@@ -112,7 +107,6 @@ def test_a_paragraph_file_off_its_format_raises_with_its_path(
     assert str(folder / PARAGRAPH_FILE) in str(raised.value)
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_bundle_brings_its_paragraphs_in_skill_order_except_for_excepted_roles(
     tmp_path: Path,
 ) -> None:
@@ -128,25 +122,21 @@ def test_the_bundle_brings_its_paragraphs_in_skill_order_except_for_excepted_rol
     assert [p.skill for p in found] == ["first"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_bundle_skill_without_a_source_raises(tmp_path: Path) -> None:
     with pytest.raises(SkillParagraphError, match="'gone'"):
         bundle_paragraphs(profile("impl", None, ["gone"]), {})
 
 
-@pytest.mark.xfail(strict=True)
 def test_without_a_slot_the_paragraph_follows_the_prose_under_its_note() -> None:
     placed = place_paragraphs(profile("orch", "Rule one.\n", []), [paragraph()])
     assert placed.data["prose"] == f"Rule one.\n\n{note()}\n{PARAGRAPH}\n"
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_profile_without_prose_gets_the_paragraph_as_its_prose() -> None:
     placed = place_paragraphs(profile("orch", None, []), [paragraph()])
     assert placed.data["prose"] == f"{note()}\n{PARAGRAPH}\n"
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_slot_takes_the_paragraph_at_its_own_indent() -> None:
     prose = "- Report.\n  {paragraph: ledger}\n  Then stop.\n- Next.\n"
     placed = place_paragraphs(profile("impl", prose, []), [paragraph()])
@@ -156,7 +146,6 @@ def test_the_slot_takes_the_paragraph_at_its_own_indent() -> None:
     )
 
 
-@pytest.mark.xfail(strict=True)
 def test_placing_keeps_everything_but_the_prose() -> None:
     before = profile("impl", "{paragraph: ledger}\n", ["ledger"])
     placed = place_paragraphs(before, [paragraph()])
@@ -169,13 +158,11 @@ def test_placing_keeps_everything_but_the_prose() -> None:
     assert before.data["prose"] == "{paragraph: ledger}\n"
 
 
-@pytest.mark.xfail(strict=True)
 def test_without_paragraphs_the_profile_is_unchanged() -> None:
     before = profile("probe", "Measure.\n", [])
     assert place_paragraphs(before, []) == before
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_profile_that_repeats_a_paragraph_a_skill_brings_raises() -> None:
     # pandoscope#167: the paragraph has one home, the skill.
     # The words count, not where the lines break.
@@ -186,7 +173,6 @@ def test_a_profile_that_repeats_a_paragraph_a_skill_brings_raises() -> None:
     assert "orch.yml" in str(raised.value)
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("prose", "complaint"),
     [
