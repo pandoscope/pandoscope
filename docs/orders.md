@@ -191,6 +191,9 @@ pandoscope order place --waybill ../waybill \
   The command builds the name by the rule that `order check` reads.
 - **The check comes first.**
   The command writes the order file in a scratch folder and runs `order check` on it.
+  The check reads the clone given by `--waybill` as the checkout that holds the order:
+  its shortcodes, and for a fix order its `dispositions/` folder and the review's result.
+  A clone behind the remote's default branch can miss a disposition entry.
   When the check fails, the command prints the check's message, exits 1 and writes nothing to the waybill.
 - **Then the order is placed.**
   The command creates the branch `order/<name>` from the remote's default branch,

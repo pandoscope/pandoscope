@@ -28,6 +28,12 @@ PREFIX = "implement_build_opus_pando27_"
 SESSION = "https://claude.ai/code/session_placer"
 
 
+# A review of the subject, whose findings a fix order answers.
+REVIEW = "review_spec-fidelity_opus_pando27_1"
+FINDING = {"file": "src/x.py", "line": 3, "finding": "the name is off"}
+FIX = {**FIELDS, "pass": "fix"}
+
+
 def git(cwd: Path, *args: str) -> str:
     """Run git in ``cwd`` and return its output."""
     done = subprocess.run(  # noqa: S603 - a test's own git commands
@@ -56,7 +62,8 @@ def remote(tmp_path: Path) -> Path:
     """
     The waybill's remote, ``pandoscope/waybill.git``, on its default branch ``main``.
 
-    It holds ``shortcodes.json``, an order of another subject,
+    It holds ``shortcodes.json``, ``dispositions/`` without an entry,
+    an order of another subject,
     an order of another tier at step 1,
     and the order branches at steps 2, 2b and 5 of ``PREFIX``.
     """
@@ -68,6 +75,8 @@ def remote(tmp_path: Path) -> Path:
     (seed / "shortcodes.json").write_text(json.dumps(SHORTCODES))
     (seed / "orders").mkdir()
     (seed / "orders" / ".gitkeep").write_text("")
+    (seed / "dispositions").mkdir()
+    (seed / "dispositions" / "README.md").write_text("# Disposition files\n")
     git(seed, "add", ".")
     git(seed, "commit", "-m", "seed")
     git(seed, "push", "origin", "main")
@@ -88,6 +97,36 @@ def clone(tmp_path: Path, remote: Path) -> Path:
     path = tmp_path / "waybill"
     git(tmp_path, "clone", str(remote), str(path))
     return path
+
+
+def review_result(
+    clone: Path, remote: Path, review: str, findings: list[dict[str, Any]]
+) -> None:
+    """
+    Push the branch ``order/<review>`` with ``results/<review>.json`` to ``remote``.
+
+    The result holds ``findings``. The clone has not fetched the branch.
+    """
+    seed = clone.parent / "review-seed"
+    git(clone.parent, "clone", "-q", str(remote), str(seed))
+    git(seed, "switch", "-q", "-c", f"order/{review}")
+    (seed / "results").mkdir()
+    result = {"order_id": review, "role": "reviewer", "findings": findings}
+    (seed / "results" / f"{review}.json").write_text(json.dumps(result))
+    git(seed, "add", "-A")
+    git(seed, "commit", "-q", "-m", f"result: {review}")
+    git(seed, "push", "-q", "origin", f"order/{review}")
+
+
+def dispositions(clone: Path, owner: str) -> None:
+    """Commit ``dispositions/review-x.yml`` with one open entry that ``owner`` owns."""
+    folder = clone / "dispositions"
+    entry = {"finding": 0, "at": "src/x.py:3", "owner": [owner], "status": "open"}
+    (folder / "review-x.yml").write_text(
+        yaml.safe_dump({"order": "review-x", "entries": [entry]})
+    )
+    git(clone, "add", "-A")
+    git(clone, "commit", "-q", "-m", "dispositions")
 
 
 def heads(repo: Path) -> str:
@@ -253,6 +292,49 @@ def test_the_computed_name_passes_the_order_check_for_every_role(
     assert main(["order", "check", str(path)]) == 0, capsys.readouterr().out
 
 
+def test_a_fix_order_that_answers_a_review_with_findings_is_placed(
+    clone: Path, remote: Path
+) -> None:
+    review_result(clone, remote, REVIEW, [FINDING])
+    pulls = Pulls()
+    assert place(clone, pulls, {**FIX, "answers": REVIEW}) == 0
+    branch = "order/implement_fix_opus_pando27_1"
+    placed = yaml.safe_load(
+        git(remote, "show", f"{branch}:orders/implement_fix_opus_pando27_1.yml")
+    )
+    assert placed["answers"] == REVIEW
+    assert [opened[1] for opened in pulls.opened] == [branch]
+
+
+def test_a_fix_order_with_an_open_entry_of_its_subject_is_placed(
+    clone: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    dispositions(clone, "pandoscope/pandoscope#27")
+    assert place(clone, Pulls(), FIX, dry_run=True) == 0
+    assert "implement_fix_opus_pando27_1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("findings", [None, []])
+def test_a_fix_order_without_work_places_nothing(
+    clone: Path,
+    remote: Path,
+    findings: list[dict[str, Any]] | None,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # An open entry of another subject gives this fix no work.
+    dispositions(clone, "pandoscope/pandoscope#28")
+    fields: dict[str, Any] = dict(FIX)
+    if findings is not None:
+        review_result(clone, remote, REVIEW, findings)
+        fields["answers"] = REVIEW
+    before = state(clone, remote)
+    pulls = Pulls()
+    assert place(clone, pulls, fields) == 1
+    assert state(clone, remote) == before
+    assert pulls.opened == []
+    assert "work list: the fix order has no work" in capsys.readouterr().out
+
+
 def test_a_dry_run_writes_nothing_outside_the_scratch_place(
     tmp_path: Path,
     clone: Path,
@@ -346,17 +428,21 @@ def test_without_a_session_url_the_order_names_no_session(
 
 
 def test_order_place_takes_a_flag_for_each_field_of_the_schema_but_id(
-    clone: Path, capsys: pytest.CaptureFixture[str]
+    clone: Path, remote: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    # Only a fix order names the review it answers in `answers`,
+    # and the review's result on its branch holds the fix's work.
+    review_result(clone, remote, REVIEW, [FINDING])
     flags = {
         "role": ["implementer"],
-        "pass": ["build"],
+        "pass": ["fix"],
         "model-tier": ["opus"],
         "subject": ["pandoscope/pandoscope#27"],
         "tickets": ["pandoscope/pandoscope#27", "pandoscope/skills#195"],
         "checkouts": ["pandoscope/skills=main", "pandoscope/meta=next"],
         "base": ["next"],
         "result": ["not used"],
+        "answers": [REVIEW],
     }
     schema = json.loads(SCHEMA_PATH.read_text())
     assert {flag.replace("-", "_") for flag in flags} == set(schema["properties"]) - {
@@ -373,7 +459,8 @@ def test_order_place_takes_a_flag_for_each_field_of_the_schema_but_id(
         "pandoscope/meta": "next",
     }
     assert order["tickets"] == ["pandoscope/pandoscope#27", "pandoscope/skills#195"]
-    assert order["id"] == f"{PREFIX}1"
+    assert order["answers"] == REVIEW
+    assert order["id"] == "implement_fix_opus_pando27_1"
 
 
 def test_order_place_reads_the_session_url_from_the_environment(

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-import shutil
 import tempfile
 from collections.abc import Callable, Mapping
 from pathlib import Path
@@ -14,7 +13,6 @@ import yaml
 
 from pandoscope.org.forge import run
 from pandoscope.reinset.order import (
-    SHORTCODES,
     ShortcodeError,
     find_shortcodes,
     load_shortcodes,
@@ -96,7 +94,7 @@ def place_order(
     name = order_name(fields, shortcodes, text_of_step)
     text = yaml.safe_dump({"id": name, **fields}, sort_keys=False)
     with tempfile.TemporaryDirectory(prefix="order-place-") as scratch:
-        if not _check(Path(scratch), source, name, text):
+        if not _check(Path(scratch), waybill, name, text):
             print(f"order place: the order check refused {name}. {NOTHING_PLACED}")
             return 1
     branch = f"{BRANCH}{name}"
@@ -152,13 +150,19 @@ def open_pull_request(repo: str, head: str, base: str, title: str, body: str) ->
     return str(json.loads(out)["html_url"])
 
 
-def _check(scratch: Path, source: Path, name: str, text: str) -> bool:
+def _check(scratch: Path, waybill: Path, name: str, text: str) -> bool:
     """
     Run the order check on ``text`` as ``orders/<name>.yml`` in ``scratch``.
 
-    The waybill's shortcodes file ``source`` is copied beside it,
-    where the check looks for it. Returns whether the check passes.
+    The check reads the waybill clone ``waybill`` for the shortcodes,
+    and for a fix order's work list. Returns whether the check passes.
     """
+    # DECISION: the check reads the clone's checkout, as `order check` reads
+    # the checkout that holds the order: a fix order's disposition entries
+    # come from the clone's work tree, and a review's result from that tree
+    # or from the review's branch at the remote. A clone behind the remote's
+    # default branch can miss an entry that the pull request's check sees;
+    # the refusal then names the folder it read.
     (scratch / ORDERS).mkdir()
     # DECISION: a slash in a field puts a slash in the name, which no file
     # name holds. The file takes the name with each slash written `%2F`, so
@@ -167,8 +171,7 @@ def _check(scratch: Path, source: Path, name: str, text: str) -> bool:
     # slash, since every field that enters the name has a pattern without one.
     path = scratch / ORDERS / f"{name.replace('/', '%2F')}.yml"
     path.write_text(text)
-    shutil.copyfile(source, scratch / SHORTCODES)
-    return run_order_check([str(path)]) == 0
+    return run_order_check([str(path)], waybill) == 0
 
 
 def _remote_order_names(waybill: Path) -> list[str]:
