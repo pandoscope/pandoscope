@@ -92,6 +92,40 @@ Each run replaces a marked copy whole
 and removes the marked skills that the role does not name.
 The composer refuses a directory without the marker and leaves it untouched.
 
+### A skill's paragraph
+
+A skill can bring one paragraph to the role file of every role that loads it,
+so that the paragraph has one home, the skill.
+The skill keeps it in `role-paragraph.md` in its folder:
+the body is the paragraph,
+and the front matter may list `except_roles`, the roles that do not get it.
+The front matter may also name the paragraph with a `title`,
+which markdownlint takes for the file's first heading;
+the role file does not carry it.
+
+```markdown
+---
+title: The turn's end
+except_roles: [reviewer]
+---
+The paragraph, its lines broken at clauses.
+```
+
+A profile marks the paragraph's place with a slot, a line of its own:
+`{paragraph: <skill>}`.
+The paragraph takes the slot's line at the slot's indent,
+so a slot inside a list item keeps the paragraph in that item.
+A paragraph without a slot follows the profile's prose.
+Above the paragraph the composer writes a comment that names the skill and the file it read,
+`<!-- from the <skill> skill: <path> -->`.
+
+The composer reads the file from the source it installs the skill from.
+These are composer errors:
+a profile whose prose repeats the words of a paragraph that one of its skills brings,
+a slot that no paragraph fills,
+two slots for one skill,
+and a paragraph file off this format.
+
 ### The role's hooks
 
 The composer renders the profile's hooks to `$REINSET_HOOKS`
