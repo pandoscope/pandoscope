@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+from pandoscope.org.blockyaml import dump
 from pandoscope.org.orgconf import OrgConf
 from pandoscope.org.orgsection import (
     MERGE_BOT,
@@ -37,12 +38,16 @@ def section(**changes: object) -> dict[str, object]:
     return data
 
 
+@pytest.mark.xfail(strict=True)
 def test_a_section_round_trips_through_its_mapping() -> None:
     found = parse_section(Path("org.yml"), section())
 
     assert found.plan == "free"
     assert found.protection == MERGE_BOT
-    assert found.release_bot == ReleaseBot("o-release-bot")
+    assert found.release_bot == ReleaseBot(
+        "o-release-bot",
+        permissions={"contents": "write", "issues": "write", "metadata": "read"},
+    )
     assert found.secrets == [
         Secret(
             "LABELS_TOKEN",
@@ -51,6 +56,88 @@ def test_a_section_round_trips_through_its_mapping() -> None:
         )
     ]
     assert parse_section(Path("org.yml"), section_data(found)) == found
+
+
+def bot(**permissions: object) -> dict[str, object]:
+    return {"release_bot": {"name": "o-release-bot", **permissions}}
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_permissions_map_passes_the_shape_check() -> None:
+    wanted = {"issues": "write", "organization_projects": "write", "actions": "read"}
+
+    found = parse_section(Path("org.yml"), section(**bot(permissions=wanted)))
+
+    assert found.release_bot.permissions == wanted
+
+
+@pytest.mark.xfail(strict=True)
+@pytest.mark.parametrize(
+    ("permissions", "said"),
+    [
+        ({"issuez": "write"}, "release_bot.permissions has issuez="),
+        ({"issues": "admin"}, "release_bot.permissions has issues='admin'"),
+        ({"issues": None}, "release_bot.permissions has issues=None"),
+        ({}, "release_bot.permissions names no permission"),
+        (["issues"], "release_bot.permissions is ['issues'], not a mapping"),
+    ],
+    ids=["unknown-name", "unknown-level", "no-level", "empty", "a-list"],
+)
+def test_an_unknown_permission_or_level_fails_naming_the_key(
+    permissions: object, said: str
+) -> None:
+    with pytest.raises(ValueError, match=r"org\.yml: org_settings") as error:
+        parse_section(Path("org.yml"), section(**bot(permissions=permissions)))
+
+    assert said in str(error.value)
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_release_bot_without_permissions_fails() -> None:
+    with pytest.raises(
+        ValueError, match=r"org_settings\.release_bot lacks permissions"
+    ):
+        parse_section(Path("org.yml"), section(**bot()))
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_new_org_s_bot_gets_the_factory_permissions_with_issues_write() -> None:
+    found = default_section(
+        "o", PLAN, forge_plan="free", protection=MERGE_BOT, bot_name="o-release-bot"
+    )
+
+    assert found.release_bot.permissions == {
+        "actions": "read",
+        "contents": "write",
+        "issues": "write",
+        "metadata": "read",
+        "organization_projects": "write",
+        "pull_requests": "write",
+        "workflows": "write",
+    }
+
+
+@pytest.mark.xfail(strict=True)
+def test_init_writes_each_permission_with_its_reason_as_a_comment(
+    tmp_path: Path,
+) -> None:
+    found = default_section(
+        "o", PLAN, forge_plan="free", protection=MERGE_BOT, bot_name="o-release-bot"
+    )
+
+    text = dump({"org_settings": section_data(found)})
+
+    lines = text.splitlines()
+    start = lines.index("    permissions:") + 1
+    listed = lines[start : start + len(found.release_bot.permissions)]
+    assert all(" # " in line for line in listed), listed
+    reason = "# a merge closes the tickets its pull request names"
+    assert f"      issues: write                 {reason}" in listed
+    path = tmp_path / "org.yml"
+    path.write_text(ORG_YML.replace("repos:\n", text + "repos:\n"))
+    read = read_section(path)
+    assert read is not None
+    assert read.release_bot.permissions == found.release_bot.permissions
 
 
 @pytest.mark.parametrize(

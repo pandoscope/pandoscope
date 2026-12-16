@@ -45,18 +45,25 @@ FACTORY = {
 }
 
 
-def test_the_manifest_asks_for_exactly_the_factory_bots_permissions() -> None:
-    app = manifest("o", "o-release-bot", APPS, FACTORY)
-    assert app["default_permissions"] == {
-        "actions": "read",
-        "contents": "write",
-        "issues": "read",
-        "metadata": "read",
-        "organization_projects": "write",
-        "pull_requests": "write",
-        "workflows": "write",
-    }
+@pytest.mark.xfail(strict=True)
+def test_the_manifest_asks_for_exactly_the_permissions_it_is_given() -> None:
+    wanted = {"issues": "write", "metadata": "read"}
+
+    app = manifest("o", "o-release-bot", APPS, wanted)
+
+    assert app["default_permissions"] == wanted
     assert app["default_events"] == []
+
+
+@pytest.mark.xfail(strict=True)
+def test_an_app_that_holds_other_permissions_than_asked_for_is_refused() -> None:
+    wanted = {**FACTORY, "issues": "write"}
+
+    check({**CONVERSION, "permissions": wanted}, "o", "o-release-bot", wanted)
+    with pytest.raises(ValueError, match="permissions") as error:
+        check(CONVERSION, "o", "o-release-bot", wanted)
+
+    assert "'issues': 'write'" in str(error.value)
 
 
 def test_the_manifest_app_stays_in_the_org_and_has_no_webhook() -> None:

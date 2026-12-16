@@ -24,6 +24,10 @@ org_settings:
     title: o
   release_bot:
     name: o-release-bot
+    permissions:
+      contents: write
+      issues: write
+      metadata: read
   variables:
     - name: LABELS_SYNC_ENABLED
       value: "true"
@@ -50,6 +54,9 @@ class OrgForge(FakeForge):
         self.org_variables: dict[str, str] = {}
         self.org_secrets: dict[str, str] = {}
         self.apps: list[str] = []
+        # The permissions each app holds, by slug, as ``GET /apps/<slug>`` answers;
+        # an app not named here is answered with 404.
+        self.app_permissions: dict[str, dict[str, str]] = {}
         # The org-level sections whose read the forge refuses.
         self.refused_org: set[str] = set()
         # The org's projects, by URL; and the variables whose writes it drops.
@@ -94,6 +101,9 @@ class OrgForge(FakeForge):
         if cmd[:2] == ("gh", "api"):
             args = [arg for arg in cmd[2:] if arg not in ("--paginate", "--slurp")]
             path = args[0].split("?")[0]
+            if path.startswith("apps/"):
+                self.calls.append(cmd)
+                return self._app(path)
             section = path.removeprefix(f"orgs/{self.owner}/")
             if section == "actions/variables" and "--jq" in args:
                 self.calls.append(cmd)
@@ -115,6 +125,14 @@ class OrgForge(FakeForge):
                 self.calls.append(cmd)
                 return self._covered(int(path.split("/")[2]))
         return super().__call__(cmd, cwd)
+
+    def _app(self, path: str) -> str:
+        """A GitHub App as ``GET /apps/<slug>`` answers: its slug and permissions."""
+        slug = path.removeprefix("apps/")
+        if slug not in self.app_permissions:
+            raise RuntimeError(f"command failed (exit 1): gh api {path}\n{NOT_FOUND}")
+        held = self.app_permissions[slug]
+        return json.dumps({"slug": slug, "permissions": held})
 
     def _org_write(self, cmd: tuple[str, ...]) -> str:
         """A variable set on the org, or a new project; marked as writes."""

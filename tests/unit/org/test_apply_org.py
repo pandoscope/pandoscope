@@ -13,6 +13,7 @@ import yaml
 from pandoscope.cli import build_parser
 from pandoscope.org import orgsnapshot, snapshot
 from pandoscope.org.forge import run as local_git
+from pandoscope.org.orgrun import CreateBot
 from pandoscope.org.orgverbs import run_apply_org
 
 from .forgefake import LiveRepo
@@ -71,7 +72,7 @@ def apply(
     capsys: pytest.CaptureFixture[str],
     *,
     answer: str | None = "yes",
-    bot: Bot | None = None,
+    bot: CreateBot | None = None,
 ) -> tuple[int, list[str]]:
     capsys.readouterr()
     code = run_apply_org(
@@ -221,9 +222,9 @@ def test_a_bootstrap_whose_org_holds_its_config_already_is_refused(
     assert forge.writes() == []
 
 
-def checkout(tmp_path: Path, forge: OrgForge) -> Path:
+def checkout(tmp_path: Path, forge: OrgForge, org_section: str = ORG_SECTION) -> Path:
     """A committed config of org o with its org section and a recorded board."""
-    section = ORG_SECTION.replace(
+    section = org_section.replace(
         "    title: o\n",
         "    title: o\n    url: https://github.com/orgs/o/projects/1\n",
     )
