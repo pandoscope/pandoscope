@@ -1,0 +1,160 @@
+"""The end of an implementer's result on a fix: per finding, its answer (#168)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from pandoscope.reinset.result import validate_result
+from pandoscope.reinset.result_end import end_result
+
+from .result_end_support import (
+    ENTRIES_FIX,
+    FIX,
+    OPEN_ENTRY,
+    REVIEW,
+    WORKER,
+    entries_fix,
+    env_of,
+    make_fix,
+    on_origin,
+    set_status_on_main,
+    write_worker,
+)
+
+
+@pytest.fixture
+def fix(session_root: Path) -> str:
+    return make_fix(session_root)
+
+
+# --- the fix pass ------------------------------------------------------------
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_fix_names_each_finding_with_its_commit_or_reason_and_ends_complete(
+    session_root: Path, fix: str
+) -> None:
+    dispositions = [
+        {"finding": 0, "disposition": "addressed", "commit": fix},
+        {"finding": 1, "disposition": "declined", "reason": "No test can fail."},
+    ]
+    write_worker(session_root, FIX, **WORKER, dispositions=dispositions)
+    ended = end_result(session_root, env_of(FIX))
+    assert ended is not None
+    assert ended.problems == []
+    result = on_origin(session_root, FIX)
+    assert result["state"] == "complete"
+    assert result["dispositions"] == dispositions
+    assert result["pr"] == "pandoscope/aet#262"
+    assert result["head"] == fix
+    assert result["pass"] == "fix"  # noqa: S105 — the pass, no password
+    assert validate_result(result) == []
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_fix_with_a_finding_left_unanswered_ends_failed_naming_it(
+    session_root: Path, fix: str
+) -> None:
+    dispositions = [{"finding": 0, "disposition": "addressed", "commit": fix}]
+    write_worker(session_root, FIX, **WORKER, dispositions=dispositions)
+    end_result(session_root, env_of(FIX))
+    result = on_origin(session_root, FIX)
+    assert result["state"] == "failed"
+    assert f"finding 1 of the review {REVIEW}" in result["error"]
+    assert result["dispositions"] == dispositions
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_fix_that_answers_a_finding_the_review_lacks_ends_failed(
+    session_root: Path, fix: str
+) -> None:
+    dispositions = [
+        {"finding": 0, "disposition": "addressed", "commit": fix},
+        {"finding": 1, "disposition": "declined", "reason": "No."},
+        {"finding": 2, "disposition": "declined", "reason": "No."},
+    ]
+    write_worker(session_root, FIX, **WORKER, dispositions=dispositions)
+    end_result(session_root, env_of(FIX))
+    result = on_origin(session_root, FIX)
+    assert result["state"] == "failed"
+    assert "finding 2" in result["error"]
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_finding_answered_twice_ends_failed(session_root: Path, fix: str) -> None:
+    dispositions = [
+        {"finding": 0, "disposition": "addressed", "commit": fix},
+        {"finding": 0, "disposition": "declined", "reason": "No."},
+        {"finding": 1, "disposition": "declined", "reason": "No."},
+    ]
+    write_worker(session_root, FIX, **WORKER, dispositions=dispositions)
+    end_result(session_root, env_of(FIX))
+    result = on_origin(session_root, FIX)
+    assert result["state"] == "failed"
+    assert "finding 0" in result["error"]
+    assert "twice" in result["error"]
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_fix_whose_commit_is_not_on_the_pull_request_ends_failed(
+    session_root: Path, fix: str
+) -> None:
+    stranger = "f" * 40
+    dispositions = [
+        {"finding": 0, "disposition": "addressed", "commit": stranger},
+        {"finding": 1, "disposition": "declined", "reason": "No."},
+    ]
+    write_worker(session_root, FIX, **WORKER, dispositions=dispositions)
+    end_result(session_root, env_of(FIX))
+    result = on_origin(session_root, FIX)
+    assert result["state"] == "failed"
+    assert stranger in result["error"]
+    assert "pandoscope/aet#262" in result["error"]
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_fix_names_each_entry_with_its_status_on_main(session_root: Path) -> None:
+    entries_fix(session_root)
+    status = "fixed pandoscope/aet@abc1234"
+    set_status_on_main(session_root, status)
+    write_worker(session_root, ENTRIES_FIX, **WORKER)
+    ended = end_result(session_root, env_of(ENTRIES_FIX))
+    assert ended is not None
+    assert ended.problems == []
+    result = on_origin(session_root, ENTRIES_FIX)
+    assert result["state"] == "complete"
+    assert result["entries"] == [
+        {"file": "review-x.yml", "finding": "0", "status": status}
+    ]
+    assert result["dispositions"] == []
+    assert validate_result(result) == []
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_fix_whose_entry_stays_open_on_main_ends_failed(session_root: Path) -> None:
+    entries_fix(session_root)
+    write_worker(session_root, ENTRIES_FIX, **WORKER)
+    end_result(session_root, env_of(ENTRIES_FIX))
+    result = on_origin(session_root, ENTRIES_FIX)
+    assert result["state"] == "failed"
+    assert "review-x.yml" in result["error"]
+    assert "open" in result["error"]
+    assert result["entries"] == [
+        {"file": "review-x.yml", "finding": "0", "status": "open"}
+    ]
+
+
+@pytest.mark.xfail(strict=True)
+def test_an_entry_marked_in_the_clone_alone_still_counts_as_given(
+    session_root: Path,
+) -> None:
+    clone = entries_fix(session_root)
+    path = clone / "dispositions" / "review-x.yml"
+    path.write_text(OPEN_ENTRY.replace("status: open", "status: 'fixed x@abc1234'"))
+    write_worker(session_root, ENTRIES_FIX, **WORKER)
+    end_result(session_root, env_of(ENTRIES_FIX))
+    result = on_origin(session_root, ENTRIES_FIX)
+    assert result["state"] == "failed"
+    assert result["entries"][0]["status"] == "open"
