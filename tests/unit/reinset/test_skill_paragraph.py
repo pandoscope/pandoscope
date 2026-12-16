@@ -14,6 +14,9 @@ from pandoscope.reinset.skill_paragraph import (
     read_paragraph,
 )
 
+from .conftest import git
+from .test_clone_head import seeded_clone
+
 PARAGRAPH = "Run the check.\nSay what it found."
 
 
@@ -186,3 +189,62 @@ def test_a_slot_without_one_paragraph_to_take_raises(
     with pytest.raises(SkillParagraphError, match=complaint) as raised:
         place_paragraphs(profile("impl", prose, []), [paragraph()], {})
     assert "impl.yml" in str(raised.value)
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_slot_whose_folder_holds_no_paragraph_file_names_folder_commit_and_step(
+    tmp_path: Path,
+) -> None:
+    # pandoscope#172: the composer read a stale skills clone, and said only the profile.
+    clone = seeded_clone(tmp_path / "skills")
+    source = clone / "skill"
+    with pytest.raises(SkillParagraphError) as raised:
+        place_paragraphs(
+            profile("orch", "{paragraph: skill}\n", ["skill"]), [], {"skill": source}
+        )
+    message = str(raised.value)
+    assert "orch.yml" in message
+    assert f"the skill folder {source} holds no {PARAGRAPH_FILE}" in message
+    commit = git(clone, "rev-parse", "--short", "HEAD")
+    assert f"its clone {clone} has the commit {commit} checked out" in message
+    assert "; bring that clone up to date, then declare the role again" in message
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_slot_whose_paragraph_excepts_the_role_names_the_file_and_the_role(
+    tmp_path: Path,
+) -> None:
+    clone = seeded_clone(tmp_path / "skills")
+    source = clone / "skill"
+    (source / PARAGRAPH_FILE).write_text(
+        f"---\nexcept_roles: [orch]\n---\n{PARAGRAPH}\n"
+    )
+    with pytest.raises(SkillParagraphError) as raised:
+        place_paragraphs(
+            profile("orch", "{paragraph: skill}\n", ["skill"]), [], {"skill": source}
+        )
+    message = str(raised.value)
+    assert f"the skill folder {source}" in message
+    assert (
+        f"the front matter of {source / PARAGRAPH_FILE} excepts the role 'orch'"
+        in message
+    )
+    commit = git(clone, "rev-parse", "--short", "HEAD")
+    assert f"its clone {clone} has the commit {commit} checked out" in message
+    assert "; bring that clone up to date, then declare the role again" in message
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_slot_whose_folder_is_in_no_clone_says_so_with_what_git_said(
+    tmp_path: Path,
+) -> None:
+    source = skill_dir(tmp_path, "skill")
+    with pytest.raises(SkillParagraphError) as raised:
+        place_paragraphs(
+            profile("orch", "{paragraph: skill}\n", ["skill"]), [], {"skill": source}
+        )
+    message = str(raised.value)
+    assert f"the skill folder {source} holds no {PARAGRAPH_FILE}" in message
+    assert f"{source} is in no git clone" in message
+    assert "not a git repository" in message
+    assert "; bring that folder up to date, then declare the role again" in message

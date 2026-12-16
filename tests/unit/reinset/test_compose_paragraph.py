@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import yaml
 
 from pandoscope.reinset.compose import compose
 
-from .conftest import ENV_RUN7_FIRED, TURN_END
+from .conftest import ENV_RUN7_FIRED, TURN_END, git
 from .test_compose import (
     IMPLEMENT_FIRE,
     IMPLEMENT_NAME,
@@ -79,3 +80,30 @@ def test_a_profile_that_repeats_its_skill_s_paragraph_is_a_composer_error(
         str(override) in e and "repeats" in e and "thread-ledger" in e
         for e in result.errors
     ), result.errors
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_stale_skills_clone_names_its_folder_commit_and_next_step(
+    session_root: Path, home: Path, path_dirs: list[Path]
+) -> None:
+    # pandoscope#172: the skills clone stood at a commit before the paragraph,
+    # and the error named only the profile.
+    _bundles(session_root)
+    clone = session_root / "skills"
+    folder = clone / "original" / "thread-ledger"
+    (folder / "role-paragraph.md").unlink()
+    git(clone, "init", "-q", "-b", "main")
+    git(clone, "config", "user.email", "test@example.test")
+    git(clone, "config", "user.name", "test")
+    git(clone, "add", "-A")
+    git(clone, "commit", "-q", "-m", "chore: before the paragraph")
+    write_pass_and_order(session_root, IMPLEMENTER_ORDER, IMPLEMENT_NAME)
+    result = compose(
+        {**ENV_RUN7_FIRED, **IMPLEMENT_FIRE}, session_root, home, path_dirs
+    )
+    assert result.role is None
+    commit = git(clone, "rev-parse", "--short", "HEAD")
+    words = " ".join(result.render_text.split())
+    assert f"the skill folder {folder} holds no role-paragraph.md" in words
+    assert f"its clone {clone} has the commit {commit} checked out" in words
+    assert "; bring that clone up to date, then declare the role again" in words
