@@ -341,7 +341,7 @@ def _fix_work(
     the worker's own dispositions are its key, not a field of the end.
 
     The fix is done when every finding of the review it answers has one disposition,
-    every addressed commit is on the pull request,
+    every addressed commit lies in the pull request's base..head,
     and every disposition entry it was given has left ``open``.
     """
     clone = _clone(session_root, order)
@@ -350,7 +350,15 @@ def _fix_work(
     if head is None:
         msg = f"origin of {order.repo} has no {ref}: {order.subject} is no pull request"
         raise ResultEndError(msg)
-    _git(clone, "fetch", "-q", "origin", ref)
+    base = order.base or _default_branch(clone)
+    _git(
+        clone,
+        "fetch",
+        "-q",
+        "origin",
+        ref,
+        f"+refs/heads/{base}:refs/remotes/origin/{base}",
+    )
     work = work_list(session_root / WAYBILL, order.subject, order.data.get("answers"))
     dispositions = worker.get("dispositions", [])
     fields: dict[str, Any] = {"pr": order.subject, "head": head}
@@ -359,7 +367,12 @@ def _fix_work(
     # The worker's own dispositions stay its key, which `_on_schema` checks:
     # a list off the schema stays out of the result.
     problems = _disposition_problems(
-        clone, order, head, work.review, {f.index for f in work.findings}, dispositions
+        clone,
+        order,
+        (f"refs/remotes/origin/{base}", head),
+        work.review,
+        {f.index for f in work.findings},
+        dispositions,
     )
     entries, entry_problems = _entries(session_root / WAYBILL, order)
     if entries:
@@ -370,12 +383,18 @@ def _fix_work(
 def _disposition_problems(
     clone: Path,
     order: Order,
-    head: str,
+    span: tuple[str, str],
     review: str | None,
     given: set[int],
     dispositions: Any,
 ) -> list[str]:
-    """What keeps the dispositions from answering each finding once, on the head."""
+    """
+    What keeps the dispositions from answering each finding once, on the pull request.
+
+    ``span`` is the pull request's base and head:
+    an addressed commit must lie in ``base..head``.
+    """
+    head = span[1]
     if not isinstance(dispositions, list):
         return [f"the worker's `dispositions` are no list: {dispositions!r}"]
     answered = Counter(
@@ -398,7 +417,7 @@ def _disposition_problems(
         if not isinstance(item, dict) or item.get("disposition") != "addressed":
             continue
         commit = str(item.get("commit"))
-        if not _is_ancestor(clone, commit, head):
+        if not _on_pull_request(clone, commit, span):
             problems.append(
                 f"the commit {commit} of finding {item.get('finding')} "
                 f"is not on {order.subject} at {head[:7]}"
@@ -406,10 +425,21 @@ def _disposition_problems(
     return problems
 
 
-def _is_ancestor(clone: Path, commit: str, head: str) -> bool:
-    """Whether ``commit`` is ``head`` or behind it; an unknown commit is not."""
+def _on_pull_request(clone: Path, commit: str, span: tuple[str, str]) -> bool:
+    """
+    Whether ``commit`` lies in ``base..head`` of ``span``; an unknown commit does not.
+
+    A commit the base held already, before the branch was cut or since,
+    is not the pull request's.
+    """
+    base, head = span
+    return _is_ancestor(clone, commit, head) and not _is_ancestor(clone, commit, base)
+
+
+def _is_ancestor(clone: Path, commit: str, tip: str) -> bool:
+    """Whether ``commit`` is ``tip`` or behind it; an unknown commit is not."""
     run = subprocess.run(  # noqa: S603
-        ["git", "-C", str(clone), "merge-base", "--is-ancestor", commit, head],  # noqa: S607
+        ["git", "-C", str(clone), "merge-base", "--is-ancestor", commit, tip],  # noqa: S607
         check=False,
         capture_output=True,
     )

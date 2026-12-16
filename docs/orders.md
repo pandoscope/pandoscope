@@ -150,7 +150,7 @@ The end reads that file and the work, and writes the rest:
   holds a commit over the base,
   and a pull request has the branch's head as its own.
 - A fix is done when every finding of the review it answers has one disposition,
-  each commit of an addressed finding is on the pull request,
+  each commit of an addressed finding is on the pull request, between its base and its head,
   and each disposition entry the order was given has left `open` on the waybill's default branch.
   The entries given are those open on the order's branch.
 

@@ -9,7 +9,7 @@ import pytest
 from pandoscope.reinset.result import validate_result
 from pandoscope.reinset.result_end import end_result
 
-from .conftest import pr_clone
+from .conftest import git, pr_clone
 from .result_end_support import (
     ENTRIES_FIX,
     FIX,
@@ -187,3 +187,18 @@ def test_off_schema_dispositions_stay_out_of_a_failed_end(
     assert "dispositions" not in result
     assert result["tickets_read"] == WORKER["tickets_read"]
     assert validate_result(result) == []
+
+
+def test_a_fix_whose_commit_was_on_the_base_before_the_branch_ends_failed(
+    session_root: Path, fix: str
+) -> None:
+    before = git(session_root / "aet", "rev-parse", "origin/main")
+    dispositions = [
+        {"finding": 0, "disposition": "addressed", "commit": before},
+        {"finding": 1, "disposition": "declined", "reason": "No."},
+    ]
+    write_worker(session_root, FIX, **WORKER, dispositions=dispositions)
+    end_result(session_root, env_of(FIX))
+    result = on_origin(session_root, FIX)
+    assert result["state"] == "failed"
+    assert f"the commit {before} of finding 0" in result["error"]
