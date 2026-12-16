@@ -166,6 +166,64 @@ def work_list(waybill: Path, subject: str, review: str | None) -> WorkList:
     )
 
 
+def open_entries_at(waybill: Path, rev: str, subject: str) -> list[Entry]:
+    """
+    Return the open entries that ``subject`` owns at the commit ``rev`` of the waybill.
+
+    Reads ``dispositions/*.yml`` at ``rev`` of the clone ``waybill``,
+    as ``work_list`` reads them from the tree,
+    so a change to the files in the tree does not count.
+    Returns no entry when ``rev`` holds no ``dispositions`` folder.
+    Raises WorkListError naming ``rev`` when git cannot read it,
+    and as ``work_list`` does for a file it cannot take,
+    naming the file at ``rev``.
+    """
+    return [
+        entry for entry, status in _owned_at(waybill, rev, subject) if status == OPEN
+    ]
+
+
+def owned_statuses_at(
+    waybill: Path, rev: str, subject: str
+) -> dict[tuple[str, str], str]:
+    """
+    Return the status of each entry that ``subject`` owns at the commit ``rev``.
+
+    The key is the entry's file name and its finding, as ``Entry`` writes them;
+    the value is its ``status`` as the file writes it.
+    An entry whose ``owner`` is no list is nobody's.
+    Returns an empty mapping, and raises, as ``open_entries_at`` does.
+    """
+    return {
+        (entry.file, entry.finding): status
+        for entry, status in _owned_at(waybill, rev, subject)
+    }
+
+
+def _owned_at(waybill: Path, rev: str, subject: str) -> list[tuple[Entry, str]]:
+    """The entries that ``subject`` owns at ``rev``, each with its status."""
+    if not _has_folder(waybill, rev):
+        return []
+    folder = f"{rev}:{DISPOSITIONS}"
+    listed = _git(waybill, rev, "ls-tree", "--name-only", folder).splitlines()
+    owned = []
+    for name in sorted(name for name in listed if name.endswith(".yml")):
+        text = _git(waybill, rev, "show", f"{rev}:{DISPOSITIONS}/{name}")
+        owned += _owned(name, f"{name} at {rev[:7]}", text, subject)
+    return owned
+
+
+def _has_folder(waybill: Path, rev: str) -> bool:
+    """Whether ``rev`` holds the folder; raise when git cannot read ``rev``."""
+    _git(waybill, rev, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}")
+    found = subprocess.run(  # noqa: S603
+        ["git", "-C", str(waybill), "cat-file", "-e", f"{rev}:{DISPOSITIONS}"],  # noqa: S607
+        check=False,
+        capture_output=True,
+    )
+    return found.returncode == 0
+
+
 def review_result(waybill: Path, review: str) -> tuple[str | None, str]:
     """
     Return the text of the result of ``review`` and where it was read.
@@ -257,36 +315,51 @@ def _open_entries(folder: Path, subject: str) -> list[Entry]:
     """Return the open entries that ``subject`` owns, file by file in name order."""
     entries = []
     for path in sorted(folder.glob("*.yml")):
-        try:
-            data = yaml.safe_load(path.read_text())
-        except yaml.YAMLError as error:
-            msg = f"the disposition file {path} is no YAML: {error}"
-            raise WorkListError(msg) from error
-        listed = data.get("entries") if isinstance(data, dict) else None
-        if not isinstance(listed, list):
-            msg = f"the disposition file {path} holds no list of `entries`"
-            raise WorkListError(msg)
-        for entry in listed:
-            if not isinstance(entry, dict) or entry.get("status") != OPEN:
-                continue
-            owner = entry.get("owner")
-            if not isinstance(owner, list) or "finding" not in entry:
-                msg = (
-                    f"the disposition file {path} holds an open entry "
-                    f"without a list `owner` or a `finding`: {entry!r}"
-                )
-                raise WorkListError(msg)
-            if subject in owner:
-                note = entry.get("note")
-                entries.append(
-                    Entry(
-                        path.name,
-                        str(entry["finding"]),
-                        entry.get("at"),
-                        None if note is None else _one_line(note),
-                    )
-                )
+        owned = _owned(path.name, str(path), path.read_text(), subject)
+        entries += [entry for entry, status in owned if status == OPEN]
     return entries
+
+
+def _owned(name: str, source: str, text: str, subject: str) -> list[tuple[Entry, str]]:
+    """
+    Return the entries of the disposition file ``name`` that ``subject`` owns.
+
+    Each comes with its status. ``source`` names the file in an error.
+    Raises WorkListError when the file is no YAML or holds no list of ``entries``,
+    and when an open entry has no list ``owner`` or no ``finding``.
+    """
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        msg = f"the disposition file {source} is no YAML: {error}"
+        raise WorkListError(msg) from error
+    listed = data.get("entries") if isinstance(data, dict) else None
+    if not isinstance(listed, list):
+        msg = f"the disposition file {source} holds no list of `entries`"
+        raise WorkListError(msg)
+    owned = []
+    for entry in listed:
+        if not isinstance(entry, dict):
+            continue
+        status = entry.get("status")
+        owner = entry.get("owner")
+        if status == OPEN and (not isinstance(owner, list) or "finding" not in entry):
+            msg = (
+                f"the disposition file {source} holds an open entry "
+                f"without a list `owner` or a `finding`: {entry!r}"
+            )
+            raise WorkListError(msg)
+        if not isinstance(owner, list) or subject not in owner:
+            continue
+        note = entry.get("note")
+        found = Entry(
+            name,
+            str(entry.get("finding")),
+            entry.get("at"),
+            None if note is None else _one_line(note),
+        )
+        owned.append((found, str(status)))
+    return owned
 
 
 def _one_line(text: object) -> str:

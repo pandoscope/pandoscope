@@ -10,7 +10,7 @@ import jinja2
 from pandoscope.reinset.order_name import SEPARATOR
 from pandoscope.reinset.receive import WAYBILL, Order
 from pandoscope.reinset.review import ReviewError, _check_origin, _default_branch, _git
-from pandoscope.reinset.worklist import WorkListError, work_list
+from pandoscope.reinset.worklist import RESULTS, WorkListError, work_list
 
 # DECISION: an implementer's pass files live beside the composer for now,
 # and move into skills with pandoscope/skills#285 (decision 137).
@@ -42,7 +42,9 @@ def implementer_task(session_root: Path, order: Order) -> str:
     (``worklist.work_list``).
     The pass build makes a first build on an issue:
     the file gets the tickets, the order's base or the default branch,
-    and a new branch ``claude/<code><n>-implement-<step>``.
+    and a new branch, ``build_branch``.
+    Either file gets ``result``, the order's result file in the waybill clone,
+    ``results/<order id>.json``.
     Raises ImplementError in any of the following cases:
     - when the pass has no pass file,
     - when the subject's clone is missing or belongs to another repository,
@@ -72,6 +74,10 @@ def implementer_task(session_root: Path, order: Order) -> str:
             "model_tier": order.model_tier,
             "subject": order.subject,
             "clone": str(clone),
+            # pandoscope#168: the worker writes its part of the result there.
+            "result": str(
+                session_root / WAYBILL / RESULTS / f"{order.data['id']}.json"
+            ),
         }
         if head is None:
             values |= _first_build(clone, order)
@@ -87,6 +93,21 @@ def implementer_task(session_root: Path, order: Order) -> str:
         trim_blocks=True,
     )
     return env.from_string(path.read_text()).render(values)
+
+
+def build_branch(order: Order) -> str:
+    """
+    Return the branch that a build order's task names.
+
+    The branch is ``claude/<code><n>-implement-<step>``:
+    the subject's shortcode and number, then the step,
+    the last part of the order's name, so a repeat run (``1b``)
+    gets a branch of its own.
+    """
+    step = str(order.data["id"]).rsplit(SEPARATOR, 1)[-1]
+    # DECISION: the composer names the branch, so the task states it.
+    # It fits the ticket gate's branch pattern with the subject as its ticket.
+    return f"claude/{order.code}{order.number}-implement-{step}"
 
 
 def _pull_head(clone: Path, number: int) -> str | None:
@@ -124,15 +145,10 @@ def _check_pass(order: Order, head: str | None) -> None:
 
 
 def _first_build(clone: Path, order: Order) -> dict[str, str]:
-    # The step is the last part of the name: a repeat run (`1b`)
-    # gets a branch of its own.
-    step = str(order.data["id"]).rsplit(SEPARATOR, 1)[-1]
     tickets = [order.subject, *(t for t in order.tickets if t != order.subject)]
     return {
         "base": order.base or _default_branch(clone),
-        # DECISION: the composer names the branch, so the task states it.
-        # It fits the ticket gate's branch pattern with the subject as its ticket.
-        "branch": f"claude/{order.code}{order.number}-implement-{step}",
+        "branch": build_branch(order),
         "tickets": ", ".join(tickets),
     }
 

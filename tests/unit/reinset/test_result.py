@@ -146,13 +146,19 @@ def test_a_state_outside_the_four_fails_naming_the_field(state: str) -> None:
     assert fields(violations) == ["state"]
 
 
+# A failed result names why it failed (pandoscope#168).
+FAILED = {"error": "the branch claude/pando168-implement-1 is not on origin"}
+
+
 @pytest.mark.parametrize("state", ["complete", "failed", "blocked"])
 def test_each_end_state_passes_with_the_fields_of_a_done_result(state: str) -> None:
     result = {**START, "state": state, **EVERY_RESULT_DONE}
+    if state == "failed":
+        result.update(FAILED)
     assert validate_result(result) == []
 
 
-@pytest.mark.parametrize("state", ["complete", "failed", "blocked"])
+@pytest.mark.parametrize("state", ["complete", "blocked"])
 @pytest.mark.parametrize("field", ["tickets_read", "discoveries"])
 def test_an_ended_result_without_a_done_field_fails_naming_it(
     state: str, field: str
@@ -160,6 +166,60 @@ def test_an_ended_result_without_a_done_field_fails_naming_it(
     result = {**START, "state": state, **EVERY_RESULT_DONE}
     del result[field]
     assert fields(validate_result(result)) == [field]
+
+
+def test_a_failed_result_without_its_error_fails_naming_it() -> None:
+    result = {**START, "state": "failed", **EVERY_RESULT_DONE}
+    assert fields(validate_result(result)) == ["error"]
+
+
+def test_a_failed_result_with_an_empty_error_fails_naming_it() -> None:
+    result = {**START, "state": "failed", "error": ""}
+    assert fields(validate_result(result)) == ["error"]
+
+
+def test_a_failed_result_needs_no_done_field() -> None:
+    # The driver that writes a failed end does not invent the tickets
+    # a worker read: a failed result names its error instead (pandoscope#168).
+    result = {**START, "state": "failed", **FAILED}
+    assert validate_result(result) == []
+
+
+BUILD_END = {
+    "pass": "build",
+    "model_tier": "opus",
+    "branch": "claude/pando120-implement-2",
+    "head": "3d7e1273e65b4270f058efb4f7e9f1502827f2e8",
+    "pr": "pandoscope/pandoscope#121",
+}
+
+
+def test_a_complete_build_result_names_its_branch_head_and_pull_request() -> None:
+    result = {**START, "state": "complete", **EVERY_RESULT_DONE, **BUILD_END}
+    assert validate_result(result) == []
+
+
+@pytest.mark.parametrize("branch", ["", 3])
+def test_a_branch_out_of_form_fails_naming_it(branch: Any) -> None:
+    result = {**START, "state": "complete", **EVERY_RESULT_DONE, **BUILD_END}
+    result["branch"] = branch
+    assert fields(validate_result(result)) == ["branch"]
+
+
+ENTRY = {"file": "review-x.yml", "finding": "0", "status": "fixed x/y@abc1234"}
+
+
+def test_a_fix_result_names_each_entry_with_its_status() -> None:
+    result = fix_result([])
+    result["entries"] = [ENTRY]
+    assert validate_result(result) == []
+
+
+@pytest.mark.parametrize("field", ["file", "finding", "status"])
+def test_an_entry_without_a_field_fails_naming_it(field: str) -> None:
+    result = fix_result([])
+    result["entries"] = [{k: v for k, v in ENTRY.items() if k != field}]
+    assert fields(validate_result(result)) == [f"entries/0/{field}"]
 
 
 def test_discoveries_take_a_ticket_or_text() -> None:
@@ -209,6 +269,8 @@ def test_a_reviewer_result_not_complete_needs_no_findings(state: str) -> None:
     result = {**START, "role": "reviewer", "state": state}
     if state != "incomplete":
         result.update(EVERY_RESULT_DONE)
+    if state == "failed":
+        result.update(FAILED)
     assert validate_result(result) == []
 
 
@@ -314,8 +376,8 @@ def schema_fields() -> set[str]:
     """The fields the result schema names, at the top level and in its objects."""
     schema = json.loads(SCHEMA_PATH.read_text())
     named = set(schema["properties"])
-    for definition in ("checkout", "disposition", "finding"):
-        named |= set(schema["$defs"][definition]["properties"])
+    for definition in ("checkout", "disposition", "entry", "finding"):
+        named |= set(schema["$defs"].get(definition, {}).get("properties", {}))
     return named
 
 
@@ -378,7 +440,8 @@ def described(schema: dict[str, Any], node: dict[str, Any]) -> bool:
 def test_every_field_of_the_schema_says_what_it_holds() -> None:
     schema = json.loads(SCHEMA_PATH.read_text())
     objects = [schema] + [
-        schema["$defs"][name] for name in ("checkout", "disposition", "finding")
+        schema["$defs"][name]
+        for name in ("checkout", "disposition", "entry", "finding")
     ]
     bare = [
         field

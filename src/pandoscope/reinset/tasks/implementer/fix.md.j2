@@ -5,12 +5,16 @@ Its tickets: {{ tickets }}.
 - Work on the pull request's branch `{{ branch }}` in the clone `{{ clone }}`,
   and push your commits to it.
   Open no other pull request.
+- Your order's result file: `{{ result }}`.
 - Your work list follows. Fix or decline each finding on it.
 {% if findings %}
 - The findings of the review {{ review }}, from its result:
 {% for finding in findings %}
   - finding {{ finding.index }}: `{{ finding.file }}:{{ finding.line }}`: {{ finding.text }}
 {% endfor %}
+- Write the key `dispositions` into the result file, one item per finding of the review:
+  `{"finding": <n>, "disposition": "addressed", "commit": "<sha>"}` with the commit that fixes it,
+  or `{"finding": <n>, "disposition": "declined", "reason": "<why>"}`.
 {% endif %}
 {% if entries %}
 - The entries with `status: open` whose `owner` lists {{ subject }},

@@ -156,3 +156,24 @@ def test_a_named_review_without_findings_is_an_error_beside_open_entries(
     order = order_of(session_root, FIX, FIX_ORDER + f"answers: {REVIEW}\n")
     with pytest.raises(ImplementError, match="whatever the disposition files hold"):
         implementer_task(session_root, order)
+
+
+def test_a_task_with_findings_says_how_to_write_each_disposition(
+    session_root: Path,
+) -> None:
+    # pandoscope#168: the result names, per finding, its commit or its reason.
+    fix_round(session_root)
+    review_result(session_root, [finding("src/a.py", 3, "The departure.")])
+    order = order_of(session_root, FIX, FIX_ORDER + f"answers: {REVIEW}\n")
+    task = implementer_task(session_root, order)
+    assert "`dispositions`" in task, task
+    assert '"disposition": "addressed", "commit":' in task, task
+    assert '"disposition": "declined", "reason":' in task, task
+
+
+def test_a_task_without_findings_asks_for_no_disposition(session_root: Path) -> None:
+    folder = fix_round(session_root)
+    entry = {"finding": 0, "at": "a:1", "owner": [SUBJECT], "status": "open"}
+    disposition_file(folder, "review-x", [entry])
+    task = implementer_task(session_root, order_of(session_root, FIX, FIX_ORDER))
+    assert "`dispositions`" not in task, task

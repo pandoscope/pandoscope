@@ -71,6 +71,27 @@ def test_a_first_build_states_its_tickets_and_its_branch(session_root: Path) -> 
     assert "dispositions" not in task
 
 
+@pytest.mark.parametrize(("name", "text"), [(BUILD, BUILD_ORDER), (FIX, FIX_ORDER)])
+def test_a_task_names_the_result_file_of_its_order(
+    session_root: Path, name: str, text: str
+) -> None:
+    # pandoscope#168: the worker writes its part of the result into that file.
+    head = pr_clone(session_root, "aet", 262)
+    pr_branch(session_root, head)
+    dispositions(session_root)
+    task = implementer_task(session_root, order_of(session_root, name, text))
+    result = session_root / "waybill" / "results" / f"{name}.json"
+    assert f"`{result}`" in task
+
+
+def test_build_branch_is_the_branch_the_task_names(session_root: Path) -> None:
+    pr_clone(session_root, "aet", 262)
+    name = "implement_build_opus_aet261_1b"
+    order = order_of(session_root, name, BUILD_ORDER.replace(BUILD, name))
+    assert implement.build_branch(order) == "claude/aet261-implement-1b"
+    assert f"`{implement.build_branch(order)}`" in implementer_task(session_root, order)
+
+
 @pytest.mark.parametrize(
     ("name", "text", "number"),
     [(BUILD, BUILD_ORDER, 261), (FIX, FIX_ORDER, 262)],
@@ -375,6 +396,16 @@ def test_the_composed_instructions_say_once_that_the_ticket_body_is_the_spec(
     text = composed(session_root, home, path_dirs, pass_)
     said = re.findall(r"\bspec(?:ification)?\b", text, flags=re.IGNORECASE)
     assert len(said) == 1, said
+
+
+@pytest.mark.parametrize("pass_", ["build", "fix"])
+def test_the_composed_instructions_name_the_keys_the_worker_writes(
+    session_root: Path, home: Path, path_dirs: list[Path], pass_: str
+) -> None:
+    # pandoscope#168: the worker writes them; `pandoscope result end` ends the file.
+    text = composed(session_root, home, path_dirs, pass_)
+    for key in ("`tickets_read`", "`discoveries`", "`pandoscope result end`"):
+        assert text.count(key) == 1, key
 
 
 def sentences(text: str) -> set[str]:

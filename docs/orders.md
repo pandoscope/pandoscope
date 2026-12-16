@@ -133,6 +133,37 @@ The command prints every violation with its field,
 and a file it cannot read or parse as JSON fails.
 It exits 1 when any file fails.
 
+## `pandoscope result end`
+
+End the result of the implementer order that fired the session, and push it on the order's branch.
+The session's end runs it.
+The order comes from the trigger, as for [`pandoscope compose`](compose.md),
+and the session's clones from `--session-root`, else `$SESSION_ROOT`, else the working directory.
+A session without an order, or with an order of another role, ends nothing:
+the review driver ends a reviewer's result.
+
+The implementer writes its part of the result into the file in its waybill clone.
+The profile and the pass files say which keys.
+The end reads that file and the work, and writes the rest:
+
+- A build is done when the branch its task names is on origin,
+  holds a commit over the base,
+  and a pull request has the branch's head as its own.
+- A fix is done when every finding of the review it answers has one disposition,
+  each commit of an addressed finding is on the pull request, between its base and its head,
+  and each disposition entry the order was given has left `open` on the waybill's default branch.
+  The entries given are those open on the order's branch.
+
+A run that is done ends `complete`; any other run ends `failed`, and the result names each check that did not hold.
+Work the end cannot read fails the run too, and the error names what it could not read:
+no clone of the subject's repository, a fetch that git cannot do, or a work list that cannot be read.
+The end is one commit over the tip of the order's branch, and it changes the result file alone.
+A later end replaces an earlier one, and an end that the branch already holds commits nothing.
+
+The command prints the state and the commit, then each check that did not hold.
+It exits 0 on a complete end, 2 on a failed end, which it pushes all the same,
+and 1, with nothing pushed, when it cannot read the order, the start record or the session, or the push fails.
+
 ## `pandoscope order check FILE...`
 
 Validate order files against the schema that the composer uses, and against the name patterns.
