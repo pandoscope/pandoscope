@@ -134,11 +134,16 @@ ORCHESTRATOR_CHECK = (
     "and you answer each review finding: sent back, "
     "declined on the principal's word, or without a commit."
 )
-# pandoscope#176: the principal's rules of 2026-12-16 on dead orders and failures.
-ORCHESTRATOR_FAILURES = (
+# pandoscope#176: the principal's rules of 2026-12-16 on dead orders and failures,
+# extended the same day by the standing permissions and the watch rules.
+ORCHESTRATOR_STANDING = (
     "You may close an order's pull request in the waybill "
     "when the order is placed again or its worker died, "
     "and you tell the principal in the same reply (pandoscope#176). "
+    "You place the spec-fidelity review when a build returns with green checks, "
+    "and a rebase order when a merge makes an open sibling pull request conflict. "
+    "The principal keeps every ruling on a review finding, "
+    "every marked decision, and all approvals and merges. "
     "On every failure you meet, be it a stuck or dead worker, "
     "a red check, or a tool or hook that refuses, "
     "you check whether a ticket records it, and file one if none does. "
@@ -146,7 +151,21 @@ ORCHESTRATOR_FAILURES = (
     "with its ticket; where the session has no clone of it, "
     "the ticket alone suffices. "
     "When the same failure happened before, you tell the principal, "
-    "so the principal can decide on a closer look."
+    "so the principal can decide on a closer look. "
+    "Failures of the checks `merge approval` and `ci-ok` "
+    "before the principal's approval are expected. "
+    "You watch the orders you place. "
+    "When you place an order, review orders included, "
+    "you subscribe to its pull request in the waybill "
+    "and to the pull request the order works on. "
+    "About a minute after placing an order, "
+    "you check that the worker's start record is on the order branch. "
+    "On every wake you check the session state of each running worker, "
+    "not only its commits. "
+    "The Forge Budget rule of no subscriptions and no self check-ins "
+    "does not apply to the orders you placed. "
+    "These watch rules stand until pandoscope#171 "
+    "and pandoscope/agentic-engineering-template#409 make them unneeded."
 )
 
 
@@ -174,9 +193,9 @@ def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
     # pandoscope#146 adds the turn's end after the check;
     # pandoscope#167 leaves its slot there, and the skill fills it.
     assert paragraphs[-1] == LEDGER_SLOT
-    # pandoscope#176 puts the rules on dead orders and failures
-    # between the check and the slot.
-    assert " ".join(paragraphs[-2].split()) == ORCHESTRATOR_FAILURES
+    # pandoscope#176 puts the rules on dead orders and failures,
+    # the standing permissions and the watch rules between the check and the slot.
+    assert " ".join(paragraphs[-2].split()) == ORCHESTRATOR_STANDING
     paragraphs = paragraphs[:-2]
     assert " ".join(paragraphs[-1].split()) == ORCHESTRATOR_CHECK
     assert paragraphs[-2].startswith("The line is the merge (pandoscope#140).")
@@ -298,11 +317,11 @@ def test_the_orchestrator_prose_ends_with_the_paragraph_under_its_note(
     session_root: Path, tmp_path: Path
 ) -> None:
     # pandoscope#146 put the paragraph after the check; it stays last,
-    # after the rules on dead orders and failures of pandoscope#176.
+    # after the rules, permissions and watch rules of pandoscope#176.
     text, note = role_text("orchestrator", session_root, tmp_path)
     paragraphs = text.rstrip().split("\n\n")
     assert " ".join(paragraphs[-3].split()) == ORCHESTRATOR_CHECK
-    assert " ".join(paragraphs[-2].split()) == ORCHESTRATOR_FAILURES
+    assert " ".join(paragraphs[-2].split()) == ORCHESTRATOR_STANDING
     assert paragraphs[-1].splitlines()[0] == note
     assert " ".join(paragraphs[-1].splitlines()[1:]) == TURN_END
 
