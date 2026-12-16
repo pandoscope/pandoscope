@@ -265,3 +265,23 @@ def test_a_slot_whose_clone_has_no_commit_names_the_clone_and_what_git_said(
     assert f"its clone {clone} has no commit git can name (" in message
     assert "is in no git clone" not in message
     assert "; bring that clone up to date, then declare the role again" in message
+
+
+def test_a_slot_whose_skill_the_profile_does_not_list_names_cause_and_step() -> None:
+    # Finding 0 of review_spec-fidelity_sonnet_pando173_3: the error said only
+    # that the skill brings no paragraph, with no cause and no next step.
+    with pytest.raises(SkillParagraphError) as raised:
+        place_paragraphs(profile("orch", "{paragraph: skill}\n", ["other"]), [], {})
+    message = str(raised.value)
+    assert "orch.yml" in message
+    assert "the profile does not list the skill 'skill'" in message
+    assert "add 'skill' to the profile's skills, or remove the slot" in message
+
+
+def test_a_slot_whose_listed_skill_has_no_source_says_so() -> None:
+    with pytest.raises(SkillParagraphError) as raised:
+        place_paragraphs(profile("orch", "{paragraph: skill}\n", ["skill"]), [], {})
+    message = str(raised.value)
+    assert "orch.yml" in message
+    assert "the skill 'skill' of the profile has no source" in message
+    assert "does not list" not in message

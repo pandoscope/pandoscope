@@ -136,6 +136,9 @@ or what git said when the folder is in no clone;
 without git on PATH, it says the commit is unknown and why;
 and the next step: bring that clone up to date, then declare the role again.
 A skills clone behind the pandoscope clone is the usual cause.
+When the profile does not list the slot's skill, there is no folder to read:
+the error says the profile does not list the skill,
+and gives the next step: add the skill to the profile's skills, or remove the slot.
 
 ### The role's hooks
 

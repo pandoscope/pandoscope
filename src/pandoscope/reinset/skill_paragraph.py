@@ -189,15 +189,29 @@ def _check_slot(
     placed: set[str],
     sources: Mapping[str, Path],
 ) -> None:
-    """Raise SkillParagraphError when the slot of ``skill`` has no one paragraph."""
+    """
+    Raise SkillParagraphError when the slot of ``skill`` has no one paragraph.
+
+    An empty slot's error says why: what the skill's folder lacks,
+    that the profile does not list the skill, with the next step for each,
+    or that a listed skill has no source.
+    """
     if skill not in by_skill:
         msg = (
             f"the profile {profile.path} leaves a slot {{paragraph: {skill}}}, "
             f"but {skill!r} brings no paragraph to the role {profile.role!r}"
         )
         source = sources.get(skill)
+        listed = {str(name) for name in profile.data.get("skills") or []}
         if source is not None:
             msg += f": {_why_no_paragraph(source, profile.role)}"
+        elif skill not in listed:
+            msg += (
+                f": the profile does not list the skill {skill!r}; "
+                f"add {skill!r} to the profile's skills, or remove the slot"
+            )
+        else:
+            msg += f": the skill {skill!r} of the profile has no source"
         raise SkillParagraphError(msg)
     if skill in placed:
         msg = f"the profile {profile.path} leaves a slot for {skill!r} twice"
