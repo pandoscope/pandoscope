@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pandoscope.dev/schemas/result.json",
   "title": "Waybill result",
-  "description": "The result of one order's session, results/<order id>.json on the order's branch in the waybill, beside orders/<order id>.yml (pandoscope#120, pandoscope#54). One schema for every worker role. Every result holds the fields that the driver writes at session start (pandoscope/skills#319). A result whose state is not `incomplete` adds the tickets read and the discoveries. A complete reviewer result adds the fields the review driver's schema requires (pandoscope/skills, original/thread-ledger/review/findings.schema.json). A complete implementer result on an order with `pass: fix` adds a disposition per finding. A top-level field the schema does not name is allowed, so the result can grow (decision 64), save `session_url` (the principal, 2026-12-08, on pandoscope#120).",
+  "description": "The result of one order's session, results/<order id>.json on the order's branch in the waybill, beside orders/<order id>.yml (pandoscope#120, pandoscope#54). One schema for every worker role. Every result holds the fields that the driver writes at session start (pandoscope/skills#319). A complete or blocked result adds the tickets read and the discoveries; a failed result names its error, and needs neither, since the driver that ends a run does not invent them (pandoscope#168). A complete reviewer result adds the fields the review driver's schema requires (pandoscope/skills, original/thread-ledger/review/findings.schema.json). A complete implementer result on an order with `pass: fix` adds a disposition per finding. `pandoscope result end` ends an implementer's result (pandoscope#168). A top-level field the schema does not name is allowed, so the result can grow (decision 64), save `session_url` (the principal, 2026-12-08, on pandoscope#120).",
   "type": "object",
   "required": ["order_id", "role", "session_id", "checkouts", "state"],
   "properties": {
@@ -14,17 +14,24 @@
     "state": {"enum": ["incomplete", "complete", "failed", "blocked"], "description": "`incomplete` until the session ends (decisions 58, 78)"},
     "tickets_read": {"type": "array", "items": {"$ref": "order.json#/$defs/ticket"}, "description": "the tickets the worker read, as `owner/repo#n` (decision 49)"},
     "discoveries": {"type": "array", "items": {"type": "string", "minLength": 1}, "description": "work outside the task: a ticket as `owner/repo#n`, or the discovery as text (decisions 80, 81); empty when there is none"},
+    "error": {"type": "string", "minLength": 1, "description": "why the run failed: each check of its end that did not hold"},
     "pr": {"$ref": "#/$defs/pr"},
-    "head": {"$ref": "#/$defs/head"},
-    "pass": {"$ref": "#/$defs/pass"},
+    "head": {"$ref": "#/$defs/head", "description": "the head commit: the one a review read, or the one an implementer's branch stands on at its end"},
+    "branch": {"type": "string", "minLength": 1, "description": "the branch a build pushed its work on"},
+    "pass": {"$ref": "#/$defs/pass", "description": "the pass the order names"},
     "model_tier": {"$ref": "#/$defs/model_tier"},
     "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}, "description": "a review's findings, worst first; empty when nothing was found"},
-    "dispositions": {"type": "array", "items": {"$ref": "#/$defs/disposition"}, "description": "a fix's answer to each finding it was given (decisions 72, 74)"}
+    "dispositions": {"type": "array", "items": {"$ref": "#/$defs/disposition"}, "description": "a fix's answer to each finding it was given (decisions 72, 74)"},
+    "entries": {"type": "array", "items": {"$ref": "#/$defs/entry"}, "description": "each disposition entry a fix was given, with its status on the waybill's default branch at the fix's end"}
   },
   "allOf": [
     {
-      "if": {"required": ["state"], "properties": {"state": {"enum": ["complete", "failed", "blocked"]}}},
+      "if": {"required": ["state"], "properties": {"state": {"enum": ["complete", "blocked"]}}},
       "then": {"required": ["tickets_read", "discoveries"]}
+    },
+    {
+      "if": {"required": ["state"], "properties": {"state": {"const": "failed"}}},
+      "then": {"required": ["error"]}
     },
     {
       "if": {"required": ["role", "state"], "properties": {"role": {"const": "reviewer"}, "state": {"const": "complete"}}},
@@ -64,6 +71,15 @@
           "then": {"required": ["reason"]}
         }
       ]
+    },
+    "entry": {
+      "type": "object",
+      "required": ["file", "finding", "status"],
+      "properties": {
+        "file": {"type": "string", "minLength": 1, "description": "the disposition file, under `dispositions/` of the waybill"},
+        "finding": {"type": "string", "minLength": 1, "description": "the entry's finding, as the file writes it"},
+        "status": {"type": "string", "minLength": 1, "description": "the entry's status: `open`, `fixed` with its commits, or `no-commit` with its reason"}
+      }
     },
     "pr": {"type": "string", "pattern": "^[\\w.-]+/[\\w.-]+#\\d+$", "description": "the pull request, as `owner/repo#n`"},
     "head": {"type": "string", "pattern": "^[0-9a-f]{7,40}$", "description": "the head commit sha that was reviewed"},

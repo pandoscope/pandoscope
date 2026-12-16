@@ -38,7 +38,6 @@ def run_end(
     return main(["result", "end", "--session-root", str(session_root)])
 
 
-@pytest.mark.xfail(strict=True)
 def test_result_end_prints_the_state_and_the_commit_and_exits_0(
     build: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -55,7 +54,6 @@ def test_result_end_prints_the_state_and_the_commit_and_exits_0(
     )
 
 
-@pytest.mark.xfail(strict=True)
 def test_result_end_exits_2_on_a_failed_end_and_prints_each_problem(
     build: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -69,7 +67,6 @@ def test_result_end_exits_2_on_a_failed_end_and_prints_each_problem(
     assert "`discoveries`" in out[2]
 
 
-@pytest.mark.xfail(strict=True)
 def test_result_end_exits_1_and_names_what_kept_it_from_ending(
     build: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -79,7 +76,6 @@ def test_result_end_exits_1_and_names_what_kept_it_from_ending(
     assert "session_other" in out
 
 
-@pytest.mark.xfail(strict=True)
 def test_result_end_exits_1_on_an_order_it_cannot_read(
     session_root: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -89,7 +85,6 @@ def test_result_end_exits_1_on_an_order_it_cannot_read(
     assert "is missing" in capsys.readouterr().out
 
 
-@pytest.mark.xfail(strict=True)
 def test_result_end_prints_nothing_without_an_implementer_order(
     session_root: Path,
     monkeypatch: pytest.MonkeyPatch,

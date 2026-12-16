@@ -52,7 +52,6 @@ def waybill(tmp_path: Path) -> tuple[Path, str, str, str]:
     return repo, bare, placed, git(repo, "rev-parse", "HEAD")
 
 
-@pytest.mark.xfail(strict=True)
 def test_open_entries_at_reads_the_files_at_the_commit(tmp_path: Path) -> None:
     repo, _, placed, fixed = waybill(tmp_path)
     assert open_entries_at(repo, placed, SUBJECT) == [
@@ -61,7 +60,6 @@ def test_open_entries_at_reads_the_files_at_the_commit(tmp_path: Path) -> None:
     assert open_entries_at(repo, fixed, SUBJECT) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_owned_statuses_at_gives_each_entry_of_the_subject_its_status(
     tmp_path: Path,
 ) -> None:
@@ -75,14 +73,12 @@ def test_owned_statuses_at_gives_each_entry_of_the_subject_its_status(
     )
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_commit_without_dispositions_holds_no_entry(tmp_path: Path) -> None:
     repo, bare, _, _ = waybill(tmp_path)
     assert open_entries_at(repo, bare, SUBJECT) == []
     assert owned_statuses_at(repo, bare, SUBJECT) == {}
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_open_entry_without_an_owner_is_an_error_naming_file_and_commit(
     tmp_path: Path,
 ) -> None:
@@ -97,7 +93,6 @@ def test_an_open_entry_without_an_owner_is_an_error_naming_file_and_commit(
         open_entries_at(repo, head, SUBJECT)
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_commit_git_cannot_read_is_an_error(tmp_path: Path) -> None:
     repo, _, _, _ = waybill(tmp_path)
     with pytest.raises(WorkListError, match="f" * 40):

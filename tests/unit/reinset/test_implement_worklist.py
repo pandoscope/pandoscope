@@ -158,7 +158,6 @@ def test_a_named_review_without_findings_is_an_error_beside_open_entries(
         implementer_task(session_root, order)
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_task_with_findings_says_how_to_write_each_disposition(
     session_root: Path,
 ) -> None:

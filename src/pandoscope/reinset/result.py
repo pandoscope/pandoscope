@@ -117,8 +117,3 @@ def run_result_check(files: list[str]) -> int:
         else:
             print(f"{path}: ok")
     return 1 if failed else 0
-
-
-def run_result_end(session_root: str | None) -> int:
-    """Stub: end the result of the implementer order that fired the session."""
-    raise NotImplementedError

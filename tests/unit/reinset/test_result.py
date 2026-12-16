@@ -168,19 +168,16 @@ def test_an_ended_result_without_a_done_field_fails_naming_it(
     assert fields(validate_result(result)) == [field]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_failed_result_without_its_error_fails_naming_it() -> None:
     result = {**START, "state": "failed", **EVERY_RESULT_DONE}
     assert fields(validate_result(result)) == ["error"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_failed_result_with_an_empty_error_fails_naming_it() -> None:
     result = {**START, "state": "failed", "error": ""}
     assert fields(validate_result(result)) == ["error"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_failed_result_needs_no_done_field() -> None:
     # The driver that writes a failed end does not invent the tickets
     # a worker read: a failed result names its error instead (pandoscope#168).
@@ -202,7 +199,6 @@ def test_a_complete_build_result_names_its_branch_head_and_pull_request() -> Non
     assert validate_result(result) == []
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("branch", ["", 3])
 def test_a_branch_out_of_form_fails_naming_it(branch: Any) -> None:
     result = {**START, "state": "complete", **EVERY_RESULT_DONE, **BUILD_END}
@@ -219,7 +215,6 @@ def test_a_fix_result_names_each_entry_with_its_status() -> None:
     assert validate_result(result) == []
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("field", ["file", "finding", "status"])
 def test_an_entry_without_a_field_fails_naming_it(field: str) -> None:
     result = fix_result([])
@@ -442,7 +437,6 @@ def described(schema: dict[str, Any], node: dict[str, Any]) -> bool:
     return False
 
 
-@pytest.mark.xfail(strict=True)
 def test_every_field_of_the_schema_says_what_it_holds() -> None:
     schema = json.loads(SCHEMA_PATH.read_text())
     objects = [schema] + [

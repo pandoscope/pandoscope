@@ -33,11 +33,8 @@ from pandoscope.reinset.order import (
     load_shortcodes,
     validate_order,
 )
-from pandoscope.reinset.result import (
-    add_result_parser,
-    run_result_check,
-    run_result_end,
-)
+from pandoscope.reinset.result import add_result_parser, run_result_check
+from pandoscope.reinset.result_end import run_result_end
 from pandoscope.reinset.role import RoleRefused
 from pandoscope.reinset.worklist import WorkListError, fix_violations
 from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp

@@ -32,7 +32,6 @@ def fix(session_root: Path) -> str:
 # --- the fix pass ------------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_fix_names_each_finding_with_its_commit_or_reason_and_ends_complete(
     session_root: Path, fix: str
 ) -> None:
@@ -53,7 +52,6 @@ def test_a_fix_names_each_finding_with_its_commit_or_reason_and_ends_complete(
     assert validate_result(result) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_fix_with_a_finding_left_unanswered_ends_failed_naming_it(
     session_root: Path, fix: str
 ) -> None:
@@ -66,7 +64,6 @@ def test_a_fix_with_a_finding_left_unanswered_ends_failed_naming_it(
     assert result["dispositions"] == dispositions
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_fix_that_answers_a_finding_the_review_lacks_ends_failed(
     session_root: Path, fix: str
 ) -> None:
@@ -82,7 +79,6 @@ def test_a_fix_that_answers_a_finding_the_review_lacks_ends_failed(
     assert "finding 2" in result["error"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_finding_answered_twice_ends_failed(session_root: Path, fix: str) -> None:
     dispositions = [
         {"finding": 0, "disposition": "addressed", "commit": fix},
@@ -97,7 +93,6 @@ def test_a_finding_answered_twice_ends_failed(session_root: Path, fix: str) -> N
     assert "twice" in result["error"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_fix_whose_commit_is_not_on_the_pull_request_ends_failed(
     session_root: Path, fix: str
 ) -> None:
@@ -114,7 +109,6 @@ def test_a_fix_whose_commit_is_not_on_the_pull_request_ends_failed(
     assert "pandoscope/aet#262" in result["error"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_fix_names_each_entry_with_its_status_on_main(session_root: Path) -> None:
     entries_fix(session_root)
     status = "fixed pandoscope/aet@abc1234"
@@ -132,7 +126,6 @@ def test_a_fix_names_each_entry_with_its_status_on_main(session_root: Path) -> N
     assert validate_result(result) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_fix_whose_entry_stays_open_on_main_ends_failed(session_root: Path) -> None:
     entries_fix(session_root)
     write_worker(session_root, ENTRIES_FIX, **WORKER)
@@ -146,7 +139,6 @@ def test_a_fix_whose_entry_stays_open_on_main_ends_failed(session_root: Path) ->
     ]
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_entry_marked_in_the_clone_alone_still_counts_as_given(
     session_root: Path,
 ) -> None:

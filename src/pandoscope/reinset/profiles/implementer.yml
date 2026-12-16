@@ -21,6 +21,8 @@ hooks:
 # compare the reply's end with the turn's reference list.
 # pandoscope#158: the last reply has one ending, the report first.
 # pandoscope#167: the thread-ledger skill brings that paragraph to its slot.
+# pandoscope#168: the worker writes its part of the result file;
+# `pandoscope result end` sets the state and pushes it.
 prose: |
   ## Standing rules
 
@@ -57,6 +59,11 @@ prose: |
     Never skip a check to get past it.
   - A question whose answer changes what you build goes to the principal in your last reply, with your recommendation.
     Go on with everything that does not depend on it.
+  - Before your last reply, write two keys into your order's result file, which your task names:
+    `tickets_read`, each ticket you read as `owner/repo#n`,
+    and `discoveries`, each discovery as `owner/repo#n` or as text, an empty list when there is none.
+    Keep every key the file holds:
+    `pandoscope result end` sets its state and pushes it at the session's end.
   - Your last reply lists the PR URLs;
     each acceptance criterion as "met by test <name>", "needs a run" or "not met, because …";
     every `DECISION:FALLBACK` marker you added;

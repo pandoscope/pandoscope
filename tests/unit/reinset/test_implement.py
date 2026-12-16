@@ -71,7 +71,6 @@ def test_a_first_build_states_its_tickets_and_its_branch(session_root: Path) -> 
     assert "dispositions" not in task
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(("name", "text"), [(BUILD, BUILD_ORDER), (FIX, FIX_ORDER)])
 def test_a_task_names_the_result_file_of_its_order(
     session_root: Path, name: str, text: str
@@ -85,7 +84,6 @@ def test_a_task_names_the_result_file_of_its_order(
     assert f"`{result}`" in task
 
 
-@pytest.mark.xfail(strict=True)
 def test_build_branch_is_the_branch_the_task_names(session_root: Path) -> None:
     pr_clone(session_root, "aet", 262)
     name = "implement_build_opus_aet261_1b"
@@ -400,7 +398,6 @@ def test_the_composed_instructions_say_once_that_the_ticket_body_is_the_spec(
     assert len(said) == 1, said
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("pass_", ["build", "fix"])
 def test_the_composed_instructions_name_the_keys_the_worker_writes(
     session_root: Path, home: Path, path_dirs: list[Path], pass_: str

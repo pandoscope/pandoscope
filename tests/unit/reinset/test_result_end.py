@@ -39,7 +39,6 @@ def build(session_root: Path) -> Path:
 # --- the build pass ----------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_build_with_its_branch_and_pull_request_ends_complete(build: Path) -> None:
     head = push_build(build)
     write_worker(build, BUILD, **WORKER)
@@ -57,7 +56,6 @@ def test_a_build_with_its_branch_and_pull_request_ends_complete(build: Path) -> 
     assert validate_result(result) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_build_that_pushed_nothing_ends_failed_naming_the_branch(
     build: Path,
 ) -> None:
@@ -70,7 +68,6 @@ def test_a_build_that_pushed_nothing_ends_failed_naming_the_branch(
     assert validate_result(result) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_build_pushed_without_a_pull_request_ends_failed(build: Path) -> None:
     head = push_build(build, pull=None)
     write_worker(build, BUILD, **WORKER)
@@ -82,7 +79,6 @@ def test_a_build_pushed_without_a_pull_request_ends_failed(build: Path) -> None:
     assert "pr" not in result
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_branch_without_a_commit_over_the_base_ends_failed(build: Path) -> None:
     clone = build / "aet"
     git(clone, "push", "-q", "origin", f"origin/main:refs/heads/{BUILD_BRANCH}")
@@ -93,7 +89,6 @@ def test_a_branch_without_a_commit_over_the_base_ends_failed(build: Path) -> Non
     assert "no commit over main" in result["error"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_worker_that_wrote_nothing_ends_failed_naming_each_missing_key(
     build: Path,
 ) -> None:
@@ -108,7 +103,6 @@ def test_a_worker_that_wrote_nothing_ends_failed_naming_each_missing_key(
     assert validate_result(result) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_worker_file_that_is_no_json_ends_failed_naming_it(build: Path) -> None:
     push_build(build)
     path = build / "waybill" / "results" / f"{BUILD}.json"
@@ -119,7 +113,6 @@ def test_a_worker_file_that_is_no_json_ends_failed_naming_it(build: Path) -> Non
     assert str(path) in result["error"]
 
 
-@pytest.mark.xfail(strict=True)
 def test_worker_keys_off_the_schema_end_failed_and_stay_out(build: Path) -> None:
     push_build(build)
     write_worker(build, BUILD, tickets_read=["#261"], discoveries=[])
@@ -131,7 +124,6 @@ def test_worker_keys_off_the_schema_end_failed_and_stay_out(build: Path) -> None
     assert validate_result(result) == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_start_fields_win_over_the_workers(build: Path) -> None:
     push_build(build)
     write_worker(
@@ -153,7 +145,6 @@ def test_the_start_fields_win_over_the_workers(build: Path) -> None:
 # --- the push ----------------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_end_is_one_commit_over_the_start_that_changes_the_result_alone(
     build: Path,
 ) -> None:
@@ -170,7 +161,6 @@ def test_the_end_is_one_commit_over_the_start_that_changes_the_result_alone(
     assert changed == f"results/{BUILD}.json"
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_end_that_origin_holds_already_pushes_nothing(build: Path) -> None:
     push_build(build)
     write_worker(build, BUILD, **WORKER)
@@ -182,7 +172,6 @@ def test_an_end_that_origin_holds_already_pushes_nothing(build: Path) -> None:
     assert git(origin_of(build), "rev-parse", f"order/{BUILD}") == first.pushed
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_later_end_replaces_an_earlier_one(build: Path) -> None:
     write_worker(build, BUILD, **WORKER)
     end_result(build, env_of(BUILD))
@@ -192,7 +181,6 @@ def test_a_later_end_replaces_an_earlier_one(build: Path) -> None:
     assert on_origin(build, BUILD)["state"] == "complete"
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_end_leaves_the_clone_where_it_stands(build: Path) -> None:
     push_build(build)
     write_worker(build, BUILD, **WORKER)
@@ -206,12 +194,10 @@ def test_the_end_leaves_the_clone_where_it_stands(build: Path) -> None:
 # --- the sessions it leaves alone, and its errors -------------------------------
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_session_without_an_order_ends_nothing(session_root: Path) -> None:
     assert end_result(session_root, {}) is None
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_reviewer_result_is_left_to_the_review_driver(session_root: Path) -> None:
     pr_clone(session_root, "aet", 262)
     waybill(session_root, REVIEWER, REVIEWER_ORDER, role="reviewer")
@@ -221,13 +207,11 @@ def test_a_reviewer_result_is_left_to_the_review_driver(session_root: Path) -> N
     assert after == before
 
 
-@pytest.mark.xfail(strict=True)
 def test_another_sessions_result_is_an_error(build: Path) -> None:
     with pytest.raises(ResultEndError, match="session_other"):
         end_result(build, env_of(BUILD, "session_other"))
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("remote", [None, "sess-fixture-0001"])
 def test_a_session_the_harness_does_not_name_is_an_error(
     build: Path, remote: str | None
@@ -239,7 +223,6 @@ def test_a_session_the_harness_does_not_name_is_an_error(
         end_result(build, env)
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_order_branch_without_a_start_record_is_an_error(build: Path) -> None:
     origin = origin_of(build)
     git(origin, "update-ref", f"refs/heads/order/{BUILD}", f"order/{BUILD}~1")
@@ -247,7 +230,6 @@ def test_an_order_branch_without_a_start_record_is_an_error(build: Path) -> None
         end_result(build, env_of(BUILD))
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_subject_without_its_clone_is_an_error(session_root: Path) -> None:
     waybill(session_root, BUILD, BUILD_ORDER)
     write_worker(session_root, BUILD, **WORKER)
@@ -255,7 +237,6 @@ def test_a_subject_without_its_clone_is_an_error(session_root: Path) -> None:
         end_result(session_root, env_of(BUILD))
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_push_that_origin_refuses_is_an_error(build: Path) -> None:
     push_build(build)
     write_worker(build, BUILD, **WORKER)
@@ -269,7 +250,6 @@ def test_a_push_that_origin_refuses_is_an_error(build: Path) -> None:
 # --- the pure end ------------------------------------------------------------
 
 
-@pytest.mark.xfail(strict=True)
 def test_ended_result_returns_the_result_and_its_problems(build: Path) -> None:
     (build / "waybill" / "results" / f"{BUILD}.json").unlink()
     order = find_order(fire(BUILD), build)
