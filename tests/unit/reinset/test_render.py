@@ -285,7 +285,7 @@ def role_text(
     ledger = skills / "thread-ledger"
     ledger.mkdir(exist_ok=True)
     path = write_ledger_paragraph(ledger, paragraph)
-    placed = place_paragraphs(profile, bundle_paragraphs(profile, sources))
+    placed = place_paragraphs(profile, bundle_paragraphs(profile, sources), sources)
     note = f"<!-- from the thread-ledger skill: {path} -->"
     return render(answers(role, "order"), placed, []), note
 

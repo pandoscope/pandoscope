@@ -128,18 +128,18 @@ def test_a_bundle_skill_without_a_source_raises(tmp_path: Path) -> None:
 
 
 def test_without_a_slot_the_paragraph_follows_the_prose_under_its_note() -> None:
-    placed = place_paragraphs(profile("orch", "Rule one.\n", []), [paragraph()])
+    placed = place_paragraphs(profile("orch", "Rule one.\n", []), [paragraph()], {})
     assert placed.data["prose"] == f"Rule one.\n\n{note()}\n{PARAGRAPH}\n"
 
 
 def test_a_profile_without_prose_gets_the_paragraph_as_its_prose() -> None:
-    placed = place_paragraphs(profile("orch", None, []), [paragraph()])
+    placed = place_paragraphs(profile("orch", None, []), [paragraph()], {})
     assert placed.data["prose"] == f"{note()}\n{PARAGRAPH}\n"
 
 
 def test_the_slot_takes_the_paragraph_at_its_own_indent() -> None:
     prose = "- Report.\n  {paragraph: ledger}\n  Then stop.\n- Next.\n"
-    placed = place_paragraphs(profile("impl", prose, []), [paragraph()])
+    placed = place_paragraphs(profile("impl", prose, []), [paragraph()], {})
     assert placed.data["prose"] == (
         f"- Report.\n  {note()}\n  Run the check.\n  Say what it found.\n"
         "  Then stop.\n- Next.\n"
@@ -148,7 +148,7 @@ def test_the_slot_takes_the_paragraph_at_its_own_indent() -> None:
 
 def test_placing_keeps_everything_but_the_prose() -> None:
     before = profile("impl", "{paragraph: ledger}\n", ["ledger"])
-    placed = place_paragraphs(before, [paragraph()])
+    placed = place_paragraphs(before, [paragraph()], {})
     assert placed.role == before.role
     assert placed.layer == before.layer
     assert placed.path == before.path
@@ -160,7 +160,7 @@ def test_placing_keeps_everything_but_the_prose() -> None:
 
 def test_without_paragraphs_the_profile_is_unchanged() -> None:
     before = profile("probe", "Measure.\n", [])
-    assert place_paragraphs(before, []) == before
+    assert place_paragraphs(before, [], {}) == before
 
 
 def test_a_profile_that_repeats_a_paragraph_a_skill_brings_raises() -> None:
@@ -168,7 +168,7 @@ def test_a_profile_that_repeats_a_paragraph_a_skill_brings_raises() -> None:
     # The words count, not where the lines break.
     prose = "Rule one.\n\nRun the check.  Say\nwhat it found.\n"
     with pytest.raises(SkillParagraphError, match="repeats") as raised:
-        place_paragraphs(profile("orch", prose, []), [paragraph()])
+        place_paragraphs(profile("orch", prose, []), [paragraph()], {})
     assert "ledger" in str(raised.value)
     assert "orch.yml" in str(raised.value)
 
@@ -184,5 +184,5 @@ def test_a_slot_without_one_paragraph_to_take_raises(
     prose: str, complaint: str
 ) -> None:
     with pytest.raises(SkillParagraphError, match=complaint) as raised:
-        place_paragraphs(profile("impl", prose, []), [paragraph()])
+        place_paragraphs(profile("impl", prose, []), [paragraph()], {})
     assert "impl.yml" in str(raised.value)

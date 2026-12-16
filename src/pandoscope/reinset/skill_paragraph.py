@@ -125,9 +125,16 @@ def bundle_paragraphs(
     return found
 
 
-def place_paragraphs(profile: Profile, paragraphs: Sequence[SkillParagraph]) -> Profile:
+def place_paragraphs(
+    profile: Profile,
+    paragraphs: Sequence[SkillParagraph],
+    sources: Mapping[str, Path],
+) -> Profile:
     """
     Return ``profile`` with each paragraph placed in its prose.
+
+    ``sources`` maps each skill of the profile to the folder
+    its paragraph was read from.
 
     A paragraph takes the line of its skill's slot, at the slot's indent.
     A paragraph without a slot follows the prose as a paragraph of its own.
@@ -158,7 +165,7 @@ def place_paragraphs(profile: Profile, paragraphs: Sequence[SkillParagraph]) -> 
             lines.append(line)
             continue
         skill = slot["skill"]
-        _check_slot(profile, skill, by_skill, placed)
+        _check_slot(profile, skill, by_skill, placed, sources)
         placed.add(skill)
         lines += [slot["indent"] + part for part in _block(by_skill[skill])]
     rest = [paragraph for paragraph in paragraphs if paragraph.skill not in placed]
@@ -179,6 +186,7 @@ def _check_slot(
     skill: str,
     by_skill: Mapping[str, SkillParagraph],
     placed: set[str],
+    sources: Mapping[str, Path],
 ) -> None:
     """Raise SkillParagraphError when the slot of ``skill`` has no one paragraph."""
     if skill not in by_skill:
