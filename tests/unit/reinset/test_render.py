@@ -163,7 +163,6 @@ def test_the_orchestrator_render_says_it_checks_its_workers_results(
     assert "reviews their results" not in text
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
     session_root: Path,
 ) -> None:
@@ -295,7 +294,6 @@ def test_no_profile_repeats_the_paragraph_the_thread_ledger_brings(role: str) ->
     assert "references --repos" not in prose
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_orchestrator_prose_ends_with_the_paragraph_under_its_note(
     session_root: Path, tmp_path: Path
 ) -> None:

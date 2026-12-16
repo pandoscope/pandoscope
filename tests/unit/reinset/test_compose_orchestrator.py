@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from pandoscope.reinset.compose import declare
 
 from .test_compose import PRINCIPAL, _bundles
@@ -27,7 +25,6 @@ FAILURE_RULE = [
 ]
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_orchestrator_claude_md_carries_the_rules_on_dead_orders_and_failures(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:

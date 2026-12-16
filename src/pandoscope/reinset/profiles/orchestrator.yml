@@ -37,4 +37,16 @@ prose: |
   and you answer each review finding: sent back,
   declined on the principal's word, or without a commit.
 
+  You may close an order's pull request in the waybill
+  when the order is placed again or its worker died,
+  and you tell the principal in the same reply (pandoscope#176).
+  On every failure you meet, be it a stuck or dead worker,
+  a red check, or a tool or hook that refuses,
+  you check whether a ticket records it, and file one if none does.
+  You record the detection in the evidence store, evidence-memory,
+  with its ticket; where the session has no clone of it,
+  the ticket alone suffices.
+  When the same failure happened before, you tell the principal,
+  so the principal can decide on a closer look.
+
   {paragraph: thread-ledger}
