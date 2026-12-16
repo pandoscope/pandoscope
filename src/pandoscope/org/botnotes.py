@@ -15,7 +15,9 @@ from typing import Any
 from pandoscope.org import releasebot
 
 
-def refused_note(conversion: dict[str, Any], org: str, name: str) -> str:
+def refused_note(
+    conversion: dict[str, Any], org: str, name: str, permissions: dict[str, str]
+) -> str:
     """
     Return what to do with an app `check` refused.
 

@@ -34,10 +34,19 @@ from pandoscope.org.releasebot import (
 from .fakes import FakeFetch
 
 APPS = "https://github.com/organizations/o/settings/apps"
+FACTORY = {
+    "actions": "read",
+    "contents": "write",
+    "issues": "read",
+    "metadata": "read",
+    "organization_projects": "write",
+    "pull_requests": "write",
+    "workflows": "write",
+}
 
 
 def test_the_manifest_asks_for_exactly_the_factory_bots_permissions() -> None:
-    app = manifest("o", "o-release-bot", APPS)
+    app = manifest("o", "o-release-bot", APPS, FACTORY)
     assert app["default_permissions"] == {
         "actions": "read",
         "contents": "write",
@@ -51,7 +60,7 @@ def test_the_manifest_asks_for_exactly_the_factory_bots_permissions() -> None:
 
 
 def test_the_manifest_app_stays_in_the_org_and_has_no_webhook() -> None:
-    app = manifest("o", "o-release-bot", APPS)
+    app = manifest("o", "o-release-bot", APPS, FACTORY)
     assert app["name"] == "o-release-bot"
     assert app["public"] is False
     assert app["hook_attributes"]["active"] is False
@@ -60,7 +69,7 @@ def test_the_manifest_app_stays_in_the_org_and_has_no_webhook() -> None:
 
 
 def test_the_page_posts_the_manifest_to_the_orgs_new_app_form() -> None:
-    app = manifest("o", "o-release-bot", APPS)
+    app = manifest("o", "o-release-bot", APPS, FACTORY)
     page = form_page("o", app, "s-123")
     action = re.search(r'<form[^>]*action="([^"]+)"', page)
     assert action is not None
@@ -491,7 +500,7 @@ def test_an_empty_placeholder_key_is_replaced(tmp_path: Path) -> None:
 def test_a_hostile_org_or_name_stays_inside_one_escaped_form(
     org: str, name: str
 ) -> None:
-    page = form_page(org, manifest(org, name, APPS), "s-123")
+    page = form_page(org, manifest(org, name, APPS, FACTORY), "s-123")
     actions = re.findall(r'<form[^>]*action="([^"]+)"', page)
     assert len(actions) == 1
     url = html.unescape(actions[0])
@@ -562,7 +571,7 @@ def test_a_record_that_is_no_object_is_refused(tmp_path: Path, text: str) -> Non
 
 def test_an_app_that_subscribes_to_events_is_refused() -> None:
     with pytest.raises(ValueError, match="events"):
-        check({**CONVERSION, "events": ["push"]}, "o", "o-release-bot")
+        check({**CONVERSION, "events": ["push"]}, "o", "o-release-bot", FACTORY)
 
 
 def test_fetch_talks_only_to_githubs_api() -> None:

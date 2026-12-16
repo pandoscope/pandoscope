@@ -20,9 +20,9 @@ from pandoscope.org.records import Record
 from pandoscope.org.reposync import StepReport
 from pandoscope.org.seed import Stamp
 
-# Creates the release bot: org, the app's name and the secrets directory in,
-# its record out (``botflow.create_release_bot``).
-CreateBot = Callable[[str, str, Path], dict[str, Any]]
+# Creates the release bot: org, the app's name, the secrets directory and the
+# permissions org.yml names in, its record out (``botflow.create_release_bot``).
+CreateBot = Callable[[str, str, Path, dict[str, str]], dict[str, Any]]
 
 
 @dataclass(frozen=True)

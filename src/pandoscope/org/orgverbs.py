@@ -371,12 +371,15 @@ def _is_checkout(meta: Path, git: forge.Run) -> bool:
     return True
 
 
-def _browser_bot(org: str, name: str, secrets: Path) -> dict[str, object]:
+def _browser_bot(
+    org: str, name: str, secrets: Path, permissions: dict[str, str]
+) -> dict[str, object]:
     """The release bot's flow in the owner's browser, the address pasted unshown."""
     return create_release_bot(
         org,
         name,
         secrets,
+        permissions=permissions,
         fetch=releasebot.fetch,
         browse=webbrowser.open,
         ask=_paste,

@@ -57,6 +57,22 @@ SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 CLIENT_ID = re.compile(r"[A-Za-z0-9.]+")
 APP_NAME = re.compile(r"(?=[A-Za-z0-9-]{1,34}\Z)[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")
 BOARD_URL = re.compile(r"https://github\.com/orgs/[A-Za-z0-9-]+/projects/[0-9]+")
+# The release bot's permissions a new org.yml starts with: what every stamped
+# workflow that mints the bot's token needs, each with the reason init org
+# writes beside it.
+DEFAULT_PERMISSIONS = (
+    ("actions", "read", "the merge bot reads the checks and runs of a pull request"),
+    ("contents", "write", "merges, release tags and template updates"),
+    ("issues", "write", "a merge closes the tickets its pull request names"),
+    ("metadata", "read", "GitHub grants it to every app"),
+    (
+        "organization_projects",
+        "write",
+        "the board workflow adds items to the org's project",
+    ),
+    ("pull_requests", "write", "opens, labels and merges pull requests"),
+    ("workflows", "write", "template updates change files under .github/workflows"),
+)
 # The secrets every stamped repository's workflows read, with their purpose.
 DEFAULT_SECRETS = (
     ("LABELS_TOKEN", "a token with the repo scope, for the labels sync workflow"),
@@ -103,11 +119,16 @@ class Secret:
 
 @dataclass(frozen=True)
 class ReleaseBot:
-    """The org's release-bot GitHub App: the wanted name; slug and ID once it exists."""
+    """
+    The org's release-bot GitHub App: the wanted name; slug and ID once it exists.
+
+    ``permissions`` maps each GitHub App permission the app holds to its level.
+    """
 
     name: str
     slug: str | None = None
     client_id: str | None = None
+    permissions: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)

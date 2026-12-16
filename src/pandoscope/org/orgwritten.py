@@ -60,8 +60,9 @@ def write_all(
     stamps = tools.workdir / "stamps"
     written: list[Record] = []
     if any(r.what == f"{org} release bot" and r.state == "CHANGE" for r in org_recs):
-        name = config.section.release_bot.name
-        bot = tools.create_bot(org, name, meta / SECRETS_DIR)
+        wanted = config.section.release_bot
+        name = wanted.name
+        bot = tools.create_bot(org, name, meta / SECRETS_DIR, dict(wanted.permissions))
         record_in_org_file(meta / ORG_FILE, bot=bot)
         text = (
             f"created the GitHub App {bot['slug']} (client ID {bot['client_id']}),"

@@ -110,7 +110,9 @@ def public_app_named(slug: str, fetch: Fetch) -> bool:
     return True
 
 
-def manifest(org: str, name: str, redirect_url: str) -> dict[str, Any]:
+def manifest(
+    org: str, name: str, redirect_url: str, permissions: dict[str, str]
+) -> dict[str, Any]:
     """
     Return the app manifest for ``org``'s release bot named ``name``.
 
@@ -288,7 +290,9 @@ def convert(code: str, fetch: Fetch) -> dict[str, Any]:
     return conversion
 
 
-def check(conversion: dict[str, Any], org: str, name: str) -> None:
+def check(
+    conversion: dict[str, Any], org: str, name: str, permissions: dict[str, str]
+) -> None:
     """
     Make sure ``conversion`` is the app this flow asked for.
 

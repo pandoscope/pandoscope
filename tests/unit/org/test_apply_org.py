@@ -42,9 +42,13 @@ class Bot:
     def __init__(self, forge: OrgForge) -> None:
         self.forge = forge
         self.writes_before: int | None = None
+        self.permissions: dict[str, str] | None = None
 
-    def __call__(self, org: str, name: str, secrets: Path) -> dict[str, Any]:
+    def __call__(
+        self, org: str, name: str, secrets: Path, permissions: dict[str, str]
+    ) -> dict[str, Any]:
         self.writes_before = len(self.forge.writes())
+        self.permissions = permissions
         (secrets / "RELEASE_BOT_PRIVATE_KEY.pem").write_text("-----KEY-----\n")
         return {"org": org, "slug": name.lower(), "app_id": 7, "client_id": "Iv1.ab"}
 
