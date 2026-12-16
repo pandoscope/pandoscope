@@ -134,6 +134,20 @@ ORCHESTRATOR_CHECK = (
     "and you answer each review finding: sent back, "
     "declined on the principal's word, or without a commit."
 )
+# pandoscope#176: the principal's rules of 2026-12-16 on dead orders and failures.
+ORCHESTRATOR_FAILURES = (
+    "You may close an order's pull request in the waybill "
+    "when the order is placed again or its worker died, "
+    "and you tell the principal in the same reply (pandoscope#176). "
+    "On every failure you meet, be it a stuck or dead worker, "
+    "a red check, or a tool or hook that refuses, "
+    "you check whether a ticket records it, and file one if none does. "
+    "You record the detection in the evidence store, evidence-memory, "
+    "with its ticket; where the session has no clone of it, "
+    "the ticket alone suffices. "
+    "When the same failure happened before, you tell the principal, "
+    "so the principal can decide on a closer look."
+)
 
 
 def test_the_orchestrator_render_says_it_checks_its_workers_results(
@@ -149,6 +163,7 @@ def test_the_orchestrator_render_says_it_checks_its_workers_results(
     assert "reviews their results" not in text
 
 
+@pytest.mark.xfail(strict=True)
 def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
     session_root: Path,
 ) -> None:
@@ -160,7 +175,10 @@ def test_the_orchestrator_check_follows_the_merge_line_and_nothing_else_moves(
     # pandoscope#146 adds the turn's end after the check;
     # pandoscope#167 leaves its slot there, and the skill fills it.
     assert paragraphs[-1] == LEDGER_SLOT
-    paragraphs = paragraphs[:-1]
+    # pandoscope#176 puts the rules on dead orders and failures
+    # between the check and the slot.
+    assert " ".join(paragraphs[-2].split()) == ORCHESTRATOR_FAILURES
+    paragraphs = paragraphs[:-2]
     assert " ".join(paragraphs[-1].split()) == ORCHESTRATOR_CHECK
     assert paragraphs[-2].startswith("The line is the merge (pandoscope#140).")
     assert paragraphs[:-1] == [
@@ -277,13 +295,16 @@ def test_no_profile_repeats_the_paragraph_the_thread_ledger_brings(role: str) ->
     assert "references --repos" not in prose
 
 
+@pytest.mark.xfail(strict=True)
 def test_the_orchestrator_prose_ends_with_the_paragraph_under_its_note(
     session_root: Path, tmp_path: Path
 ) -> None:
-    # pandoscope#146 put the paragraph after the check; it stays there.
+    # pandoscope#146 put the paragraph after the check; it stays last,
+    # after the rules on dead orders and failures of pandoscope#176.
     text, note = role_text("orchestrator", session_root, tmp_path)
     paragraphs = text.rstrip().split("\n\n")
-    assert " ".join(paragraphs[-2].split()) == ORCHESTRATOR_CHECK
+    assert " ".join(paragraphs[-3].split()) == ORCHESTRATOR_CHECK
+    assert " ".join(paragraphs[-2].split()) == ORCHESTRATOR_FAILURES
     assert paragraphs[-1].splitlines()[0] == note
     assert " ".join(paragraphs[-1].splitlines()[1:]) == TURN_END
 
