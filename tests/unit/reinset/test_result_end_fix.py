@@ -9,9 +9,11 @@ import pytest
 from pandoscope.reinset.result import validate_result
 from pandoscope.reinset.result_end import end_result
 
+from .conftest import pr_clone
 from .result_end_support import (
     ENTRIES_FIX,
     FIX,
+    FIX_ORDER,
     OPEN_ENTRY,
     REVIEW,
     WORKER,
@@ -20,6 +22,8 @@ from .result_end_support import (
     make_fix,
     on_origin,
     set_status_on_main,
+    start_record,
+    waybill,
     write_worker,
 )
 
@@ -150,3 +154,18 @@ def test_an_entry_marked_in_the_clone_alone_still_counts_as_given(
     result = on_origin(session_root, ENTRIES_FIX)
     assert result["state"] == "failed"
     assert result["entries"][0]["status"] == "open"
+
+
+def test_a_fix_whose_work_list_cannot_be_read_ends_failed_naming_it(
+    session_root: Path,
+) -> None:
+    pr_clone(session_root, "aet", 262)
+    review = {**start_record(REVIEW, "reviewer"), "findings": "none"}
+    waybill(session_root, FIX, FIX_ORDER, review=review, entry=False)
+    write_worker(session_root, FIX, **WORKER, dispositions=[])
+    ended = end_result(session_root, env_of(FIX))
+    assert ended is not None
+    result = on_origin(session_root, FIX)
+    assert result["state"] == "failed"
+    assert REVIEW in result["error"]
+    assert validate_result(result) == []

@@ -230,11 +230,29 @@ def test_an_order_branch_without_a_start_record_is_an_error(build: Path) -> None
         end_result(build, env_of(BUILD))
 
 
-def test_a_subject_without_its_clone_is_an_error(session_root: Path) -> None:
+def test_a_subject_without_its_clone_ends_failed_naming_it(
+    session_root: Path,
+) -> None:
     waybill(session_root, BUILD, BUILD_ORDER)
     write_worker(session_root, BUILD, **WORKER)
-    with pytest.raises(ResultEndError, match="no clone"):
-        end_result(session_root, env_of(BUILD))
+    ended = end_result(session_root, env_of(BUILD))
+    assert ended is not None
+    result = on_origin(session_root, BUILD)
+    assert result["state"] == "failed"
+    assert "no clone" in result["error"]
+    assert result["tickets_read"] == WORKER["tickets_read"]
+    assert validate_result(result) == []
+
+
+def test_a_subject_whose_origin_git_cannot_reach_ends_failed(build: Path) -> None:
+    write_worker(build, BUILD, **WORKER)
+    origin = build.parent / "aet-origin.git"
+    origin.rename(build.parent / "aet-gone.git")
+    end_result(build, env_of(BUILD))
+    result = on_origin(build, BUILD)
+    assert result["state"] == "failed"
+    assert "cannot read the work" in result["error"]
+    assert validate_result(result) == []
 
 
 def test_a_push_that_origin_refuses_is_an_error(build: Path) -> None:

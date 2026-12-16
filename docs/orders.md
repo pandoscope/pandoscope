@@ -155,6 +155,8 @@ The end reads that file and the work, and writes the rest:
   The entries given are those open on the order's branch.
 
 A run that is done ends `complete`; any other run ends `failed`, and the result names each check that did not hold.
+Work the end cannot read fails the run too, and the error names what it could not read:
+no clone of the subject's repository, a fetch that git cannot do, or a work list that cannot be read.
 The end is one commit over the tip of the order's branch, and it changes the result file alone.
 A later end replaces an earlier one, and an end that the branch already holds commits nothing.
 

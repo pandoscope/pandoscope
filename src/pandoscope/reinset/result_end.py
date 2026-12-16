@@ -93,7 +93,8 @@ def end_result(session_root: Path, env: Mapping[str, str]) -> Ended | None:
     Raises ResultEndError when the order cannot be read,
     when the harness names no session as ``cse_<id>``,
     when origin's order branch holds no start record or another session's,
-    and when ``ended_result`` or the push fails.
+    and when the push fails.
+    Work that cannot be read is a failed end, pushed all the same.
     """
     try:
         order = find_order(env, session_root)
@@ -138,9 +139,10 @@ def ended_result(
     and the result passes the schema.
     Returns the state ``failed`` otherwise, with ``error`` joining the problems;
     a worker's key that departs from the schema is left out of a failed result.
-    Raises ResultEndError when the subject's clone is missing,
-    belongs to another repository, or git cannot read it,
-    and when the work list of a fix cannot be read.
+    Work that cannot be read fails the result and raises nothing:
+    a missing clone of the subject's repository, or one of another repository,
+    a fetch or ls-remote that git cannot do,
+    a pull request that origin lacks, and a work list that cannot be read.
     """
     order_id = str(order.data["id"])
     worker, problems = _worker_keys(
@@ -152,10 +154,16 @@ def ended_result(
             fields, found = _fix_work(session_root, order, worker)
         else:
             fields, found = _build_work(session_root, order)
-    except (ReviewError, WorkListError, subprocess.CalledProcessError) as error:
-        detail = getattr(error, "stderr", None) or str(error)
-        msg = f"cannot read the work of {order_id}: {detail}"
-        raise ResultEndError(msg) from error
+    except (
+        ResultEndError,
+        ReviewError,
+        WorkListError,
+        subprocess.CalledProcessError,
+    ) as error:
+        # The end goes to the waybill, not to the repository it could not read:
+        # a failed end, naming what could not be read, is pushed all the same.
+        detail = (getattr(error, "stderr", None) or str(error)).strip()
+        fields, found = {}, [f"cannot read the work of {order_id}: {detail}"]
     problems += found
     ended = {
         **{field: start[field] for field in START_FIELDS},
