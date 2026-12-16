@@ -77,6 +77,9 @@ The table `WORKS_ON_A_PULL_REQUEST` in `src/pandoscope/reinset/implement.py` say
 so a new pass needs its pass file and its line in that table.
 The implementer profile carries the rules that hold for every pass,
 and a rule of one pass stands in that pass's file alone.
+Either pass file also gets the order's result file in the waybill clone, `waybill/results/<order id>.json`.
+The implementer writes its part of the result there,
+and [`pandoscope result end`](orders.md#pandoscope-result-end) ends it.
 
 ### The role's skills
 

@@ -43,6 +43,8 @@ pandoscope stamp my-app \
 - [`pandoscope order check FILE...`](docs/orders.md#pandoscope-order-check-file) validates waybill order files.
 - [`pandoscope result check FILE...`](docs/orders.md#pandoscope-result-check-file) validates the result files of waybill orders
   against the result schema, `src/pandoscope/reinset/schemas/result.json`, one schema for every role an order names.
+- [`pandoscope result end`](docs/orders.md#pandoscope-result-end) ends the result of the implementer order that fired the session,
+  and pushes it on the order's branch.
 - [`pandoscope shortcodes check FILE`](docs/orders.md#pandoscope-shortcodes-check-file) checks a shortcode map alone, without an order.
 
 ## Managing an org on GitHub
