@@ -169,3 +169,21 @@ def test_a_fix_whose_work_list_cannot_be_read_ends_failed_naming_it(
     assert result["state"] == "failed"
     assert REVIEW in result["error"]
     assert validate_result(result) == []
+
+
+@pytest.mark.parametrize(
+    "dispositions",
+    [[{"finding": "zero", "disposition": "maybe"}], "none"],
+    ids=["list", "string"],
+)
+def test_off_schema_dispositions_stay_out_of_a_failed_end(
+    session_root: Path, fix: str, dispositions: object
+) -> None:
+    write_worker(session_root, FIX, **WORKER, dispositions=dispositions)
+    end_result(session_root, env_of(FIX))
+    result = on_origin(session_root, FIX)
+    assert result["state"] == "failed"
+    assert "the worker's `dispositions` departs from the schema" in result["error"]
+    assert "dispositions" not in result
+    assert result["tickets_read"] == WORKER["tickets_read"]
+    assert validate_result(result) == []

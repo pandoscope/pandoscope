@@ -335,7 +335,10 @@ def _fix_work(
     session_root: Path, order: Order, worker: Mapping[str, Any]
 ) -> tuple[dict[str, Any], list[str]]:
     """
-    The pull request's head, the dispositions and the entries of a fix.
+    The pull request's head, the entries of a fix, and what it did not do.
+
+    ``dispositions`` is empty when the worker wrote none;
+    the worker's own dispositions are its key, not a field of the end.
 
     The fix is done when every finding of the review it answers has one disposition,
     every addressed commit is on the pull request,
@@ -350,11 +353,11 @@ def _fix_work(
     _git(clone, "fetch", "-q", "origin", ref)
     work = work_list(session_root / WAYBILL, order.subject, order.data.get("answers"))
     dispositions = worker.get("dispositions", [])
-    fields: dict[str, Any] = {
-        "pr": order.subject,
-        "head": head,
-        "dispositions": dispositions,
-    }
+    fields: dict[str, Any] = {"pr": order.subject, "head": head}
+    if "dispositions" not in worker:
+        fields["dispositions"] = []
+    # The worker's own dispositions stay its key, which `_on_schema` checks:
+    # a list off the schema stays out of the result.
     problems = _disposition_problems(
         clone, order, head, work.review, {f.index for f in work.findings}, dispositions
     )
