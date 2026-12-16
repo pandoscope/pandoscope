@@ -56,4 +56,5 @@ def setting(name: str, level: str) -> str:
     For example ``Issues: Read and write (Repository permissions)``.
     Raises KeyError for a name outside ``NAMES`` or a level outside ``LEVELS``.
     """
-    raise NotImplementedError
+    section, label = NAMES[name]
+    return f"{label}: {LEVELS[level]} ({section})"

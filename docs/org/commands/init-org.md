@@ -51,8 +51,10 @@ Above the repositories, the org section `org_settings` holds:
   so only the bot and the **org**'s owners can write to it),
   or `none`, knowingly;
 - `board`, the project board, by title until it exists, then by URL;
-- `release_bot`, the release-bot GitHub App, by its wanted name only;
-  `apply` creates it, and writes its slug and client ID beside the name;
+- `release_bot`, the release-bot GitHub App, by its wanted name and its `permissions`,
+  a map from GitHub App permission name to level, `read` or `write`,
+  each that `init org` writes with its reason as a comment;
+  `apply` creates the app with exactly those permissions, and writes its slug and client ID beside the name;
 - `variables`, each with a value and a scope (`all`, `only:<repos>` or `except:<repos>`);
 - `secrets`, each by name, scope and purpose, never its value.
 

@@ -38,7 +38,6 @@ def section(**changes: object) -> dict[str, object]:
     return data
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_section_round_trips_through_its_mapping() -> None:
     found = parse_section(Path("org.yml"), section())
 
@@ -62,7 +61,6 @@ def bot(**permissions: object) -> dict[str, object]:
     return {"release_bot": {"name": "o-release-bot", **permissions}}
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_permissions_map_passes_the_shape_check() -> None:
     wanted = {"issues": "write", "organization_projects": "write", "actions": "read"}
 
@@ -71,7 +69,6 @@ def test_a_permissions_map_passes_the_shape_check() -> None:
     assert found.release_bot.permissions == wanted
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("permissions", "said"),
     [
@@ -92,7 +89,6 @@ def test_an_unknown_permission_or_level_fails_naming_the_key(
     assert said in str(error.value)
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_release_bot_without_permissions_fails() -> None:
     with pytest.raises(
         ValueError, match=r"org_settings\.release_bot lacks permissions"
@@ -100,7 +96,6 @@ def test_a_release_bot_without_permissions_fails() -> None:
         parse_section(Path("org.yml"), section(**bot()))
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_new_org_s_bot_gets_the_factory_permissions_with_issues_write() -> None:
     found = default_section(
         "o", PLAN, forge_plan="free", protection=MERGE_BOT, bot_name="o-release-bot"
@@ -117,7 +112,6 @@ def test_a_new_org_s_bot_gets_the_factory_permissions_with_issues_write() -> Non
     }
 
 
-@pytest.mark.xfail(strict=True)
 def test_init_writes_each_permission_with_its_reason_as_a_comment(
     tmp_path: Path,
 ) -> None:

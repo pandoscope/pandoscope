@@ -9,9 +9,6 @@ from pandoscope.org.botperms import Gap, gap_block, gaps, held_by, report
 
 from .orgfake import OrgForge
 
-# Red until botperms is built.
-pytestmark = pytest.mark.xfail(strict=True)
-
 WANTED = {"contents": "write", "issues": "write", "metadata": "read"}
 BLOCK = """\
 the release bot o-release-bot lacks permissions org.yml names; no API sets them, \

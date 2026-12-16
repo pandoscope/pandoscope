@@ -96,12 +96,13 @@ Where `org.yml` names the release bot's app without a slug,
 and no app of that name is installed on the **org**,
 `apply org` creates it through GitHub's app-manifest flow, first among its writes:
 
-1. It opens a local page in the browser that sends the app's manifest to GitHub.
+1. It opens a local page in the browser that sends the app's manifest to GitHub,
+   which asks for exactly the permissions of `org_settings.release_bot.permissions`.
 2. On GitHub, check that the page creates the app for the **org**, then confirm.
 3. GitHub opens the **org**'s apps page with a code in its address: paste that address at the terminal.
    It is not shown.
 4. The command exchanges the code for the app's credentials,
-   checks that the app is the **org**'s, carries the wanted name and exactly the release bot's permissions,
+   checks that the app is the **org**'s, carries the wanted name and exactly those permissions,
    keeps its private key as `DIR/.secrets/RELEASE_BOT_PRIVATE_KEY.pem`,
    and writes the app's slug and client ID into `org.yml`, its comments and order kept.
 5. It opens the app's install page: install it on all repositories.
@@ -109,6 +110,16 @@ and no app of that name is installed on the **org**,
 An app of that name that is installed but not recorded in `org.yml` is not created again:
 [`status org`](status-org.md) says to record it.
 A run that stops after GitHub created the app says where the app is and what to do with it.
+
+Where `org.yml` records the app, `apply org` reads its permissions from GitHub, as the account it acts as.
+For each permission that the app lacks or holds below the level `org.yml` names,
+it prints on stderr the permission and the level to set, as GitHub's settings page names them,
+the link to the app's permissions page,
+that an owner of the **org** then accepts the new permissions on the installation, with the link to the **org**'s installed apps,
+and that the next run checks again.
+No API changes an app's permissions, so this stays a person's step.
+Where GitHub does not answer for the app, `apply org` says on stderr that it could not check.
+Either way the run goes on, and exits as it would otherwise.
 
 ## The bootstrap
 

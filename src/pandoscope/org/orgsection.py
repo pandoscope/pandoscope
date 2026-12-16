@@ -16,6 +16,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ruamel.yaml.comments import CommentedMap
+
+from pandoscope.org.apppermissions import LEVELS, NAMES
 from pandoscope.org.orgconf import admits
 from pandoscope.org.plan import Repo
 
@@ -175,7 +178,9 @@ def parse_section(path: Path, data: object) -> OrgSection:
     - ``protection``: how ``main`` is protected: rulesets, merge-bot or none.
     - ``board``: ``title``, and ``url`` once the board exists.
     - ``release_bot``: ``name``, the app's wanted name;
-      ``slug`` and ``client_id`` once it exists, both or neither.
+      ``slug`` and ``client_id`` once it exists, both or neither;
+      ``permissions``, a map from GitHub App permission name
+      (``apppermissions.NAMES``) to level, ``read`` or ``write``.
     - ``variables``, optional: a list of ``name``, ``value`` and ``scope``
       (``all``, ``only:<repos>`` or ``except:<repos>``; ``all`` by default).
     - ``secrets``, optional: a list of ``name``, ``scope`` and ``purpose``;
@@ -184,6 +189,7 @@ def parse_section(path: Path, data: object) -> OrgSection:
     Raises ValueError naming ``path`` and the offending value:
     a key missing or unknown, a plan or protection outside the lists,
     a name, value, slug, client ID or URL of the wrong shape,
+    a permission name or level outside the lists, no permission at all,
     a scope outside the grammar, a name listed twice,
     or a name the section derives itself (``DERIVED``).
     """
@@ -209,6 +215,10 @@ def parse_section(path: Path, data: object) -> OrgSection:
     if "slug" in bot:
         _shape(f"{where}.release_bot", "slug", bot["slug"], SLUG)
         _shape(f"{where}.release_bot", "client_id", bot["client_id"], CLIENT_ID)
+    if "permissions" not in bot:
+        msg = f"{where}.release_bot lacks permissions"
+        raise ValueError(msg)
+    permissions = _permissions(f"{where}.release_bot.permissions", bot["permissions"])
     variables = [_variable(where, item) for item in _list(where, mapping, "variables")]
     secrets = [_secret(where, item) for item in _list(where, mapping, "secrets")]
     names = [item.name for item in variables] + [item.name for item in secrets]
@@ -224,7 +234,7 @@ def parse_section(path: Path, data: object) -> OrgSection:
         plan,
         protection,
         Board(str(board["title"]), url),
-        ReleaseBot(bot["name"], bot.get("slug"), bot.get("client_id")),
+        ReleaseBot(bot["name"], bot.get("slug"), bot.get("client_id"), permissions),
         variables,
         secrets,
     )
@@ -239,6 +249,7 @@ def section_data(section: OrgSection) -> dict[str, Any]:
     if section.release_bot.slug:
         bot["slug"] = section.release_bot.slug
         bot["client_id"] = section.release_bot.client_id
+    bot["permissions"] = _commented(section.release_bot.permissions)
     return {
         "plan": section.plan,
         "protection": section.protection,
@@ -289,7 +300,10 @@ def default_section(
         forge_plan,
         protection,
         Board(org, board_url),
-        ReleaseBot(bot_name),
+        ReleaseBot(
+            bot_name,
+            permissions={name: level for name, level, _ in DEFAULT_PERMISSIONS},
+        ),
         variables,
         [Secret(name, "all", purpose) for name, purpose in DEFAULT_SECRETS],
     )
@@ -330,6 +344,47 @@ def _shape(where: str, key: str, value: object, shape: re.Pattern[str]) -> None:
     if not isinstance(value, str) or not shape.fullmatch(value):
         msg = f"{where} has {key}={value!r}, which is not the shape it takes"
         raise ValueError(msg)
+
+
+def _permissions(where: str, data: object) -> dict[str, str]:
+    """Return the permissions map ``data``, each name and level checked."""
+    if not isinstance(data, dict):
+        msg = f"{where} is {data!r}, not a mapping"
+        raise ValueError(msg)
+    if not data:
+        msg = f"{where} names no permission; expected some of {sorted(NAMES)}"
+        raise ValueError(msg)
+    for name, level in data.items():
+        if name not in NAMES:
+            msg = (
+                f"{where} has {name}={level!r}: {name!r} is not a GitHub App"
+                f" permission; expected one of {sorted(NAMES)}"
+            )
+            raise ValueError(msg)
+        if level not in LEVELS:
+            msg = f"{where} has {name}={level!r}; expected one of {tuple(LEVELS)}"
+            raise ValueError(msg)
+    return {str(name): str(level) for name, level in data.items()}
+
+
+# Where the permissions' lines start in org.yml: under org_settings.release_bot.
+PERMISSIONS_INDENT = 6
+
+
+def _commented(permissions: dict[str, str]) -> CommentedMap:
+    """
+    Return ``permissions`` with each default's reason as its line's comment.
+
+    The comments line up two spaces after the longest line, as yamllint wants them.
+    """
+    reasons = {name: reason for name, _, reason in DEFAULT_PERMISSIONS}
+    found = CommentedMap(permissions)
+    widest = max(len(f"{name}: {level}") for name, level in permissions.items())
+    column = PERMISSIONS_INDENT + widest + 2
+    for name in permissions:
+        if name in reasons:
+            found.yaml_add_eol_comment(f"# {reasons[name]}", name, column=column)
+    return found
 
 
 def _scope(where: str, scope: object) -> str:

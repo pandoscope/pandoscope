@@ -41,7 +41,6 @@ def applied(
     return code, seen.out.splitlines(), seen.err
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_bootstrap_creates_the_app_with_exactly_the_permissions_of_org_yml(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -87,7 +86,6 @@ def recorded_bot(tmp_path: Path, forge: OrgForge) -> Path:
     return meta
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_app_that_lacks_issues_write_gets_the_block_and_the_same_exit(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -115,7 +113,6 @@ def test_an_app_that_lacks_issues_write_gets_the_block_and_the_same_exit(
     assert forge.writes() == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_app_the_forge_does_not_answer_for_is_said_unchecked_and_exits_alike(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

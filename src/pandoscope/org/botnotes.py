@@ -22,6 +22,8 @@ def refused_note(
     Return what to do with an app `check` refused.
 
     Delete it, never keep a key for it.
+    An app of ``org`` that holds ``permissions`` but another name was renamed
+    on GitHub's page: the note names the rerun.
     """
     login = releasebot.owner(conversion)
     if login is not None and login.lower() != org.lower():
@@ -35,7 +37,7 @@ def refused_note(
     if (
         login is not None
         and created != name
-        and conversion.get("permissions") == releasebot.PERMISSIONS
+        and conversion.get("permissions") == permissions
     ):
         rerun = (
             created
