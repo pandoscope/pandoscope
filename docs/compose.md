@@ -130,7 +130,9 @@ two slots for one skill,
 and a paragraph file off this format.
 The error for a slot that no paragraph fills names the skill folder the composer read;
 the cause, a folder without `role-paragraph.md` or front matter that excepts the role;
-the commit checked out in the folder's clone, or what git said when the folder is in no clone;
+the commit checked out in the folder's clone,
+or the clone and what git said when it names no commit there,
+or what git said when the folder is in no clone;
 without git on PATH, it says the commit is unknown and why;
 and the next step: bring that clone up to date, then declare the role again.
 A skills clone behind the pandoscope clone is the usual cause.

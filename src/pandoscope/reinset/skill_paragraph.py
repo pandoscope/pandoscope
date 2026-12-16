@@ -20,7 +20,7 @@ from pathlib import Path
 
 import yaml
 
-from pandoscope.reinset.clone_head import CloneHead, clone_head
+from pandoscope.reinset.clone_head import CloneHead, NoCommit, clone_head
 from pandoscope.reinset.profiles import Profile
 
 PARAGRAPH_FILE = "role-paragraph.md"
@@ -210,7 +210,8 @@ def _why_no_paragraph(source: Path, role: str) -> str:
 
     Names the folder; the cause, a missing paragraph file or front matter that
     excepts ``role``; the commit checked out in the folder's clone, or what git
-    said when the folder is in no clone; and the next step (pandoscope#172).
+    said when it names no commit there or finds no clone;
+    and the next step (pandoscope#172).
     Without git on PATH, it says the commit is unknown and why.
     """
     path = source / PARAGRAPH_FILE
@@ -239,6 +240,12 @@ def _why_no_paragraph(source: Path, role: str) -> str:
         return (
             f"{cause}; its clone {head.root} has the commit {head.commit} "
             "checked out; bring that clone up to date, then declare the role again"
+        )
+    if isinstance(head, NoCommit):
+        return (
+            f"{cause}; its clone {head.root} has no commit git can name "
+            f"({head.complaint}); bring that clone up to date, "
+            "then declare the role again"
         )
     return (
         f"{cause}; {source} is in no git clone ({head.complaint}); "

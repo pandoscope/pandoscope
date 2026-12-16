@@ -245,3 +245,23 @@ def test_a_slot_whose_folder_is_in_no_clone_says_so_with_what_git_said(
     assert f"{source} is in no git clone" in message
     assert "not a git repository" in message
     assert "; bring that folder up to date, then declare the role again" in message
+
+
+def test_a_slot_whose_clone_has_no_commit_names_the_clone_and_what_git_said(
+    tmp_path: Path,
+) -> None:
+    # Finding 1 of review_spec-fidelity_sonnet_pando173_1: a folder in a clone
+    # whose commit git could not read was said to be in no clone.
+    clone = tmp_path / "skills"
+    source = clone / "skill"
+    source.mkdir(parents=True)
+    git(clone, "init", "-q", "-b", "main")
+    with pytest.raises(SkillParagraphError) as raised:
+        place_paragraphs(
+            profile("orch", "{paragraph: skill}\n", ["skill"]), [], {"skill": source}
+        )
+    message = str(raised.value)
+    assert f"the skill folder {source} holds no {PARAGRAPH_FILE}" in message
+    assert f"its clone {clone} has no commit git can name (" in message
+    assert "is in no git clone" not in message
+    assert "; bring that clone up to date, then declare the role again" in message
