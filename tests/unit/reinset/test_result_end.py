@@ -124,6 +124,21 @@ def test_worker_keys_off_the_schema_end_failed_and_stay_out(build: Path) -> None
     assert validate_result(result) == []
 
 
+def test_an_off_schema_key_alone_stays_out_whatever_else_failed(
+    build: Path,
+) -> None:
+    write_worker(build, BUILD, tickets_read=["#261"], discoveries=["a gap"])
+    ended = end_result(build, env_of(BUILD))
+    assert ended is not None
+    result = on_origin(build, BUILD)
+    assert result["state"] == "failed"
+    assert BUILD_BRANCH in result["error"]
+    assert "`tickets_read`" in result["error"]
+    assert "tickets_read" not in result
+    assert result["discoveries"] == ["a gap"]
+    assert validate_result(result) == []
+
+
 def test_the_start_fields_win_over_the_workers(build: Path) -> None:
     push_build(build)
     write_worker(

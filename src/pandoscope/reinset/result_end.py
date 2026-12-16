@@ -171,6 +171,11 @@ def ended_result(
         "model_tier": order.model_tier,
         **fields,
     }
+    # DECISION: a worker's key off the schema stays out of the result,
+    # whatever else failed, so that the failed end still passes the result check;
+    # the worker's other keys stay, and the error names each key left out.
+    worker, off = _on_schema(worker, ended)
+    problems += off
     if not problems:
         complete = {**worker, **ended, "state": "complete"}
         violations = validate_result(complete)
@@ -178,12 +183,30 @@ def ended_result(
             return complete, []
         problems = [f"the result departs from the schema: {v}" for v in violations]
     failed = {**worker, **ended, "state": "failed", "error": "; ".join(problems)}
-    if validate_result(failed):
-        # DECISION: a worker's key off the schema stays out of the result,
-        # so that the failed end still passes the result check;
-        # the error names the key.
-        failed = {**ended, "state": "failed", "error": "; ".join(problems)}
     return failed, problems
+
+
+def _on_schema(
+    worker: Mapping[str, Any], ended: Mapping[str, Any]
+) -> tuple[dict[str, Any], list[str]]:
+    """
+    The worker's keys that the schema takes, and a problem per key it refuses.
+
+    A key is refused when a failed result of ``ended`` and the worker's keys
+    departs from the schema at that key.
+    """
+    probe = {**worker, **ended, "state": "failed", "error": "probe"}
+    refused: dict[str, list[str]] = {}
+    for violation in validate_result(probe):
+        key = violation.split(":", 1)[0].split("/", 1)[0]
+        if key in worker:
+            refused.setdefault(key, []).append(violation)
+    kept = {key: value for key, value in worker.items() if key not in refused}
+    problems = [
+        f"the worker's `{key}` departs from the schema: {'; '.join(violations)}"
+        for key, violations in refused.items()
+    ]
+    return kept, problems
 
 
 def _session_of(env: Mapping[str, str]) -> str:
