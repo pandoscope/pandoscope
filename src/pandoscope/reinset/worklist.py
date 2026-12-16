@@ -166,6 +166,18 @@ def work_list(waybill: Path, subject: str, review: str | None) -> WorkList:
     )
 
 
+def open_entries_at(waybill: Path, rev: str, subject: str) -> list[Entry]:
+    """Stub: the open entries that ``subject`` owns at ``rev`` of the waybill."""
+    raise NotImplementedError
+
+
+def owned_statuses_at(
+    waybill: Path, rev: str, subject: str
+) -> dict[tuple[str, str], str]:
+    """Stub: the status of each entry that ``subject`` owns at ``rev``."""
+    raise NotImplementedError
+
+
 def review_result(waybill: Path, review: str) -> tuple[str | None, str]:
     """
     Return the text of the result of ``review`` and where it was read.

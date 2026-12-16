@@ -78,6 +78,15 @@ def add_result_parser(
         "check", help="validate result files against the result schema"
     )
     result_check.add_argument("files", nargs="+", help="results/<name>.json files")
+    result_end = result_sub.add_parser(
+        "end",
+        help="end the result of the implementer order that fired the session",
+    )
+    result_end.add_argument(
+        "--session-root",
+        default=None,
+        help="directory holding the session's clones (default: $SESSION_ROOT, else .)",
+    )
 
 
 def run_result_check(files: list[str]) -> int:
@@ -108,3 +117,8 @@ def run_result_check(files: list[str]) -> int:
         else:
             print(f"{path}: ok")
     return 1 if failed else 0
+
+
+def run_result_end(session_root: str | None) -> int:
+    """Stub: end the result of the implementer order that fired the session."""
+    raise NotImplementedError

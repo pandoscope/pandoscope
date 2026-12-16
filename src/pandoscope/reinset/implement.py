@@ -89,6 +89,11 @@ def implementer_task(session_root: Path, order: Order) -> str:
     return env.from_string(path.read_text()).render(values)
 
 
+def build_branch(order: Order) -> str:
+    """Stub: the branch that a build order's task names."""
+    raise NotImplementedError
+
+
 def _pull_head(clone: Path, number: int) -> str | None:
     """Return the head sha of pull request ``number``, or None when it is an issue."""
     # DECISION: git, not the forge's API, tells a pull request from an issue.

@@ -33,7 +33,11 @@ from pandoscope.reinset.order import (
     load_shortcodes,
     validate_order,
 )
-from pandoscope.reinset.result import add_result_parser, run_result_check
+from pandoscope.reinset.result import (
+    add_result_parser,
+    run_result_check,
+    run_result_end,
+)
 from pandoscope.reinset.role import RoleRefused
 from pandoscope.reinset.worklist import WorkListError, fix_violations
 from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp
@@ -245,6 +249,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "order":
         return run_order_check(args.files)
     if args.command == "result":
+        if args.result_command == "end":
+            return run_result_end(args.session_root)
         return run_result_check(args.files)
     if args.command in ("init", "status", "apply"):
         try:
