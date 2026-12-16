@@ -211,7 +211,7 @@ def _why_no_paragraph(source: Path, role: str) -> str:
     Names the folder; the cause, a missing paragraph file or front matter that
     excepts ``role``; the commit checked out in the folder's clone, or what git
     said when the folder is in no clone; and the next step (pandoscope#172).
-    Raises FileNotFoundError when git is not on PATH.
+    Without git on PATH, it says the commit is unknown and why.
     """
     path = source / PARAGRAPH_FILE
     if path.is_file():
@@ -221,7 +221,20 @@ def _why_no_paragraph(source: Path, role: str) -> str:
         )
     else:
         cause = f"the skill folder {source} holds no {PARAGRAPH_FILE}"
-    head = clone_head(source)
+    try:
+        head = clone_head(source)
+    except FileNotFoundError:
+        # DECISION:FALLBACK — missing: git, to look up the folder's clone and
+        # its commit. In their place the error says the commit is unknown
+        # because git is not on PATH, and still names the folder, the cause
+        # and the next step. The session is told by this composer error.
+        # Test (test_compose_paragraph.py):
+        # test_without_git_on_path_an_empty_slot_still_names_folder_cause_and_step.
+        return (
+            f"{cause}; the commit of its clone is unknown: git is not on PATH; "
+            "bring the clone that holds that folder up to date, "
+            "then declare the role again"
+        )
     if isinstance(head, CloneHead):
         return (
             f"{cause}; its clone {head.root} has the commit {head.commit} "

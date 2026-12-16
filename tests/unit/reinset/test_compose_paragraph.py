@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import yaml
 
-from pandoscope.reinset.compose import compose
+from pandoscope.reinset.compose import compose, declare
 
 from .conftest import ENV_RUN7_FIRED, TURN_END, git
 from .test_compose import (
     IMPLEMENT_FIRE,
     IMPLEMENT_NAME,
     IMPLEMENTER_ORDER,
+    PRINCIPAL,
     _bundles,
     write_pass_and_order,
 )
@@ -105,3 +107,27 @@ def test_a_stale_skills_clone_names_its_folder_commit_and_next_step(
     assert f"the skill folder {folder} holds no role-paragraph.md" in words
     assert f"its clone {clone} has the commit {commit} checked out" in words
     assert "; bring that clone up to date, then declare the role again" in words
+
+
+def test_without_git_on_path_an_empty_slot_still_names_folder_cause_and_step(
+    session_root: Path,
+    home: Path,
+    path_dirs: list[Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Finding 0 of review_spec-fidelity_sonnet_pando173_1: without git the
+    # lookup of the clone raised, and no composer error named the folder.
+    _bundles(session_root)
+    folder = session_root / "skills" / "original" / "thread-ledger"
+    (folder / "role-paragraph.md").unlink()
+    compose(PRINCIPAL, session_root, home, path_dirs)
+    monkeypatch.setenv("PATH", str(session_root / "no-git"))
+    result = declare("orchestrator", PRINCIPAL, session_root, home, path_dirs)
+    assert result.role is None
+    words = " ".join(result.render_text.split())
+    assert f"the skill folder {folder} holds no role-paragraph.md" in words
+    assert "the commit of its clone is unknown: git is not on PATH" in words
+    assert (
+        "; bring the clone that holds that folder up to date, "
+        "then declare the role again" in words
+    )
