@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 import yaml
 
 from pandoscope.reinset.compose import compose
@@ -82,7 +81,6 @@ def test_a_profile_that_repeats_its_skill_s_paragraph_is_a_composer_error(
     ), result.errors
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_stale_skills_clone_names_its_folder_commit_and_next_step(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:

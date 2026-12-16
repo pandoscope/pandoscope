@@ -20,6 +20,7 @@ from pathlib import Path
 
 import yaml
 
+from pandoscope.reinset.clone_head import CloneHead, clone_head
 from pandoscope.reinset.profiles import Profile
 
 PARAGRAPH_FILE = "role-paragraph.md"
@@ -194,10 +195,42 @@ def _check_slot(
             f"the profile {profile.path} leaves a slot {{paragraph: {skill}}}, "
             f"but {skill!r} brings no paragraph to the role {profile.role!r}"
         )
+        source = sources.get(skill)
+        if source is not None:
+            msg += f": {_why_no_paragraph(source, profile.role)}"
         raise SkillParagraphError(msg)
     if skill in placed:
         msg = f"the profile {profile.path} leaves a slot for {skill!r} twice"
         raise SkillParagraphError(msg)
+
+
+def _why_no_paragraph(source: Path, role: str) -> str:
+    """
+    Say why the skill folder ``source`` brings ``role`` no paragraph, and what to do.
+
+    Names the folder; the cause, a missing paragraph file or front matter that
+    excepts ``role``; the commit checked out in the folder's clone, or what git
+    said when the folder is in no clone; and the next step (pandoscope#172).
+    Raises FileNotFoundError when git is not on PATH.
+    """
+    path = source / PARAGRAPH_FILE
+    if path.is_file():
+        cause = (
+            f"in the skill folder {source}, "
+            f"the front matter of {path} excepts the role {role!r}"
+        )
+    else:
+        cause = f"the skill folder {source} holds no {PARAGRAPH_FILE}"
+    head = clone_head(source)
+    if isinstance(head, CloneHead):
+        return (
+            f"{cause}; its clone {head.root} has the commit {head.commit} "
+            "checked out; bring that clone up to date, then declare the role again"
+        )
+    return (
+        f"{cause}; {source} is in no git clone ({head.complaint}); "
+        "bring that folder up to date, then declare the role again"
+    )
 
 
 def _block(paragraph: SkillParagraph) -> list[str]:

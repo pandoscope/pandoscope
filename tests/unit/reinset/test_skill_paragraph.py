@@ -191,7 +191,6 @@ def test_a_slot_without_one_paragraph_to_take_raises(
     assert "impl.yml" in str(raised.value)
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_slot_whose_folder_holds_no_paragraph_file_names_folder_commit_and_step(
     tmp_path: Path,
 ) -> None:
@@ -210,7 +209,6 @@ def test_a_slot_whose_folder_holds_no_paragraph_file_names_folder_commit_and_ste
     assert "; bring that clone up to date, then declare the role again" in message
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_slot_whose_paragraph_excepts_the_role_names_the_file_and_the_role(
     tmp_path: Path,
 ) -> None:
@@ -234,7 +232,6 @@ def test_a_slot_whose_paragraph_excepts_the_role_names_the_file_and_the_role(
     assert "; bring that clone up to date, then declare the role again" in message
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_slot_whose_folder_is_in_no_clone_says_so_with_what_git_said(
     tmp_path: Path,
 ) -> None:

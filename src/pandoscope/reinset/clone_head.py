@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,4 +29,13 @@ def clone_head(folder: Path) -> CloneHead | NoClone:
     Returns NoClone, with what git said, when git finds no clone around ``folder``.
     Raises FileNotFoundError when git is not on PATH.
     """
-    raise NotImplementedError(folder)
+    looked = subprocess.run(  # noqa: S603
+        ["git", "-C", str(folder), "rev-parse", "--show-toplevel", "--short", "HEAD"],  # noqa: S607
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if looked.returncode != 0:
+        return NoClone(looked.stderr.strip())
+    root, commit = looked.stdout.split("\n", 1)
+    return CloneHead(Path(root), commit.strip())

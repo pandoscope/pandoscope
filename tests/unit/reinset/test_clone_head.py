@@ -23,14 +23,12 @@ def seeded_clone(path: Path) -> Path:
     return path
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_folder_in_a_clone_names_the_clone_and_its_commit(tmp_path: Path) -> None:
     clone = seeded_clone(tmp_path / "skills")
     head = clone_head(clone / "skill")
     assert head == CloneHead(clone, git(clone, "rev-parse", "--short", "HEAD"))
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_folder_in_no_clone_carries_what_git_said(tmp_path: Path) -> None:
     folder = tmp_path / "loose"
     folder.mkdir()
@@ -39,7 +37,6 @@ def test_a_folder_in_no_clone_carries_what_git_said(tmp_path: Path) -> None:
     assert "not a git repository" in head.complaint
 
 
-@pytest.mark.xfail(strict=True)
 def test_without_git_on_path_the_lookup_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
