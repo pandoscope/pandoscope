@@ -1,5 +1,5 @@
 # Changes here will be overwritten by Copier; NEVER EDIT MANUALLY
-_commit: v5.8.0
+_commit: v5.9.0
 _src_path: https://github.com/pandoscope/agentic-engineering-template
 agentic_actions_runner: ubuntu-latest
 agentic_disambiguate_roots: ''
@@ -16,6 +16,14 @@ agentic_project_description: 'Agentic engineering instrument: high-level command
 agentic_project_kind: code
 agentic_project_name: Pandoscope
 agentic_project_slug: pandoscope
+agentic_release_bot_permissions:
+    actions: read
+    contents: write
+    issues: write
+    metadata: read
+    organization_projects: write
+    pull_requests: write
+    workflows: write
 agentic_repo_owner: pandoscope
 agentic_subtemplate: template
 agentic_tracker_cli: ghx
