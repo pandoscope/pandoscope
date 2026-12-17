@@ -266,7 +266,7 @@ def _with_paragraphs(
         source = find_skill(str(name), session_root, detected["repos"])
         if source is not None:
             sources[str(name)] = source
-    return place_paragraphs(profile, bundle_paragraphs(profile, sources))
+    return place_paragraphs(profile, bundle_paragraphs(profile, sources), sources)
 
 
 def _earlier_declaration(answers_path: Path, detected: dict[str, Any]) -> str | None:

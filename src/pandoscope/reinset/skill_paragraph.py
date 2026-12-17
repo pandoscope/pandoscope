@@ -20,6 +20,7 @@ from pathlib import Path
 
 import yaml
 
+from pandoscope.reinset.clone_head import CloneHead, NoCommit, clone_head
 from pandoscope.reinset.profiles import Profile
 
 PARAGRAPH_FILE = "role-paragraph.md"
@@ -125,9 +126,16 @@ def bundle_paragraphs(
     return found
 
 
-def place_paragraphs(profile: Profile, paragraphs: Sequence[SkillParagraph]) -> Profile:
+def place_paragraphs(
+    profile: Profile,
+    paragraphs: Sequence[SkillParagraph],
+    sources: Mapping[str, Path],
+) -> Profile:
     """
     Return ``profile`` with each paragraph placed in its prose.
+
+    ``sources`` maps each skill of the profile to the folder
+    its paragraph was read from.
 
     A paragraph takes the line of its skill's slot, at the slot's indent.
     A paragraph without a slot follows the prose as a paragraph of its own.
@@ -158,7 +166,7 @@ def place_paragraphs(profile: Profile, paragraphs: Sequence[SkillParagraph]) -> 
             lines.append(line)
             continue
         skill = slot["skill"]
-        _check_slot(profile, skill, by_skill, placed)
+        _check_slot(profile, skill, by_skill, placed, sources)
         placed.add(skill)
         lines += [slot["indent"] + part for part in _block(by_skill[skill])]
     rest = [paragraph for paragraph in paragraphs if paragraph.skill not in placed]
@@ -179,17 +187,84 @@ def _check_slot(
     skill: str,
     by_skill: Mapping[str, SkillParagraph],
     placed: set[str],
+    sources: Mapping[str, Path],
 ) -> None:
-    """Raise SkillParagraphError when the slot of ``skill`` has no one paragraph."""
+    """
+    Raise SkillParagraphError when the slot of ``skill`` has no one paragraph.
+
+    An empty slot's error says why: what the skill's folder lacks,
+    that the profile does not list the skill, with the next step for each,
+    or that a listed skill has no source.
+    """
     if skill not in by_skill:
         msg = (
             f"the profile {profile.path} leaves a slot {{paragraph: {skill}}}, "
             f"but {skill!r} brings no paragraph to the role {profile.role!r}"
         )
+        source = sources.get(skill)
+        listed = {str(name) for name in profile.data.get("skills") or []}
+        if source is not None:
+            msg += f": {_why_no_paragraph(source, profile.role)}"
+        elif skill not in listed:
+            msg += (
+                f": the profile does not list the skill {skill!r}; "
+                f"add {skill!r} to the profile's skills, or remove the slot"
+            )
+        else:
+            msg += f": the skill {skill!r} of the profile has no source"
         raise SkillParagraphError(msg)
     if skill in placed:
         msg = f"the profile {profile.path} leaves a slot for {skill!r} twice"
         raise SkillParagraphError(msg)
+
+
+def _why_no_paragraph(source: Path, role: str) -> str:
+    """
+    Say why the skill folder ``source`` brings ``role`` no paragraph, and what to do.
+
+    Names the folder; the cause, a missing paragraph file or front matter that
+    excepts ``role``; the commit checked out in the folder's clone, or what git
+    said when it names no commit there or finds no clone;
+    and the next step (pandoscope#172).
+    Without git on PATH, it says the commit is unknown and why.
+    """
+    path = source / PARAGRAPH_FILE
+    if path.is_file():
+        cause = (
+            f"in the skill folder {source}, "
+            f"the front matter of {path} excepts the role {role!r}"
+        )
+    else:
+        cause = f"the skill folder {source} holds no {PARAGRAPH_FILE}"
+    try:
+        head = clone_head(source)
+    except FileNotFoundError:
+        # DECISION:FALLBACK — missing: git, to look up the folder's clone and
+        # its commit. In their place the error says the commit is unknown
+        # because git is not on PATH, and still names the folder, the cause
+        # and the next step. The session is told by this composer error.
+        # Test (test_compose_paragraph.py):
+        # test_without_git_on_path_an_empty_slot_still_names_folder_cause_and_step.
+        return (
+            f"{cause}; the commit of its clone is unknown: git is not on PATH; "
+            "bring the clone that holds that folder up to date, "
+            "then declare the role again"
+        )
+    if isinstance(head, CloneHead):
+        return (
+            f"{cause}; its clone {head.root} has the commit {head.commit} "
+            "checked out; bring that clone up to date, then declare the role again"
+        )
+    if isinstance(head, NoCommit):
+        return (
+            f"{cause}; its clone {head.root} has no commit git can name "
+            f"({head.complaint}); bring that clone up to date, "
+            "then declare the role again"
+        )
+    return (
+        f"{cause}; {source} is in no git clone ({head.complaint}); "
+        "bring that folder up to date, then declare the role again"
+    )
 
 
 def _block(paragraph: SkillParagraph) -> list[str]:

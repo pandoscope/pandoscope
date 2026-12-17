@@ -14,6 +14,9 @@ from pandoscope.reinset.skill_paragraph import (
     read_paragraph,
 )
 
+from .conftest import git
+from .test_clone_head import seeded_clone
+
 PARAGRAPH = "Run the check.\nSay what it found."
 
 
@@ -128,18 +131,18 @@ def test_a_bundle_skill_without_a_source_raises(tmp_path: Path) -> None:
 
 
 def test_without_a_slot_the_paragraph_follows_the_prose_under_its_note() -> None:
-    placed = place_paragraphs(profile("orch", "Rule one.\n", []), [paragraph()])
+    placed = place_paragraphs(profile("orch", "Rule one.\n", []), [paragraph()], {})
     assert placed.data["prose"] == f"Rule one.\n\n{note()}\n{PARAGRAPH}\n"
 
 
 def test_a_profile_without_prose_gets_the_paragraph_as_its_prose() -> None:
-    placed = place_paragraphs(profile("orch", None, []), [paragraph()])
+    placed = place_paragraphs(profile("orch", None, []), [paragraph()], {})
     assert placed.data["prose"] == f"{note()}\n{PARAGRAPH}\n"
 
 
 def test_the_slot_takes_the_paragraph_at_its_own_indent() -> None:
     prose = "- Report.\n  {paragraph: ledger}\n  Then stop.\n- Next.\n"
-    placed = place_paragraphs(profile("impl", prose, []), [paragraph()])
+    placed = place_paragraphs(profile("impl", prose, []), [paragraph()], {})
     assert placed.data["prose"] == (
         f"- Report.\n  {note()}\n  Run the check.\n  Say what it found.\n"
         "  Then stop.\n- Next.\n"
@@ -148,7 +151,7 @@ def test_the_slot_takes_the_paragraph_at_its_own_indent() -> None:
 
 def test_placing_keeps_everything_but_the_prose() -> None:
     before = profile("impl", "{paragraph: ledger}\n", ["ledger"])
-    placed = place_paragraphs(before, [paragraph()])
+    placed = place_paragraphs(before, [paragraph()], {})
     assert placed.role == before.role
     assert placed.layer == before.layer
     assert placed.path == before.path
@@ -160,7 +163,7 @@ def test_placing_keeps_everything_but_the_prose() -> None:
 
 def test_without_paragraphs_the_profile_is_unchanged() -> None:
     before = profile("probe", "Measure.\n", [])
-    assert place_paragraphs(before, []) == before
+    assert place_paragraphs(before, [], {}) == before
 
 
 def test_a_profile_that_repeats_a_paragraph_a_skill_brings_raises() -> None:
@@ -168,7 +171,7 @@ def test_a_profile_that_repeats_a_paragraph_a_skill_brings_raises() -> None:
     # The words count, not where the lines break.
     prose = "Rule one.\n\nRun the check.  Say\nwhat it found.\n"
     with pytest.raises(SkillParagraphError, match="repeats") as raised:
-        place_paragraphs(profile("orch", prose, []), [paragraph()])
+        place_paragraphs(profile("orch", prose, []), [paragraph()], {})
     assert "ledger" in str(raised.value)
     assert "orch.yml" in str(raised.value)
 
@@ -184,5 +187,101 @@ def test_a_slot_without_one_paragraph_to_take_raises(
     prose: str, complaint: str
 ) -> None:
     with pytest.raises(SkillParagraphError, match=complaint) as raised:
-        place_paragraphs(profile("impl", prose, []), [paragraph()])
+        place_paragraphs(profile("impl", prose, []), [paragraph()], {})
     assert "impl.yml" in str(raised.value)
+
+
+def test_a_slot_whose_folder_holds_no_paragraph_file_names_folder_commit_and_step(
+    tmp_path: Path,
+) -> None:
+    # pandoscope#172: the composer read a stale skills clone, and said only the profile.
+    clone = seeded_clone(tmp_path / "skills")
+    source = clone / "skill"
+    with pytest.raises(SkillParagraphError) as raised:
+        place_paragraphs(
+            profile("orch", "{paragraph: skill}\n", ["skill"]), [], {"skill": source}
+        )
+    message = str(raised.value)
+    assert "orch.yml" in message
+    assert f"the skill folder {source} holds no {PARAGRAPH_FILE}" in message
+    commit = git(clone, "rev-parse", "--short", "HEAD")
+    assert f"its clone {clone} has the commit {commit} checked out" in message
+    assert "; bring that clone up to date, then declare the role again" in message
+
+
+def test_a_slot_whose_paragraph_excepts_the_role_names_the_file_and_the_role(
+    tmp_path: Path,
+) -> None:
+    clone = seeded_clone(tmp_path / "skills")
+    source = clone / "skill"
+    (source / PARAGRAPH_FILE).write_text(
+        f"---\nexcept_roles: [orch]\n---\n{PARAGRAPH}\n"
+    )
+    with pytest.raises(SkillParagraphError) as raised:
+        place_paragraphs(
+            profile("orch", "{paragraph: skill}\n", ["skill"]), [], {"skill": source}
+        )
+    message = str(raised.value)
+    assert f"the skill folder {source}" in message
+    assert (
+        f"the front matter of {source / PARAGRAPH_FILE} excepts the role 'orch'"
+        in message
+    )
+    commit = git(clone, "rev-parse", "--short", "HEAD")
+    assert f"its clone {clone} has the commit {commit} checked out" in message
+    assert "; bring that clone up to date, then declare the role again" in message
+
+
+def test_a_slot_whose_folder_is_in_no_clone_says_so_with_what_git_said(
+    tmp_path: Path,
+) -> None:
+    source = skill_dir(tmp_path, "skill")
+    with pytest.raises(SkillParagraphError) as raised:
+        place_paragraphs(
+            profile("orch", "{paragraph: skill}\n", ["skill"]), [], {"skill": source}
+        )
+    message = str(raised.value)
+    assert f"the skill folder {source} holds no {PARAGRAPH_FILE}" in message
+    assert f"{source} is in no git clone" in message
+    assert "not a git repository" in message
+    assert "; bring that folder up to date, then declare the role again" in message
+
+
+def test_a_slot_whose_clone_has_no_commit_names_the_clone_and_what_git_said(
+    tmp_path: Path,
+) -> None:
+    # Finding 1 of review_spec-fidelity_sonnet_pando173_1: a folder in a clone
+    # whose commit git could not read was said to be in no clone.
+    clone = tmp_path / "skills"
+    source = clone / "skill"
+    source.mkdir(parents=True)
+    git(clone, "init", "-q", "-b", "main")
+    with pytest.raises(SkillParagraphError) as raised:
+        place_paragraphs(
+            profile("orch", "{paragraph: skill}\n", ["skill"]), [], {"skill": source}
+        )
+    message = str(raised.value)
+    assert f"the skill folder {source} holds no {PARAGRAPH_FILE}" in message
+    assert f"its clone {clone} has no commit git can name (" in message
+    assert "is in no git clone" not in message
+    assert "; bring that clone up to date, then declare the role again" in message
+
+
+def test_a_slot_whose_skill_the_profile_does_not_list_names_cause_and_step() -> None:
+    # Finding 0 of review_spec-fidelity_sonnet_pando173_3: the error said only
+    # that the skill brings no paragraph, with no cause and no next step.
+    with pytest.raises(SkillParagraphError) as raised:
+        place_paragraphs(profile("orch", "{paragraph: skill}\n", ["other"]), [], {})
+    message = str(raised.value)
+    assert "orch.yml" in message
+    assert "the profile does not list the skill 'skill'" in message
+    assert "add 'skill' to the profile's skills, or remove the slot" in message
+
+
+def test_a_slot_whose_listed_skill_has_no_source_says_so() -> None:
+    with pytest.raises(SkillParagraphError) as raised:
+        place_paragraphs(profile("orch", "{paragraph: skill}\n", ["skill"]), [], {})
+    message = str(raised.value)
+    assert "orch.yml" in message
+    assert "the skill 'skill' of the profile has no source" in message
+    assert "does not list" not in message
