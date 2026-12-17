@@ -57,6 +57,9 @@ class OrgForge(FakeForge):
         # The permissions each app holds, by slug, as ``GET /apps/<slug>`` answers;
         # an app not named here is answered with 404.
         self.app_permissions: dict[str, dict[str, str]] = {}
+        # What ``GET /apps/<slug>`` prints for an app named here, in place of
+        # its permissions: an answer that cannot be read as them.
+        self.app_answers: dict[str, str] = {}
         # The org-level sections whose read the forge refuses.
         self.refused_org: set[str] = set()
         # The org's projects, by URL; and the variables whose writes it drops.
@@ -129,6 +132,8 @@ class OrgForge(FakeForge):
     def _app(self, path: str) -> str:
         """A GitHub App as ``GET /apps/<slug>`` answers: its slug and permissions."""
         slug = path.removeprefix("apps/")
+        if slug in self.app_answers:
+            return self.app_answers[slug]
         if slug not in self.app_permissions:
             raise RuntimeError(f"command failed (exit 1): gh api {path}\n{NOT_FOUND}")
         held = self.app_permissions[slug]

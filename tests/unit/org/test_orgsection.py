@@ -72,13 +72,12 @@ def test_a_permissions_map_passes_the_shape_check() -> None:
 @pytest.mark.parametrize(
     ("permissions", "said"),
     [
-        ({"issuez": "write"}, "release_bot.permissions has issuez="),
         ({"issues": "admin"}, "release_bot.permissions has issues='admin'"),
         ({"issues": None}, "release_bot.permissions has issues=None"),
         ({}, "release_bot.permissions names no permission"),
         (["issues"], "release_bot.permissions is ['issues'], not a mapping"),
     ],
-    ids=["unknown-name", "unknown-level", "no-level", "empty", "a-list"],
+    ids=["unknown-level", "no-level", "empty", "a-list"],
 )
 def test_an_unknown_permission_or_level_fails_naming_the_key(
     permissions: object, said: str
@@ -87,6 +86,30 @@ def test_an_unknown_permission_or_level_fails_naming_the_key(
         parse_section(Path("org.yml"), section(**bot(permissions=permissions)))
 
     assert said in str(error.value)
+
+
+@pytest.mark.xfail(strict=True, reason="red: #183")
+def test_a_permission_the_list_does_not_know_passes_with_one_warning(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    wanted = {"dependabot_secrets": "read"}
+
+    found = parse_section(Path("org.yml"), section(**bot(permissions=wanted)))
+
+    assert found.release_bot.permissions == wanted
+    warned = capsys.readouterr().err.splitlines()
+    assert len(warned) == 1, warned
+    assert "org_settings.release_bot.permissions" in warned[0]
+    assert "dependabot_secrets" in warned[0]
+    assert "label" in warned[0]
+
+
+def test_a_known_permission_passes_without_a_word(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    parse_section(Path("org.yml"), section(**bot(permissions={"issues": "write"})))
+
+    assert capsys.readouterr().err == ""
 
 
 def test_a_release_bot_without_permissions_fails() -> None:

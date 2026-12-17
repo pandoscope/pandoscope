@@ -107,3 +107,37 @@ def test_an_app_the_forge_does_not_answer_for_is_said_unchecked() -> None:
         " against org.yml: command failed (exit 1): gh api apps/o-release-bot"
     )
     assert said.endswith("apply org checks again on its next run.")
+
+
+@pytest.mark.xfail(strict=True, reason="red: #183")
+@pytest.mark.parametrize(
+    "answer",
+    ["", "not json\n", '{"slug": "o-release-bot"}\n', "[]\n"],
+    ids=["empty", "not-json", "no-perms", "no-object"],
+)
+def test_an_answer_that_names_no_permissions_is_said_unchecked(answer: str) -> None:
+    def run(cmd: object, cwd: object) -> str:
+        return answer
+
+    said = report("o", "o-release-bot", WANTED, run)
+
+    assert said is not None
+    assert said.startswith(
+        "could not check the permissions of the release bot o-release-bot"
+        " against org.yml: "
+    )
+    assert said.endswith("apply org checks again on its next run.")
+    assert "\n" not in said
+
+
+@pytest.mark.xfail(strict=True, reason="red: #183")
+def test_the_block_prints_a_name_it_has_no_label_for_as_it_stands() -> None:
+    said = gap_block("o", "o-release-bot", [Gap("dependabot_secrets", "read", None)])
+
+    assert said.splitlines()[1] == "  dependabot_secrets: Read-only (now No access)"
+
+
+def test_a_metadata_read_the_map_does_not_name_is_no_gap() -> None:
+    wanted = {"contents": "write"}
+
+    assert gaps(wanted, {"contents": "write", "metadata": "read"}) == []

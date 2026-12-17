@@ -574,6 +574,35 @@ def test_a_record_that_is_no_object_is_refused(tmp_path: Path, text: str) -> Non
         recorded(tmp_path, "o")
 
 
+@pytest.mark.xfail(strict=True, reason="red: #183")
+def test_the_metadata_read_github_adds_to_every_app_is_accepted() -> None:
+    wanted = {"contents": "write", "issues": "write"}
+    held = {**wanted, "metadata": "read"}
+
+    check({**CONVERSION, "permissions": held}, "o", "o-release-bot", wanted)
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        {"contents": "write", "metadata": "write"},
+        {"contents": "write", "metadata": "read", "issues": "read"},
+        {"metadata": "read"},
+    ],
+    ids=["metadata-write", "another-extra", "one-missing"],
+)
+def test_any_other_difference_beside_metadata_is_refused(
+    held: dict[str, str],
+) -> None:
+    with pytest.raises(ValueError, match="permissions"):
+        check(
+            {**CONVERSION, "permissions": held},
+            "o",
+            "o-release-bot",
+            {"contents": "write"},
+        )
+
+
 def test_an_app_that_subscribes_to_events_is_refused() -> None:
     with pytest.raises(ValueError, match="events"):
         check({**CONVERSION, "events": ["push"]}, "o", "o-release-bot", FACTORY)

@@ -75,9 +75,9 @@ def test_the_bootstrap_creates_the_app_with_exactly_the_permissions_of_org_yml(
     assert any(line.startswith("DONE     o release bot") for line in lines), lines
 
 
-def recorded_bot(tmp_path: Path, forge: OrgForge) -> Path:
+def recorded_bot(tmp_path: Path, forge: OrgForge, section: str = ORG_SECTION) -> Path:
     """A config that records the release bot, on a pull request with red checks."""
-    section = ORG_SECTION.replace(
+    section = section.replace(
         "    name: o-release-bot\n",
         "    name: o-release-bot\n    slug: o-release-bot\n    client_id: Iv1.ab\n",
     )
@@ -128,3 +128,77 @@ def test_an_app_the_forge_does_not_answer_for_is_said_unchecked_and_exits_alike(
     assert err.startswith(
         "could not check the permissions of the release bot o-release-bot"
     )
+
+
+UNREADABLE = ["", "not json\n", '{"slug": "o-release-bot"}\n']
+
+
+@pytest.mark.xfail(strict=True, reason="red: #183")
+@pytest.mark.parametrize("answer", UNREADABLE, ids=["empty", "not-json", "no-perms"])
+def test_an_answer_that_names_no_permissions_is_said_unchecked_and_exits_alike(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], answer: str
+) -> None:
+    forge = OrgForge()
+    meta = recorded_bot(tmp_path, forge)
+    forge.app_permissions["o-release-bot"] = WHOLE
+    code, out, _ = applied(meta, forge, capsys)
+    forge.app_answers["o-release-bot"] = answer
+
+    unread_code, unread_out, err = applied(meta, forge, capsys)
+
+    assert (unread_code, unread_out) == (code, out)
+    assert len(err.splitlines()) == 1, err
+    assert err.startswith(
+        "could not check the permissions of the release bot o-release-bot"
+        " against org.yml: "
+    )
+    assert err.endswith("apply org checks again on its next run.\n")
+
+
+@pytest.mark.xfail(strict=True, reason="red: #183")
+def test_the_bootstrap_accepts_the_metadata_read_github_adds_to_every_app(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, forge = fresh(tmp_path)
+    ready(meta)
+    wanted = {"contents": "write", "issues": "write"}
+    org_file = meta / "org.yml"
+    data = block_yaml().load(org_file.read_text())
+    data["org_settings"]["release_bot"]["permissions"] = wanted
+    with org_file.open("w") as out:
+        block_yaml().dump(data, out)
+    flow = Flow()
+    flow.fetch.answers[CONVERT] = json.dumps(
+        {**CONVERSION, "permissions": {**wanted, "metadata": "read"}}
+    ).encode()
+
+    def browser(
+        org: str, name: str, secrets: Path, permissions: dict[str, str]
+    ) -> dict[str, Any]:
+        return create_release_bot(
+            org,
+            name,
+            secrets,
+            permissions=permissions,
+            fetch=flow.fetch,
+            browse=flow.browse,
+            ask=flow.ask,
+        )
+
+    _, lines = apply(meta, forge, capsys, bot=browser)
+
+    assert flow.manifest()["default_permissions"] == wanted
+    assert any(line.startswith("DONE     o release bot") for line in lines), lines
+
+
+def test_an_existing_app_s_metadata_read_is_no_gap_and_no_word(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    no_metadata = ORG_SECTION.replace("      metadata: read\n", "")
+    meta = recorded_bot(tmp_path, forge, no_metadata)
+    forge.app_permissions["o-release-bot"] = WHOLE
+
+    _, _, err = applied(meta, forge, capsys)
+
+    assert err == ""
