@@ -83,6 +83,7 @@ def test_an_answer_without_permissions_is_refused() -> None:
 
 def test_an_app_that_holds_everything_needs_no_word() -> None:
     forge = OrgForge()
+    forge.apps = ["o-release-bot"]
     forge.app_permissions["o-release-bot"] = {**WANTED, "actions": "read"}
 
     assert report("o", "o-release-bot", WANTED, forge) is None
@@ -147,7 +148,6 @@ def test_a_metadata_read_the_map_does_not_name_is_no_gap() -> None:
 
 
 # The installation holds what an owner has accepted of what the app requests (#186).
-RED = pytest.mark.xfail(strict=True, reason="red: #186")
 INSTALLATIONS = "https://github.com/organizations/o/settings/installations"
 WAITS = f"""\
 the release bot o-release-bot holds permissions org.yml names that wait for \
@@ -177,7 +177,6 @@ def answering(installations: str | Exception) -> Run:
     return run
 
 
-@RED
 def test_the_installation_s_permissions_are_read_from_the_org_s_installations() -> None:
     forge = OrgForge()
     forge.apps = ["other-app", "o-release-bot"]
@@ -194,7 +193,6 @@ def test_the_installation_s_permissions_are_read_from_the_org_s_installations() 
     ) in forge.calls
 
 
-@RED
 def test_an_app_without_an_installation_in_the_org_has_none() -> None:
     forge = OrgForge()
     forge.apps = ["other-app"]
@@ -202,7 +200,6 @@ def test_an_app_without_an_installation_in_the_org_has_none() -> None:
     assert installed("o", "o-release-bot", forge) is None
 
 
-@RED
 def test_an_installation_below_the_app_waits_for_acceptance() -> None:
     forge = OrgForge()
     forge.apps = ["o-release-bot"]
@@ -222,7 +219,6 @@ def test_an_app_that_lacks_a_permission_keeps_the_app_s_block_alone() -> None:
     assert said == gap_block("o", "o-release-bot", [Gap("issues", "write", "read")])
 
 
-@RED
 def test_an_app_without_an_installation_is_said_in_one_line() -> None:
     forge = OrgForge()
     forge.app_permissions["o-release-bot"] = WANTED
@@ -230,7 +226,6 @@ def test_an_app_without_an_installation_is_said_in_one_line() -> None:
     assert report("o", "o-release-bot", WANTED, forge) == NO_INSTALLATION
 
 
-@RED
 @pytest.mark.parametrize(
     "answer",
     [

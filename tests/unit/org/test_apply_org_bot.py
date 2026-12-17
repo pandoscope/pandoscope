@@ -204,7 +204,6 @@ def test_an_existing_app_s_metadata_read_is_no_gap_and_no_word(
 
 
 # The installation holds what an owner has accepted of what the app requests (#186).
-RED = pytest.mark.xfail(strict=True, reason="red: #186")
 INSTALLATIONS = "https://github.com/organizations/o/settings/installations"
 
 
@@ -222,7 +221,6 @@ def unchecked(
     return code, out
 
 
-@RED
 def test_an_installation_that_has_not_accepted_issues_write_waits_and_exits_alike(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -248,7 +246,6 @@ def test_an_installation_that_has_not_accepted_issues_write_waits_and_exits_alik
     assert forge.writes() == []
 
 
-@RED
 def test_no_installation_of_the_release_bot_is_one_line_and_changes_nothing_else(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
@@ -270,7 +267,6 @@ def test_no_installation_of_the_release_bot_is_one_line_and_changes_nothing_else
     )
 
 
-@RED
 def test_a_refused_installation_listing_is_one_line_and_changes_nothing_else(
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],

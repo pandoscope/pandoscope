@@ -112,6 +112,13 @@ An app of that name that is installed but not recorded in `org.yml` is not creat
 [`status org`](status-org.md) says to record it.
 A run that stops after GitHub created the app says where the app is and what to do with it.
 
+An app's permissions live in two places.
+The app holds what it requests.
+Its installation in the **org** holds what an owner of the **org** has accepted of that,
+and every token of the release bot asks against the installation's.
+When the app requests more, the installation keeps the old set until an owner accepts the new one.
+So a permission takes two steps: set it on the app, then accept it on the installation.
+
 Where `org.yml` records the app, `apply org` reads its permissions from GitHub, as the account it acts as.
 For each permission that the app lacks or holds below the level `org.yml` names,
 it prints on stderr the permission and the level to set, as GitHub's settings page names them,
@@ -119,10 +126,22 @@ or as `org.yml` writes a name whose label [pandoscope](../../glossary/pandoscope
 the link to the app's permissions page,
 that an owner of the **org** then accepts the new permissions on the installation, with the link to the **org**'s installed apps,
 and that the next run checks again.
-No API changes an app's permissions, so this stays a person's step.
 Where GitHub does not answer for the app, or answers with anything that names no permissions,
 `apply org` says on stderr in one line that it could not check, and why.
-Either way the run goes on, and exits as it would otherwise.
+
+Where it has read the app, `apply org` reads the **org**'s app installations
+(`GET /orgs/<org>/installations`) and the release bot's among them.
+For each permission that the app holds at the level `org.yml` names but the installation does not,
+it prints on stderr that the change waits for acceptance:
+the permission, the level, and that an owner of the **org** accepts it on the release bot's entry
+in the **org**'s installed apps, with the link, and that the next run checks again.
+A permission the app itself lacks appears only in the block above, which names both steps.
+Where the **org** has no installation of the release bot, one line says so, with the same link.
+Where GitHub does not answer for the installations, or answers with anything that cannot be read as
+the release bot's installation and its permissions, one line says that it could not check, and why.
+
+No API changes an app's permissions or accepts them, so both stay a person's steps.
+Whatever `apply org` says of them, the run goes on, and exits as it would otherwise.
 
 ## The bootstrap
 
