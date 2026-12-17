@@ -15,11 +15,15 @@ from typing import Any
 from pandoscope.org import releasebot
 
 
-def refused_note(conversion: dict[str, Any], org: str, name: str) -> str:
+def refused_note(
+    conversion: dict[str, Any], org: str, name: str, permissions: dict[str, str]
+) -> str:
     """
     Return what to do with an app `check` refused.
 
     Delete it, never keep a key for it.
+    An app of ``org`` that holds ``permissions`` but another name was renamed
+    on GitHub's page: the note names the rerun.
     """
     login = releasebot.owner(conversion)
     if login is not None and login.lower() != org.lower():
@@ -33,7 +37,7 @@ def refused_note(conversion: dict[str, Any], org: str, name: str) -> str:
     if (
         login is not None
         and created != name
-        and conversion.get("permissions") == releasebot.PERMISSIONS
+        and conversion.get("permissions") == permissions
     ):
         rerun = (
             created

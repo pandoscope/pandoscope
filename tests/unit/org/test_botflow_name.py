@@ -18,7 +18,7 @@ from pandoscope.org.initorg import default_bot_name
 from pandoscope.org.releasebot import APP_NAME, public_app_named
 
 from .fakes import FakeFetch
-from .test_botflow import CONVERSION, CONVERT, Flow, go
+from .test_botflow import CONVERSION, CONVERT, WANTED, Flow, go
 
 LOOKUP = "https://api.github.com/apps/"
 
@@ -76,7 +76,13 @@ def test_a_long_org_gets_a_default_name_that_fits(tmp_path: Path) -> None:
     name = default_bot_name(org)
     with pytest.raises(ValueError):  # the fake conversion is o's, not this org's
         create_release_bot(
-            org, name, tmp_path, fetch=flow.fetch, browse=flow.browse, ask=flow.ask
+            org,
+            name,
+            tmp_path,
+            permissions=WANTED,
+            fetch=flow.fetch,
+            browse=flow.browse,
+            ask=flow.ask,
         )
     assert len(str(flow.manifest()["name"])) <= 34
 

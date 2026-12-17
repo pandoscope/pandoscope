@@ -34,17 +34,6 @@ from urllib.parse import parse_qs, quote, urlsplit
 
 from pandoscope.org import secretsdir
 
-# What every stamped workflow that mints the bot's token needs; the board
-# workflow adds items to the org's project (agentic-engineering-template#305).
-PERMISSIONS = {
-    "actions": "read",
-    "contents": "write",
-    "issues": "read",
-    "metadata": "read",
-    "organization_projects": "write",
-    "pull_requests": "write",
-    "workflows": "write",
-}
 # The slug and client ID end up inside a bash file the credentials sync
 # sources, and in URLs: only what GitHub issues, never a quote or a $.
 SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
@@ -110,12 +99,14 @@ def public_app_named(slug: str, fetch: Fetch) -> bool:
     return True
 
 
-def manifest(org: str, name: str, redirect_url: str) -> dict[str, Any]:
+def manifest(
+    org: str, name: str, redirect_url: str, permissions: dict[str, str]
+) -> dict[str, Any]:
     """
     Return the app manifest for ``org``'s release bot named ``name``.
 
     The app is owned by the org and installable only there, has no webhook
-    and no events, and has the factory release bot's permissions.
+    and no events, and holds exactly ``permissions``, the map ``org.yml`` names.
     GitHub sends the browser to ``redirect_url`` with the one-time code.
     """
     return {
@@ -127,7 +118,7 @@ def manifest(org: str, name: str, redirect_url: str) -> dict[str, Any]:
         "public": False,
         "hook_attributes": {"url": f"https://github.com/{org}", "active": False},
         "redirect_url": redirect_url,
-        "default_permissions": dict(PERMISSIONS),
+        "default_permissions": dict(permissions),
         "default_events": [],
     }
 
@@ -288,12 +279,14 @@ def convert(code: str, fetch: Fetch) -> dict[str, Any]:
     return conversion
 
 
-def check(conversion: dict[str, Any], org: str, name: str) -> None:
+def check(
+    conversion: dict[str, Any], org: str, name: str, permissions: dict[str, str]
+) -> None:
     """
     Make sure ``conversion`` is the app this flow asked for.
 
     The app must belong to ``org``, carry ``name`` and hold exactly
-    ``PERMISSIONS``.
+    ``permissions``, but for the ``metadata: read`` GitHub gives every app.
     Raises ValueError naming what differs.
     """
     # DECISION:SEC — the state alone cannot prove the code is this flow's:
@@ -308,10 +301,10 @@ def check(conversion: dict[str, Any], org: str, name: str) -> None:
     if conversion.get("name") != name:
         msg = f"the code belongs to app name={conversion.get('name')!r}, not {name!r}"
         raise ValueError(msg)
-    if conversion.get("permissions") != PERMISSIONS:
+    if _as_asked(conversion.get("permissions"), permissions) != permissions:
         msg = (
             f"the app holds permissions={conversion.get('permissions')!r}, "
-            f"not {PERMISSIONS!r}"
+            f"not {permissions!r}"
         )
         raise ValueError(msg)
     # GitHub derives the slug from the name; the install page is built from it.
@@ -325,6 +318,22 @@ def check(conversion: dict[str, Any], org: str, name: str) -> None:
     if conversion.get("events", []) != []:
         msg = f"the app subscribes to events={conversion.get('events')!r}, not to none"
         raise ValueError(msg)
+
+
+def _as_asked(held: object, permissions: dict[str, str]) -> object:
+    """
+    Return ``held`` without a ``metadata: read`` that ``permissions`` does not name.
+
+    GitHub gives every app ``metadata: read``, asked for or not.
+    Any other entry stays, so every other difference still counts.
+    """
+    if (
+        isinstance(held, dict)
+        and "metadata" not in permissions
+        and held.get("metadata") == "read"
+    ):
+        return {name: level for name, level in held.items() if name != "metadata"}
+    return held
 
 
 def owner(conversion: dict[str, Any]) -> str | None:

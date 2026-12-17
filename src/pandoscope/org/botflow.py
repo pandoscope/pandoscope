@@ -27,6 +27,7 @@ def create_release_bot(
     name: str,
     secrets: Path,
     *,
+    permissions: dict[str, str],
     fetch: releasebot.Fetch,
     browse: Callable[[str], object],
     ask: Callable[[str], str],
@@ -78,6 +79,7 @@ def create_release_bot(
             org,
             name,
             key,
+            permissions=permissions,
             fetch=fetch,
             show=lambda page: browse(page.as_uri()),
             ask=ask,
@@ -85,10 +87,10 @@ def create_release_bot(
         checked = refused = False
         try:
             try:
-                releasebot.check(conversion, org, name)
+                releasebot.check(conversion, org, name, permissions)
             except ValueError:
                 refused = True
-                _say(botnotes.refused_note(conversion, org, name))
+                _say(botnotes.refused_note(conversion, org, name, permissions))
                 raise
             checked = True
             record = releasebot.store_at(directory, secrets, conversion, org)
@@ -144,6 +146,7 @@ def _converted(
     name: str,
     key: Path,
     *,
+    permissions: dict[str, str],
     fetch: releasebot.Fetch,
     show: Callable[[Path], object],
     ask: Callable[[str], str],
@@ -158,7 +161,7 @@ def _converted(
     # page and the principal pastes that address: no local port to squat,
     # no local server to flood.
     apps = releasebot.apps_url(org)
-    app = releasebot.manifest(org, name, apps)
+    app = releasebot.manifest(org, name, apps, permissions)
     sent = False
     try:
         page = releasebot.page_file(releasebot.form_page(org, app, state))

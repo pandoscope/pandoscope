@@ -36,6 +36,8 @@ CONVERSION = {
     },
     "pem": "synthetic key material\n",
 }
+# What org.yml names; the fake app GitHub makes holds exactly that.
+WANTED: dict[str, str] = dict(CONVERSION["permissions"])  # type: ignore[call-overload]
 CONVERT = ("POST", "https://api.github.com/app-manifests/abc123/conversions")
 PROBE = ("GET", "https://api.github.com/zen")
 LOOKUP = ("GET", "https://api.github.com/apps/o-release-bot")
@@ -110,6 +112,7 @@ def go(flow: Flow, meta: Path, *extra: str) -> int:
         "o",
         given.get("--name", "o-release-bot"),
         Path(given.get("--secrets", meta / ".secrets")),
+        permissions=WANTED,
         fetch=flow.fetch,
         browse=flow.browse,
         ask=flow.ask,
@@ -271,7 +274,13 @@ def test_odd_org_or_name_is_refused_before_the_flow(
     name = given.get("--name", "o-release-bot")
     with pytest.raises(ValueError, match=named):
         create_release_bot(
-            org, name, tmp_path, fetch=flow.fetch, browse=flow.browse, ask=flow.ask
+            org,
+            name,
+            tmp_path,
+            permissions=WANTED,
+            fetch=flow.fetch,
+            browse=flow.browse,
+            ask=flow.ask,
         )
     assert flow.prompts == []
     assert flow.opened == []
