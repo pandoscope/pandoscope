@@ -35,12 +35,17 @@ def held_by(slug: str, run: Run) -> dict[str, str]:
     Return the permissions the GitHub App ``slug`` holds, by name.
 
     Raises RuntimeError when the forge does not answer for the app,
-    and ValueError when its answer carries no permissions.
+    and ValueError when its answer is not JSON or carries no permissions.
     """
     # DECISION:SEC — through gh, with the owner's token: GitHub answers
     # GET /apps/<slug> without a token for a public app only, and the
     # manifest flow makes the release bot private.
-    answer = json.loads(run(["gh", "api", f"apps/{quote(slug, safe='')}"], None))
+    text = run(["gh", "api", f"apps/{quote(slug, safe='')}"], None)
+    try:
+        answer = json.loads(text)
+    except json.JSONDecodeError as error:
+        msg = f"GitHub's answer for the app {slug} is not JSON ({error}): {text!r}"
+        raise ValueError(msg) from error
     held = answer.get("permissions") if isinstance(answer, dict) else None
     if not isinstance(held, dict):
         msg = f"GitHub's answer for the app {slug} names no permissions: {answer!r}"
@@ -74,9 +79,18 @@ def gap_block(org: str, slug: str, found: list[Gap]) -> str:
         " no API sets them, so a person sets them:"
     ]
     for gap in found:
-        section, label = NAMES[gap.name]
         now = "No access" if gap.held is None else LEVELS.get(gap.held, gap.held)
-        lines.append(f"  {label}: {LEVELS[gap.level]} ({section}; now {now})")
+        if gap.name in NAMES:
+            section, label = NAMES[gap.name]
+            lines.append(f"  {label}: {LEVELS[gap.level]} ({section}; now {now})")
+        else:
+            # DECISION:FALLBACK — missing: the label and section GitHub's
+            # settings page shows a name outside apppermissions.NAMES under.
+            # In its place: the name as org.yml writes it.
+            # Told: the shape check's warning names the key and the missing label.
+            # Test: test_the_block_prints_a_name_it_has_no_label_for_as_it_stands,
+            # test_a_permission_the_list_does_not_know_passes_with_one_warning.
+            lines.append(f"  {gap.name}: {LEVELS[gap.level]} (now {now})")
     lines.append(f"set each at {page} and save;")
     lines.append(
         f"then an owner of {org} accepts the new permissions"
@@ -92,17 +106,19 @@ def report(org: str, slug: str, wanted: Mapping[str, str], run: Run) -> str | No
 
     None when it holds every permission of ``wanted`` at its level;
     the ``gap_block`` when it lacks some;
-    a line saying the check could not run when the forge does not answer.
-    Raises ValueError when the forge answers without the app's permissions.
+    a line saying the check could not run when the forge does not answer,
+    or answers with anything that cannot be read as the app's permissions.
     """
     try:
         held = held_by(slug, run)
-    except RuntimeError as error:
+    except (RuntimeError, ValueError) as error:
         # DECISION:FALLBACK — missing: the forge's answer for the app
-        # (deleted, renamed, or a token that may not read it).
+        # (deleted, renamed, or a token that may not read it),
+        # or an answer that cannot be read as its permissions.
         # In its place: apply goes on unchecked, as it would without the gap.
-        # Told: this line on stderr, with the forge's error.
-        # Test: test_an_app_the_forge_does_not_answer_for_is_said_unchecked*.
+        # Told: this line on stderr, with the forge's error or the answer.
+        # Test: test_an_app_the_forge_does_not_answer_for_is_said_unchecked*,
+        # test_an_answer_that_names_no_permissions_is_said_unchecked*.
         return (
             f"could not check the permissions of the release bot {slug}"
             f" against {ORG_FILE}: {error}; {RECHECK}"

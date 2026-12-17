@@ -88,7 +88,6 @@ def test_an_unknown_permission_or_level_fails_naming_the_key(
     assert said in str(error.value)
 
 
-@pytest.mark.xfail(strict=True, reason="red: #183")
 def test_a_permission_the_list_does_not_know_passes_with_one_warning(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

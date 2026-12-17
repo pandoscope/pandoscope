@@ -109,7 +109,6 @@ def test_an_app_the_forge_does_not_answer_for_is_said_unchecked() -> None:
     assert said.endswith("apply org checks again on its next run.")
 
 
-@pytest.mark.xfail(strict=True, reason="red: #183")
 @pytest.mark.parametrize(
     "answer",
     ["", "not json\n", '{"slug": "o-release-bot"}\n', "[]\n"],
@@ -130,7 +129,6 @@ def test_an_answer_that_names_no_permissions_is_said_unchecked(answer: str) -> N
     assert "\n" not in said
 
 
-@pytest.mark.xfail(strict=True, reason="red: #183")
 def test_the_block_prints_a_name_it_has_no_label_for_as_it_stands() -> None:
     said = gap_block("o", "o-release-bot", [Gap("dependabot_secrets", "read", None)])
 

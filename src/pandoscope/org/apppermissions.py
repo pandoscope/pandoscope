@@ -11,7 +11,8 @@ from __future__ import annotations
 
 # DECISION:SCOPE — the repository and organization permissions an org's release bot
 # can use; account permissions never apply to an app the org owns.
-# A name GitHub adds later fails the shape check until it is listed here.
+# A name GitHub adds later passes the shape check with a warning,
+# and apply org names it as it stands, until it is listed here.
 REPOSITORY = "Repository permissions"
 ORGANIZATION = "Organization permissions"
 NAMES = {

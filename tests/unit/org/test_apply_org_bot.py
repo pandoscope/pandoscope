@@ -133,7 +133,6 @@ def test_an_app_the_forge_does_not_answer_for_is_said_unchecked_and_exits_alike(
 UNREADABLE = ["", "not json\n", '{"slug": "o-release-bot"}\n']
 
 
-@pytest.mark.xfail(strict=True, reason="red: #183")
 @pytest.mark.parametrize("answer", UNREADABLE, ids=["empty", "not-json", "no-perms"])
 def test_an_answer_that_names_no_permissions_is_said_unchecked_and_exits_alike(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], answer: str
@@ -155,7 +154,6 @@ def test_an_answer_that_names_no_permissions_is_said_unchecked_and_exits_alike(
     assert err.endswith("apply org checks again on its next run.\n")
 
 
-@pytest.mark.xfail(strict=True, reason="red: #183")
 def test_the_bootstrap_accepts_the_metadata_read_github_adds_to_every_app(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

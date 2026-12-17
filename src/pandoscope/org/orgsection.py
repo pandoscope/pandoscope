@@ -12,6 +12,7 @@ Format authority: ``parse_section``'s docstring.
 from __future__ import annotations
 
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -179,8 +180,9 @@ def parse_section(path: Path, data: object) -> OrgSection:
     - ``board``: ``title``, and ``url`` once the board exists.
     - ``release_bot``: ``name``, the app's wanted name;
       ``slug`` and ``client_id`` once it exists, both or neither;
-      ``permissions``, a map from GitHub App permission name
-      (``apppermissions.NAMES``) to level, ``read`` or ``write``.
+      ``permissions``, a map from GitHub App permission name to level,
+      ``read`` or ``write``; a name outside ``apppermissions.NAMES``
+      passes with a warning on stderr.
     - ``variables``, optional: a list of ``name``, ``value`` and ``scope``
       (``all``, ``only:<repos>`` or ``except:<repos>``; ``all`` by default).
     - ``secrets``, optional: a list of ``name``, ``scope`` and ``purpose``;
@@ -189,7 +191,7 @@ def parse_section(path: Path, data: object) -> OrgSection:
     Raises ValueError naming ``path`` and the offending value:
     a key missing or unknown, a plan or protection outside the lists,
     a name, value, slug, client ID or URL of the wrong shape,
-    a permission name or level outside the lists, no permission at all,
+    a permission level outside the list, no permission at all,
     a scope outside the grammar, a name listed twice,
     or a name the section derives itself (``DERIVED``).
     """
@@ -355,15 +357,18 @@ def _permissions(where: str, data: object) -> dict[str, str]:
         msg = f"{where} names no permission; expected some of {sorted(NAMES)}"
         raise ValueError(msg)
     for name, level in data.items():
-        if name not in NAMES:
-            msg = (
-                f"{where} has {name}={level!r}: {name!r} is not a GitHub App"
-                f" permission; expected one of {sorted(NAMES)}"
-            )
-            raise ValueError(msg)
         if level not in LEVELS:
             msg = f"{where} has {name}={level!r}; expected one of {tuple(LEVELS)}"
             raise ValueError(msg)
+        if name not in NAMES:
+            # DECISION:SCOPE — GitHub adds permissions faster than NAMES lists
+            # them (#183): a name outside it is the owner's to get right.
+            print(
+                f"warning: {where} names {name!r}, whose label on GitHub's"
+                " settings page pandoscope does not know; apply org names it"
+                " as it stands",
+                file=sys.stderr,
+            )
     return {str(name): str(level) for name, level in data.items()}
 
 

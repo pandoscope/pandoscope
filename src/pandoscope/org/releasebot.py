@@ -286,7 +286,7 @@ def check(
     Make sure ``conversion`` is the app this flow asked for.
 
     The app must belong to ``org``, carry ``name`` and hold exactly
-    ``permissions``.
+    ``permissions``, but for the ``metadata: read`` GitHub gives every app.
     Raises ValueError naming what differs.
     """
     # DECISION:SEC — the state alone cannot prove the code is this flow's:
@@ -301,7 +301,7 @@ def check(
     if conversion.get("name") != name:
         msg = f"the code belongs to app name={conversion.get('name')!r}, not {name!r}"
         raise ValueError(msg)
-    if conversion.get("permissions") != permissions:
+    if _as_asked(conversion.get("permissions"), permissions) != permissions:
         msg = (
             f"the app holds permissions={conversion.get('permissions')!r}, "
             f"not {permissions!r}"
@@ -318,6 +318,22 @@ def check(
     if conversion.get("events", []) != []:
         msg = f"the app subscribes to events={conversion.get('events')!r}, not to none"
         raise ValueError(msg)
+
+
+def _as_asked(held: object, permissions: dict[str, str]) -> object:
+    """
+    Return ``held`` without a ``metadata: read`` that ``permissions`` does not name.
+
+    GitHub gives every app ``metadata: read``, asked for or not.
+    Any other entry stays, so every other difference still counts.
+    """
+    if (
+        isinstance(held, dict)
+        and "metadata" not in permissions
+        and held.get("metadata") == "read"
+    ):
+        return {name: level for name, level in held.items() if name != "metadata"}
+    return held
 
 
 def owner(conversion: dict[str, Any]) -> str | None:

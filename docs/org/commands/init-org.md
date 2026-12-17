@@ -52,7 +52,8 @@ Above the repositories, the org section `org_settings` holds:
   or `none`, knowingly;
 - `board`, the project board, by title until it exists, then by URL;
 - `release_bot`, the release-bot GitHub App, by its wanted name and its `permissions`,
-  a map from GitHub App permission name to level, `read` or `write`,
+  a map from GitHub App permission name to level, `read` or `write`;
+  a name whose label on GitHub's settings page [pandoscope](../../glossary/pandoscope.md) does not know passes with a warning;
   each that `init org` writes with its reason as a comment;
   `apply` creates the app with exactly those permissions, and writes its slug and client ID beside the name;
 - `variables`, each with a value and a scope (`all`, `only:<repos>` or `except:<repos>`);

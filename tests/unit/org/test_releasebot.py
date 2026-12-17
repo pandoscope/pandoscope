@@ -574,7 +574,6 @@ def test_a_record_that_is_no_object_is_refused(tmp_path: Path, text: str) -> Non
         recorded(tmp_path, "o")
 
 
-@pytest.mark.xfail(strict=True, reason="red: #183")
 def test_the_metadata_read_github_adds_to_every_app_is_accepted() -> None:
     wanted = {"contents": "write", "issues": "write"}
     held = {**wanted, "metadata": "read"}

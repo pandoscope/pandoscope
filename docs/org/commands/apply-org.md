@@ -103,6 +103,7 @@ and no app of that name is installed on the **org**,
    It is not shown.
 4. The command exchanges the code for the app's credentials,
    checks that the app is the **org**'s, carries the wanted name and exactly those permissions,
+   besides the `metadata: read` GitHub gives every app,
    keeps its private key as `DIR/.secrets/RELEASE_BOT_PRIVATE_KEY.pem`,
    and writes the app's slug and client ID into `org.yml`, its comments and order kept.
 5. It opens the app's install page: install it on all repositories.
@@ -114,11 +115,13 @@ A run that stops after GitHub created the app says where the app is and what to 
 Where `org.yml` records the app, `apply org` reads its permissions from GitHub, as the account it acts as.
 For each permission that the app lacks or holds below the level `org.yml` names,
 it prints on stderr the permission and the level to set, as GitHub's settings page names them,
+or as `org.yml` writes a name whose label [pandoscope](../../glossary/pandoscope.md) does not know,
 the link to the app's permissions page,
 that an owner of the **org** then accepts the new permissions on the installation, with the link to the **org**'s installed apps,
 and that the next run checks again.
 No API changes an app's permissions, so this stays a person's step.
-Where GitHub does not answer for the app, `apply org` says on stderr that it could not check.
+Where GitHub does not answer for the app, or answers with anything that names no permissions,
+`apply org` says on stderr in one line that it could not check, and why.
 Either way the run goes on, and exits as it would otherwise.
 
 ## The bootstrap
