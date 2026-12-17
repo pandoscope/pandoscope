@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 
+from pandoscope.org import botperms
 from pandoscope.org.blockyaml import block_yaml
 from pandoscope.org.botflow import create_release_bot
 from pandoscope.org.forge import run as local_git
@@ -200,3 +201,89 @@ def test_an_existing_app_s_metadata_read_is_no_gap_and_no_word(
     _, _, err = applied(meta, forge, capsys)
 
     assert err == ""
+
+
+# The installation holds what an owner has accepted of what the app requests (#186).
+INSTALLATIONS = "https://github.com/organizations/o/settings/installations"
+
+
+def unchecked(
+    meta: Path,
+    forge: OrgForge,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> tuple[int, list[str]]:
+    """Run apply org without the release bot's check; return its exit and stdout."""
+    with monkeypatch.context() as patched:
+        patched.setattr(botperms, "report", lambda *_: None)
+        code, out, err = applied(meta, forge, capsys)
+    assert err == ""
+    return code, out
+
+
+def test_an_installation_that_has_not_accepted_issues_write_waits_and_exits_alike(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = recorded_bot(tmp_path, forge)
+    forge.app_permissions["o-release-bot"] = WHOLE
+    code, out, err = applied(meta, forge, capsys)
+    forge.installation_permissions["o-release-bot"] = {**WHOLE, "issues": "read"}
+
+    wait_code, wait_out, wait_err = applied(meta, forge, capsys)
+
+    assert (wait_code, wait_out) == (code, out)
+    assert err == ""
+    assert wait_err == (
+        "the release bot o-release-bot holds permissions org.yml names that wait"
+        " for an owner's acceptance on its installation in o:\n"
+        "  Issues: Read and write"
+        " (Repository permissions; the installation now Read-only)\n"
+        "an owner of o accepts them on the entry of o-release-bot"
+        f" at {INSTALLATIONS};\n"
+        "apply org checks again on its next run.\n"
+    )
+    assert forge.writes() == []
+
+
+def test_no_installation_of_the_release_bot_is_one_line_and_changes_nothing_else(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    forge = OrgForge()
+    meta = recorded_bot(tmp_path, forge)
+    forge.app_permissions["o-release-bot"] = WHOLE
+    forge.apps = []
+    code, out = unchecked(meta, forge, capsys, monkeypatch)
+
+    none_code, none_out, err = applied(meta, forge, capsys)
+
+    assert (none_code, none_out) == (code, out)
+    assert err == (
+        "the release bot o-release-bot has no installation in o, so it holds none of"
+        " the permissions org.yml names there: an owner of o installs it, and finds"
+        f" it at {INSTALLATIONS}; apply org checks again on its next run.\n"
+    )
+
+
+def test_a_refused_installation_listing_is_one_line_and_changes_nothing_else(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    forge = OrgForge()
+    meta = recorded_bot(tmp_path, forge)
+    forge.app_permissions["o-release-bot"] = WHOLE
+    forge.refused_org.add("installations")
+    code, out = unchecked(meta, forge, capsys, monkeypatch)
+
+    refused_code, refused_out, err = applied(meta, forge, capsys)
+
+    assert (refused_code, refused_out) == (code, out)
+    assert len(err.splitlines()) == 1, err
+    assert err.startswith(
+        "could not check the installation of the release bot o-release-bot in o"
+        " against org.yml: "
+    )
+    assert err.endswith("apply org checks again on its next run.\n")

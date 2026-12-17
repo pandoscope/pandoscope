@@ -7,7 +7,8 @@ or, on the bootstrap and on its finish from ``main``, none (``bootstrap``,
 repository's, as ``status org`` makes them; a refusal before any write on any
 drift anywhere in the org, with the snapshots updated to review (ruling 6);
 on stderr, what the existing release bot lacks of the permissions ``org.yml``
-names (``botperms``, #181), which changes nothing else;
+names (``botperms``, #181) and what its installation in the org has not
+accepted yet (#186), which changes nothing else;
 the plan, org-level first, then each repository; the summary and the one
 approval (ruling 7); then the writes: the release bot first (ruling 3), the
 board, on the bootstrap meta and its first config commit, the org's variables
@@ -180,8 +181,10 @@ def _check_bot(config: OrgConfig, run: Run) -> None:
     """
     Print to stderr what the recorded release bot lacks of its permissions.
 
-    Nothing for an app ``org.yml`` does not record yet: this run creates it
-    from ``org.yml``. Stdout holds the records only, one per line under ``--json``.
+    That is, what the app lacks of them, and what its installation in the org
+    has not accepted yet. Nothing for an app ``org.yml`` does not record yet:
+    this run creates it from ``org.yml``.
+    Stdout holds the records only, one per line under ``--json``.
     """
     bot = config.section.release_bot
     if bot.slug is None:
