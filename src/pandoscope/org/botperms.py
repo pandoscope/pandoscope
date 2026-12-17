@@ -53,6 +53,17 @@ def held_by(slug: str, run: Run) -> dict[str, str]:
     return {str(name): str(level) for name, level in held.items()}
 
 
+def installed(org: str, slug: str, run: Run) -> dict[str, str] | None:
+    """
+    Return the permissions ``org``'s installation of the app ``slug`` holds, by name.
+
+    None when the app has no installation in ``org``.
+    Raises RuntimeError when the forge does not answer for the org's installations,
+    and ValueError when its answer cannot be read as them.
+    """
+    raise NotImplementedError
+
+
 def gaps(wanted: Mapping[str, str], held: Mapping[str, str]) -> list[Gap]:
     """Return each permission of ``wanted`` that ``held`` lacks or holds below it."""
     found = []

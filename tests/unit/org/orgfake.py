@@ -60,6 +60,10 @@ class OrgForge(FakeForge):
         # What ``GET /apps/<slug>`` prints for an app named here, in place of
         # its permissions: an answer that cannot be read as them.
         self.app_answers: dict[str, str] = {}
+        # The permissions each installation of ``apps`` holds, by slug, as the
+        # org's installations list them; an app not named here holds those of
+        # ``app_permissions``: the owner has accepted all the app requests.
+        self.installation_permissions: dict[str, dict[str, str]] = {}
         # The org-level sections whose read the forge refuses.
         self.refused_org: set[str] = set()
         # The org's projects, by URL; and the variables whose writes it drops.
@@ -226,7 +230,20 @@ class OrgForge(FakeForge):
         return json.dumps(found)
 
     def _installation(self, slug: str) -> dict[str, Any]:
+        held = self.installation_permissions.get(
+            slug, self.app_permissions.get(slug, {})
+        )
         if slug in self.selected_installs:
             number = self.selected_installs[slug][0]
-            return {"app_slug": slug, "id": number, "repository_selection": "selected"}
-        return {"app_slug": slug, "id": 77, "repository_selection": "all"}
+            return {
+                "app_slug": slug,
+                "id": number,
+                "repository_selection": "selected",
+                "permissions": held,
+            }
+        return {
+            "app_slug": slug,
+            "id": 77,
+            "repository_selection": "all",
+            "permissions": held,
+        }
