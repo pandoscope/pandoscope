@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from pandoscope.org.botflow import create_release_bot
+from pandoscope.org.botnotes import refused_note
 from pandoscope.org.initorg import default_bot_name
 from pandoscope.org.releasebot import APP_NAME, public_app_named
 
@@ -112,3 +113,46 @@ def test_an_app_renamed_on_githubs_page_names_the_rerun(
     out = capsys.readouterr().err
     assert "release_bot.name: o-release-bot-2 in org.yml" in out
     assert "delete" in out.lower()
+
+
+def test_a_renamed_app_with_githubs_metadata_read_names_the_rerun(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    wanted = {name: level for name, level in WANTED.items() if name != "metadata"}
+    flow = Flow()
+    renamed = {**CONVERSION, "name": "o-release-bot-2", "slug": "o-release-bot-2"}
+    flow.fetch.answers[CONVERT] = json.dumps(renamed).encode()
+
+    with pytest.raises(ValueError, match="name"):
+        create_release_bot(
+            "o",
+            "o-release-bot",
+            tmp_path,
+            permissions=wanted,
+            fetch=flow.fetch,
+            browse=flow.browse,
+            ask=flow.ask,
+        )
+
+    assert "release_bot.name: o-release-bot-2 in org.yml" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "held",
+    [
+        {"contents": "write", "metadata": "write"},
+        {"contents": "write", "metadata": "read", "issues": "read"},
+        {"metadata": "read"},
+        {"contents": "read", "metadata": "read"},
+    ],
+    ids=["metadata-write", "another-extra", "missing-permission", "another-level"],
+)
+def test_a_renamed_app_with_any_other_difference_gets_no_rerun_note(
+    held: dict[str, str],
+) -> None:
+    renamed = {**CONVERSION, "name": "o-release-bot-2", "permissions": held}
+
+    note = refused_note(renamed, "o", "o-release-bot", {"contents": "write"})
+
+    assert "not the one asked for" in note
+    assert "o-release-bot-2" not in note

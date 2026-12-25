@@ -24,6 +24,8 @@ def refused_note(
     Delete it, never keep a key for it.
     An app of ``org`` that holds ``permissions`` but another name was renamed
     on GitHub's page: the note names the rerun.
+    As in `releasebot.check`, the ``metadata: read`` GitHub gives every app
+    is no difference.
     """
     login = releasebot.owner(conversion)
     if login is not None and login.lower() != org.lower():
@@ -34,11 +36,8 @@ def refused_note(
             f"delete it at {releasebot.apps_url(org)} and run again."
         )
     created = conversion.get("name")
-    if (
-        login is not None
-        and created != name
-        and conversion.get("permissions") == permissions
-    ):
+    held = releasebot.as_asked(conversion.get("permissions"), permissions)
+    if login is not None and created != name and held == permissions:
         rerun = (
             created
             if isinstance(created, str) and releasebot.APP_NAME.fullmatch(created)
