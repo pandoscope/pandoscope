@@ -301,7 +301,7 @@ def check(
     if conversion.get("name") != name:
         msg = f"the code belongs to app name={conversion.get('name')!r}, not {name!r}"
         raise ValueError(msg)
-    if _as_asked(conversion.get("permissions"), permissions) != permissions:
+    if as_asked(conversion.get("permissions"), permissions) != permissions:
         msg = (
             f"the app holds permissions={conversion.get('permissions')!r}, "
             f"not {permissions!r}"
@@ -320,7 +320,7 @@ def check(
         raise ValueError(msg)
 
 
-def _as_asked(held: object, permissions: dict[str, str]) -> object:
+def as_asked(held: object, permissions: dict[str, str]) -> object:
     """
     Return ``held`` without a ``metadata: read`` that ``permissions`` does not name.
 

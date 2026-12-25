@@ -115,7 +115,6 @@ def test_an_app_renamed_on_githubs_page_names_the_rerun(
     assert "delete" in out.lower()
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_renamed_app_with_githubs_metadata_read_names_the_rerun(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
