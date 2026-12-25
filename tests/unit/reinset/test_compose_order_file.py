@@ -8,7 +8,12 @@ import pytest
 
 from pandoscope.reinset.compose import compose
 
-from .conftest import ENV_RUN7_FIRED, fire, write_waybill_order
+from .conftest import (
+    ENV_RUN7_FIRED,
+    fire,
+    place_on_order_branch,
+    write_waybill_order,
+)
 
 NAME = "review_spec-fidelity_sonnet_aet262_1"
 
@@ -37,3 +42,19 @@ def test_an_order_that_is_not_yaml_is_a_composer_error(
     )
     assert f"{NAME}.yml" in reply
     assert said in reply
+
+
+@pytest.mark.xfail(strict=True)
+def test_an_order_that_is_not_utf8_is_a_composer_error(
+    session_root: Path, home: Path, path_dirs: list[Path]
+) -> None:
+    order = write_waybill_order(session_root, NAME, "")
+    order.write_bytes(b"id: \xe9\n")
+    place_on_order_branch(session_root, NAME)
+    env = {**ENV_RUN7_FIRED, **fire(NAME)}
+    result = compose(env, session_root, home, path_dirs)
+    assert result.role is None
+    (error,) = result.errors
+    assert f"{NAME}.yml" in error
+    assert "can't decode byte 0xe9" in error
+    assert "COMPOSER ERROR" in result.render_text
