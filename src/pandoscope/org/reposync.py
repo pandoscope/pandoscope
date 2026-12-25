@@ -14,10 +14,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pandoscope.org import forge
+from pandoscope.org.answers import answers_file, subtemplate
 from pandoscope.org.forge import Run
-from pandoscope.org.plan import Repo
+from pandoscope.org.plan import STORES, Repo
 from pandoscope.org.reconcile import Outcome
-from pandoscope.org.seed import Stamp, resolve_template_ref, stamp_first_commit
+from pandoscope.org.seed import (
+    ANSWERS_FILE,
+    Stamp,
+    resolve_template_ref,
+    stamp_first_commit,
+)
 from pandoscope.org.signer import Signer
 
 # How the forge refuses a create whose name the owner already holds,
@@ -28,6 +34,12 @@ NOT_PERMITTED = ("http 403", "not accessible", "permission")
 WORKFLOW_SCOPE = "gh auth refresh -h github.com -s workflow"
 # What a step raises when the forge refuses or the input is wrong.
 EXPECTED: tuple[type[Exception], ...] = (RuntimeError, ValueError)
+# The first commit states of a main that lacks the stamp its entry declares (#53),
+# and what the reconcile step says of such a repository.
+UNSTAMPED_MAIN = ("stamp missing", "wrong stamp")
+LEFT_ALONE = (
+    "main lacks the stamp the entry declares, so apply writes nothing to the repository"
+)
 
 
 @dataclass(frozen=True)
@@ -62,6 +74,8 @@ def repo_steps(
     ``reconcile`` runs the reconcile step and reports it;
     a StepReport is reported as it is, for a step that cannot run (no meta checkout);
     None leaves the step out, for a caller that reconciles the org as a whole.
+    Where main lacks the stamp the entry declares (``UNSTAMPED_MAIN``),
+    ``reconcile`` is not run and the step is reported "skipped".
     ``check`` runs the check step last; None leaves it out.
     Under ``dry_run``, a repo that does not exist yet is neither reconciled nor checked;
     ``reconcile_needs`` and ``check_needs`` then say, without a forge call,
@@ -128,7 +142,13 @@ def repo_steps(
         )
     except caught as error:
         return [*reports, failed("first commit", error)]
-    if isinstance(reconcile, StepReport):
+    # DECISION:SCOPE — #53 says apply does not stamp such a main and is silent on
+    # the reconcile: apply skips it, so it writes nothing to such a repository,
+    # and the dry run skips it too, so status and the plan show no change that
+    # apply would not make. The check still runs: it only reads.
+    if reconcile is not None and reports[-1].state in UNSTAMPED_MAIN:
+        reports.append(StepReport("reconcile", "skipped", [LEFT_ALONE]))
+    elif isinstance(reconcile, StepReport):
         reports.append(reconcile)
     elif reconcile is not None:
         if present or not dry_run:
@@ -328,6 +348,8 @@ def _first_commit(
     """
     Make the stamp main's first commit, unless main has commits already.
 
+    A main with commits is read for the stamp it holds (``_main_with_commits``).
+
     ``names`` are the repo's branches; ``commit`` is the full hash
     ``template_ref`` resolved to, None when main has commits.
     A repository with commits but no main is the principal's to sort out:
@@ -340,7 +362,7 @@ def _first_commit(
             "first commit", "not stamped", ["a plain entry carries no stamp"]
         )
     if "main" in names:
-        return StepReport("first commit", "present")
+        return _main_with_commits(owner, repo, run)
     if names:
         return StepReport(
             "first commit",
@@ -360,3 +382,40 @@ def _first_commit(
         return StepReport("first commit", "would stamp", lines)
     stamp_first_commit(owner, repo, workdir, run, stamp, template_ref, commit, signer)
     return StepReport("first commit", "stamped", lines)
+
+
+def _main_with_commits(owner: str, repo: Repo, run: Run) -> StepReport:
+    """
+    Report the first commit step of ``owner/repo``, whose main has commits.
+
+    "stamp missing" when the default branch holds no answers file,
+    so the repository looks managed and is not;
+    "wrong stamp" for a store entry whose answers file names another subtemplate
+    than its store, or none; else "present". Nothing is written either way.
+    Raises what ``answers_file`` and ``subtemplate`` raise.
+    """
+    # DECISION:SCOPE — #53 asks for a line and names no state for it:
+    # "stamp missing" is MISSING, so the run exits 1 for the owner to act,
+    # and apply never puts a stamp on a main that has commits.
+    answers = answers_file(owner, repo.name, run)
+    if answers is None:
+        line = (
+            f"the stamp of {owner}/{repo.name} is missing:"
+            f" its default branch holds no {ANSWERS_FILE}"
+        )
+        return StepReport("first commit", "stamp missing", [line])
+    store = repo.answers.get("agentic_subtemplate")
+    if store not in STORES:
+        return StepReport("first commit", "present")
+    named = subtemplate(owner, repo.name, answers)
+    if named == store:
+        return StepReport("first commit", "present")
+    # DECISION:SCOPE — #53 says such a store "is shown as such" and names no
+    # state: MANUAL, because apply cannot stamp it again and the owner has to
+    # change the entry's store or the repository.
+    said = f"names subtemplate {named!r}" if named else "names no subtemplate"
+    line = (
+        f"the answers file of {owner}/{repo.name} {said},"
+        f" not the entry's store {store!r}"
+    )
+    return StepReport("first commit", "wrong stamp", [line])

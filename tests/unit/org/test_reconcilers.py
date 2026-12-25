@@ -73,6 +73,7 @@ def test_status_repo_of_a_config_with_an_org_section_reads_live_itself(
     meta = own(tmp_path)
     forge = OrgForge()
     forge.repos["lean"] = LiveRepo("lean", True, "A trial project.", ["main"])
+    forge.hold_stamp("lean")
 
     report = status_repo(
         resolve("lean", str(meta)),

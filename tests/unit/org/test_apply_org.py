@@ -242,6 +242,7 @@ def checkout(tmp_path: Path, forge: OrgForge, org_section: str = ORG_SECTION) ->
     for name in ("meta", "waybill", "lean"):
         forge.repos[name] = LiveRepo(name, private=True, description="x")
         forge.repos[name].branches = ["main"]
+        forge.hold_stamp(name)
     return meta
 
 

@@ -35,9 +35,12 @@ NOW = datetime(2026, 11, 30, 12, 0, tzinfo=UTC)
 V510 = "ab" * 20
 
 
-def stamp_answers(directory: str, data: object = None, **_: object) -> None:
+def stamp_answers(
+    directory: str, data: dict[str, str] | None = None, **_: object
+) -> None:
     Path(directory).mkdir(parents=True, exist_ok=True)
-    (Path(directory) / ANSWERS_FILE).write_text("_commit: v5.1.0\n")
+    answers = {"_commit": "v5.1.0", **(data or {})}  # as copier records them
+    (Path(directory) / ANSWERS_FILE).write_text(yaml.safe_dump(answers))
     (Path(directory) / ".pre-commit-config.yaml").write_text("repos: []\n")
 
 

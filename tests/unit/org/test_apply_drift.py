@@ -88,6 +88,7 @@ def test_a_collaborator_is_drift_only_where_the_collaborators_sync_holds_roles(
 def test_a_repo_created_outside_the_tool_is_drift(tmp_path: Path) -> None:
     meta, forge = make_meta(tmp_path), FakeForge()
     forge.repos["lean"] = LiveRepo("lean", True, "A trial project.", ["main"])
+    forge.hold_stamp("lean")
 
     run = Run(meta, forge, tmp_path / "w")
 
