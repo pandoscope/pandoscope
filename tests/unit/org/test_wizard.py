@@ -190,7 +190,6 @@ def test_the_last_screen_shows_what_the_repository_would_get(
     )
 
 
-@pytest.mark.xfail(strict=True, reason="red: #160")
 @pytest.mark.parametrize(
     ("allowed", "named"),
     [

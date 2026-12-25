@@ -32,6 +32,7 @@ from pandoscope.org.ownreconcile import (
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcilers import member_conf
 from pandoscope.org.seed import resolve_template_ref
+from pandoscope.org.snapshotbranch import KEYWORDS, TICKET
 from pandoscope.stamp import TEMPLATE_URL
 
 LABELS = {
@@ -291,11 +292,39 @@ def _steps(conf: OrgConf, member: Member) -> list[str]:
     # approve last: an approver approves the head that holds the snapshot.
     approvers = ", ".join(member.approvers)
     lines += [
-        f"owner's step: commit {ORG_FILE} on a branch,"
-        f" open a pull request to {member.org}'s config repository,"
-        " and wait for its checks",
+        _pull_request_step(member),
         "owner's step: then run, from that branch at the owner's terminal,"
         " and approve its plan; after it, have an approver"
         f" ({approvers}) approve the pull request with the snapshot, and merge it:",
     ]
     return lines
+
+
+def _pull_request_step(member: Member) -> str:
+    """
+    Return the owner's step that opens the config pull request (#160).
+
+    Where the config repository holds ``KEYWORDS``, the step names that file's
+    branch pattern and reference keywords: the repository's ticket gate holds
+    the pull request to both.
+    Raises what reading ``KEYWORDS`` raises.
+    """
+    keywords = member.meta / KEYWORDS
+    if not keywords.exists():
+        return (
+            f"owner's step: commit {ORG_FILE} on a branch,"
+            f" open a pull request to {member.org}'s config repository,"
+            " and wait for its checks"
+        )
+    rules = json.loads(keywords.read_text())
+    *others, last = rules["allowed"]
+    named = f"{', '.join(others)} or {last}" if others else last
+    # DECISION:SCOPE — the branch pattern is named as the file holds it, not
+    # filled in to a branch name as snapshotbranch.py fills one in: the owner
+    # names this branch, and the pattern holds for every config repository.
+    return (
+        f"owner's step: commit {ORG_FILE} on a branch that matches the"
+        f" branch_pattern {rules['branch_pattern']}, open a pull request to"
+        f" {member.org}'s config repository whose body references its ticket"
+        f" with {named} #{TICKET} ({KEYWORDS}), and wait for its checks"
+    )
