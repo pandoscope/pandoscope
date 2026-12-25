@@ -34,6 +34,17 @@ Where a **stamp** is due and the token that `gh` uses lacks the `workflow` scope
 the first commit step is a `MANUAL` line for the owner.
 That line names `gh auth refresh -h github.com -s workflow`.
 
+### The stamp of a `main` with commits
+
+Neither command **stamps** a `main` that has commits.
+Where the entry declares a **stamp**, as every kind but `plain` does,
+both read `.copier-answers.agentic.yml`, the answers file that a **stamp** records, on the default branch.
+The first commit step names the repository:
+
+- without the file, it is a `MISSING` line that says the **stamp** is missing;
+- for a store entry whose file names another subtemplate than the entry's `store`, or none,
+  it is a `MANUAL` line that names both.
+
 ## What `status` and `apply` refuse
 
 `status` and `apply` refuse the same input:
