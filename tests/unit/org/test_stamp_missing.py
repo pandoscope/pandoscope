@@ -7,18 +7,25 @@ An entry that declares a stamp (every kind but ``plain``) may hold commits on
 
 from __future__ import annotations
 
+import base64
+import json
 from pathlib import Path
 
 import pytest
 
 from pandoscope.org import snapshot
+from pandoscope.org.plan import Repo
 from pandoscope.org.records import render_text
+from pandoscope.org.reposync import StepReport, repo_steps
+from pandoscope.org.seed import ANSWERS_FILE
 
+from .fakes import FakeRun
 from .forgefake import FakeForge, LiveRepo
 from .metafixture import commit_all, open_config_pull
 from .orgfake import OrgForge
 from .test_apply import Run
 from .test_apply_org import apply, checkout
+from .test_reposync import ANSWERS, BRANCHES, FakeStamp
 from .test_status import applied
 from .test_status import status as status_repo
 from .test_status_org import config_checkout, status
@@ -28,6 +35,52 @@ MISSING = (
     " (the stamp of o/lean is missing: its default branch holds no"
     " .copier-answers.agentic.yml)"
 )
+
+
+# Two stores: sessions was stamped from its own subtemplate, evidence from another.
+STORES = """\
+  - name: sessions
+    kind: store
+    store: session-memory
+    purpose: Sessions.
+  - name: evidence
+    kind: store
+    store: evidence-memory
+    purpose: Evidence.
+"""
+OTHER = (
+    "MANUAL   o/evidence first commit: main has commits; not stamped again"
+    " (the answers file of o/evidence names subtemplate 'decision-memory',"
+    " not the entry's store 'evidence-memory')"
+)
+STORE = Repo("app", "Sessions.", {"agentic_subtemplate": "session-memory"})
+
+
+def add_stores(meta: Path, forge: FakeForge) -> None:
+    """List the two stores in ``meta``'s org file, both with commits on main."""
+    path = meta / "org.yml"
+    path.write_text(path.read_text() + STORES)
+    commit_all(meta, "chore: add two stores")
+    stamped = {"sessions": "session-memory", "evidence": "decision-memory"}
+    for name, subtemplate in stamped.items():
+        forge.repos[name] = LiveRepo(name, True, "A store.", ["main"])
+        forge.hold_stamp(name, subtemplate)
+
+
+def store_step(answers: str, tmp_path: Path) -> StepReport:
+    """The first commit step of a store entry whose answers file is ``answers``."""
+    encoded = base64.b64encode(answers.encode()).decode()
+    run = FakeRun(
+        {
+            ("gh", "api", "repos/o/app"): "app\n",
+            BRANCHES: "main\n",
+            ANSWERS: json.dumps({"content": encoded}),
+        }
+    )
+    reports = repo_steps(
+        "o", STORE, tmp_path, run=run, stamp=FakeStamp(), template_ref="v5.0.2"
+    )
+    return reports[1]
 
 
 def drop_stamp(forge: FakeForge, name: str) -> None:
@@ -110,3 +163,66 @@ def test_a_snapshot_that_names_a_missing_stamp_grades_status_offline(
 
     first = next(r for r in report.records if r.what == "o/lean first commit")
     assert first.state == "MISSING"
+
+
+@pytest.mark.xfail(strict=True)
+def test_status_org_shows_a_store_whose_answers_file_names_another_subtemplate(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = config_checkout(tmp_path, forge)
+    add_stores(meta, forge)
+
+    code, lines = status(meta, forge, capsys)
+
+    assert [line for line in lines if "the answers file of" in line] == [OTHER]
+    assert code == 1
+    assert forge.writes() == []
+
+
+@pytest.mark.xfail(strict=True)
+def test_apply_org_shows_the_other_subtemplate_and_does_not_stamp(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = checkout(tmp_path, forge)
+    add_stores(meta, forge)
+    open_config_pull(meta, forge)
+
+    code, lines = apply(meta, forge, capsys)
+
+    # Once in the plan and once in the result of the writes.
+    assert lines.count(OTHER) == 2
+    assert not (tmp_path / "work" / "stamps" / "evidence").exists()
+    assert not any("o/evidence.git" in " ".join(cmd) for cmd in forge.calls)
+    assert code == 1
+
+
+@pytest.mark.xfail(strict=True)
+@pytest.mark.parametrize(
+    ("answers", "named"),
+    [
+        ("agentic_subtemplate: template\n", "names subtemplate 'template'"),
+        ("_commit: v5.1.0\n", "names no subtemplate"),
+        ("- a list\n", "names no subtemplate"),
+        ("", "names no subtemplate"),
+    ],
+)
+def test_a_store_s_answers_file_without_its_subtemplate_is_shown(
+    answers: str, named: str, tmp_path: Path
+) -> None:
+    line = f"the answers file of o/app {named}, not the entry's store 'session-memory'"
+
+    assert store_step(answers, tmp_path) == StepReport(
+        "first commit", "wrong stamp", [line]
+    )
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_store_s_answers_file_that_does_not_parse_fails_the_step(
+    tmp_path: Path,
+) -> None:
+    step = store_step("a: [\n", tmp_path)
+
+    assert step.state == "FAILED"
+    assert f"{ANSWERS_FILE} of o/app" in step.lines[0]
