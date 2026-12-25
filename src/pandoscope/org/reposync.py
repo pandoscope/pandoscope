@@ -14,9 +14,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pandoscope.org import forge
-from pandoscope.org.answers import answers_file
+from pandoscope.org.answers import answers_file, subtemplate
 from pandoscope.org.forge import Run
-from pandoscope.org.plan import Repo
+from pandoscope.org.plan import STORES, Repo
 from pandoscope.org.reconcile import Outcome
 from pandoscope.org.seed import (
     ANSWERS_FILE,
@@ -375,17 +375,33 @@ def _main_with_commits(owner: str, repo: Repo, run: Run) -> StepReport:
     Report the first commit step of ``owner/repo``, whose main has commits.
 
     "stamp missing" when the default branch holds no answers file,
-    so the repository looks managed and is not; else "present".
-    Nothing is written either way.
-    Raises what ``answers_file`` raises.
+    so the repository looks managed and is not;
+    "wrong stamp" for a store entry whose answers file names another subtemplate
+    than its store, or none; else "present". Nothing is written either way.
+    Raises what ``answers_file`` and ``subtemplate`` raise.
     """
     # DECISION:SCOPE — #53 asks for a line and names no state for it:
     # "stamp missing" is MISSING, so the run exits 1 for the owner to act,
     # and apply never puts a stamp on a main that has commits.
-    if answers_file(owner, repo.name, run) is None:
+    answers = answers_file(owner, repo.name, run)
+    if answers is None:
         line = (
             f"the stamp of {owner}/{repo.name} is missing:"
             f" its default branch holds no {ANSWERS_FILE}"
         )
         return StepReport("first commit", "stamp missing", [line])
-    return StepReport("first commit", "present")
+    store = repo.answers.get("agentic_subtemplate")
+    if store not in STORES:
+        return StepReport("first commit", "present")
+    named = subtemplate(owner, repo.name, answers)
+    if named == store:
+        return StepReport("first commit", "present")
+    # DECISION:SCOPE — #53 says such a store "is shown as such" and names no
+    # state: MANUAL, because apply cannot stamp it again and the owner has to
+    # change the entry's store or the repository.
+    said = f"names subtemplate {named!r}" if named else "names no subtemplate"
+    line = (
+        f"the answers file of {owner}/{repo.name} {said},"
+        f" not the entry's store {store!r}"
+    )
+    return StepReport("first commit", "wrong stamp", [line])

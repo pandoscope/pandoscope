@@ -165,7 +165,6 @@ def test_a_snapshot_that_names_a_missing_stamp_grades_status_offline(
     assert first.state == "MISSING"
 
 
-@pytest.mark.xfail(strict=True)
 def test_status_org_shows_a_store_whose_answers_file_names_another_subtemplate(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -180,7 +179,6 @@ def test_status_org_shows_a_store_whose_answers_file_names_another_subtemplate(
     assert forge.writes() == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_apply_org_shows_the_other_subtemplate_and_does_not_stamp(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -198,7 +196,6 @@ def test_apply_org_shows_the_other_subtemplate_and_does_not_stamp(
     assert code == 1
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("answers", "named"),
     [
@@ -218,7 +215,6 @@ def test_a_store_s_answers_file_without_its_subtemplate_is_shown(
     )
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_store_s_answers_file_that_does_not_parse_fails_the_step(
     tmp_path: Path,
 ) -> None:
