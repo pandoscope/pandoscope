@@ -84,4 +84,7 @@ def test_each_place_says_what_the_tool_gate_does_with_the_list(
     assert "renders the list into the gate data" in text
     assert "environment's tool gate reads it there" in text
     assert "tool gate does with an unlisted type is the environment's choice" in text
-    assert "By default the tool gate records a call of a type that it does not" in text
+    assert (
+        "By default the tool gate records a call of a type that it does not expect, "
+        "and lets the call run."
+    ) in text
