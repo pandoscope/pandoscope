@@ -14,10 +14,16 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from pandoscope.org import forge
+from pandoscope.org.answers import answers_file
 from pandoscope.org.forge import Run
 from pandoscope.org.plan import Repo
 from pandoscope.org.reconcile import Outcome
-from pandoscope.org.seed import Stamp, resolve_template_ref, stamp_first_commit
+from pandoscope.org.seed import (
+    ANSWERS_FILE,
+    Stamp,
+    resolve_template_ref,
+    stamp_first_commit,
+)
 from pandoscope.org.signer import Signer
 
 # How the forge refuses a create whose name the owner already holds,
@@ -328,6 +334,8 @@ def _first_commit(
     """
     Make the stamp main's first commit, unless main has commits already.
 
+    A main with commits is read for the stamp it holds (``_main_with_commits``).
+
     ``names`` are the repo's branches; ``commit`` is the full hash
     ``template_ref`` resolved to, None when main has commits.
     A repository with commits but no main is the principal's to sort out:
@@ -340,7 +348,7 @@ def _first_commit(
             "first commit", "not stamped", ["a plain entry carries no stamp"]
         )
     if "main" in names:
-        return StepReport("first commit", "present")
+        return _main_with_commits(owner, repo, run)
     if names:
         return StepReport(
             "first commit",
@@ -360,3 +368,24 @@ def _first_commit(
         return StepReport("first commit", "would stamp", lines)
     stamp_first_commit(owner, repo, workdir, run, stamp, template_ref, commit, signer)
     return StepReport("first commit", "stamped", lines)
+
+
+def _main_with_commits(owner: str, repo: Repo, run: Run) -> StepReport:
+    """
+    Report the first commit step of ``owner/repo``, whose main has commits.
+
+    "stamp missing" when the default branch holds no answers file,
+    so the repository looks managed and is not; else "present".
+    Nothing is written either way.
+    Raises what ``answers_file`` raises.
+    """
+    # DECISION:SCOPE — #53 asks for a line and names no state for it:
+    # "stamp missing" is MISSING, so the run exits 1 for the owner to act,
+    # and apply never puts a stamp on a main that has commits.
+    if answers_file(owner, repo.name, run) is None:
+        line = (
+            f"the stamp of {owner}/{repo.name} is missing:"
+            f" its default branch holds no {ANSWERS_FILE}"
+        )
+        return StepReport("first commit", "stamp missing", [line])
+    return StepReport("first commit", "present")

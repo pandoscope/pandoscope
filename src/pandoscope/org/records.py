@@ -46,6 +46,7 @@ STEP_STATES = {
     "exists": "OK",
     "present": "OK",
     "not stamped": "OK",
+    "stamp missing": "MISSING",
     "converged": "OK",
     "OK": "OK",
     "created": "DONE",
@@ -170,6 +171,7 @@ STEP_TEXTS = {
     ("exists", "exists"): "present on the forge",
     ("exists", "created"): "created on the forge",
     ("first commit", "present"): "main has commits; not stamped again",
+    ("first commit", "stamp missing"): "main has commits; not stamped",
     ("first commit", "MANUAL"): "not stamped",
     ("reconcile", "converged"): "every reconciler ran and found nothing to change",
 }

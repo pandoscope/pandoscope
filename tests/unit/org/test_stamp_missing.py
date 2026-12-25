@@ -35,7 +35,6 @@ def drop_stamp(forge: FakeForge, name: str) -> None:
     del forge.files[forge.answers_key(name)]
 
 
-@pytest.mark.xfail(strict=True)
 def test_status_org_names_only_a_stamped_entry_with_commits_and_no_answers_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -54,7 +53,6 @@ def test_status_org_names_only_a_stamped_entry_with_commits_and_no_answers_file(
     assert forge.writes() == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_status_repo_names_the_member_whose_stamp_is_missing(tmp_path: Path) -> None:
     meta, forge, _ = applied(tmp_path)
     drop_stamp(forge, "lean")
@@ -65,7 +63,6 @@ def test_status_repo_names_the_member_whose_stamp_is_missing(tmp_path: Path) -> 
     assert report.code == 1
 
 
-@pytest.mark.xfail(strict=True)
 def test_apply_repo_reports_the_same_line_and_does_not_stamp(tmp_path: Path) -> None:
     meta, forge, _ = applied(tmp_path)
     drop_stamp(forge, "lean")
@@ -81,7 +78,6 @@ def test_apply_repo_reports_the_same_line_and_does_not_stamp(tmp_path: Path) -> 
     assert done.code == 1
 
 
-@pytest.mark.xfail(strict=True)
 def test_apply_org_reports_the_same_line_and_does_not_stamp(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -99,7 +95,6 @@ def test_apply_org_reports_the_same_line_and_does_not_stamp(
     assert code == 1
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_snapshot_that_names_a_missing_stamp_grades_status_offline(
     tmp_path: Path,
 ) -> None:
