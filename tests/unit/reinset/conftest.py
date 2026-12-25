@@ -146,6 +146,9 @@ def write_waybill_order(session_root: Path, name: str, text: str) -> Path:
     """
     Write ``waybill/orders/<name>.yml`` and the waybill's shortcodes file.
 
+    Both also stand on origin's order branch of the waybill clone
+    (``place_on_order_branch``).
+
     Returns the order's path.
     """
     waybill = session_root / "waybill"
@@ -154,7 +157,23 @@ def write_waybill_order(session_root: Path, name: str, text: str) -> Path:
     (waybill / "shortcodes.json").write_text(json.dumps(SHORTCODES))
     path = orders / f"{name}.yml"
     path.write_text(text)
+    place_on_order_branch(session_root, name)
     return path
+
+
+def place_on_order_branch(session_root: Path, name: str) -> None:
+    """
+    Commit the waybill's tree as origin's ``order/<name>``, as the clone tracks it.
+
+    Makes ``<session_root>/waybill`` a clone if it is none, commits its tree
+    and points ``refs/remotes/origin/order/<name>`` at the commit.
+    """
+    waybill = session_root / "waybill"
+    if not (waybill / ".git").exists():
+        git(waybill, "init", "-q")
+    git(waybill, "add", "-A")
+    git(waybill, "commit", "-q", "--allow-empty", "-m", f"chore(orders): place {name}")
+    git(waybill, "update-ref", f"refs/remotes/origin/order/{name}", "HEAD")
 
 
 def fire(name: str) -> dict[str, str]:

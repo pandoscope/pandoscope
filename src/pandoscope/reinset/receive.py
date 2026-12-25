@@ -16,11 +16,19 @@ from pandoscope.reinset.order import (
     load_shortcodes,
     validate_order,
 )
+from pandoscope.reinset.order_ref import (
+    OrderRefError,
+    fetch_untracked,
+    read_at,
+    tracking_ref,
+)
 
-# When the Routine fires on waybill (waybill#1), the harness sets the
-# trigger in the environment. It also checks out the pull request head
-# under the waybill clone. The order file is therefore on disk before
-# any hook runs.
+# When the Routine fires on waybill (waybill#1),
+# the harness sets the trigger in the environment.
+# The order's branch holds the order file.
+# The tree of the waybill clone may lack it:
+# a review of a waybill pull request switches that clone to the reviewed head
+# (pandoscope#128).
 TRIGGER_REPO_ENV = "CCR_TRIGGER_REPO"
 TRIGGER_HEAD_ENV = "CCR_TRIGGER_HEAD_REF"
 WAYBILL = "waybill"
@@ -78,10 +86,15 @@ def find_order(env: Mapping[str, str], session_root: Path) -> Order | None:
     Return the order that the Routine fired from, or None for any other session.
 
     When the Routine fires on the waybill repository from an
-    ``order/<name>`` branch, the trigger names
-    ``<session_root>/waybill/orders/<name>.yml``. Raises OrderError when
-    that file is missing, and when the waybill's ``shortcodes.json``
-    beside ``orders/`` is missing or broken, or a second map stands beside it.
+    ``order/<name>`` branch, the trigger names ``orders/<name>.yml``.
+    The file and the waybill's ``shortcodes.json`` are read
+    from origin's order branch in the clone ``<session_root>/waybill``,
+    whatever the clone's tree holds.
+    A clone that tracks no ref of the branch fetches it first.
+    Raises OrderError when the branch cannot be fetched
+    or does not supply the order file,
+    and when its ``shortcodes.json`` is missing or broken,
+    or a second map stands beside it.
     Raises OrderError when the
     file departs from the order schema or its name pattern; the error
     names every violated field.
@@ -89,15 +102,31 @@ def find_order(env: Mapping[str, str], session_root: Path) -> Order | None:
     name = order_name(env)
     if name is None:
         return None
-    path = session_root / WAYBILL / "orders" / f"{name}.yml"
-    if not path.is_file():
-        msg = f"the trigger names an order but {path} is missing"
-        raise OrderError(msg)
+    waybill = session_root / WAYBILL
+    rel = f"orders/{name}.yml"
+    path = waybill / rel
+    branch = f"{ORDER_BRANCH_PREFIX}{name}"
+    ref = tracking_ref(branch)
     try:
-        shortcodes = load_shortcodes(find_shortcodes(session_root / WAYBILL))
+        # DECISION:SCOPE — the composer fetches the order's branch
+        # when the clone tracks no ref of it.
+        # pandoscope#128 names the ref,
+        # and is silent on how the clone comes by it.
+        # The harness checks out the pull request head and tracks no ref,
+        # and the composer runs before the session-start step that fetches
+        # (measured 2026-12-25).
+        # A tracked ref is read as it stands,
+        # so a resume needs no origin.
+        fetch_untracked(waybill, branch)
+        text = read_at(waybill, ref, rel)
+    except OrderRefError as error:
+        msg = f"the trigger names an order but {path} is missing on {ref}: {error}"
+        raise OrderError(msg) from error
+    try:
+        shortcodes = load_shortcodes(find_shortcodes(waybill, ref))
     except ShortcodeError as error:
         raise OrderError(str(error)) from error
-    data = yaml.safe_load(path.read_text())
+    data = yaml.safe_load(text)
     violations = validate_order(data, path.stem, shortcodes)
     if violations:
         msg = f"order {path} is off the schema: " + "; ".join(violations)

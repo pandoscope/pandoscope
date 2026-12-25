@@ -26,10 +26,13 @@ It tells the model that the hooks composed its role and task into `CLAUDE.md`.
 
 A session that a Routine starts gets its role from a waybill order.
 The Routine fires when a pull request opens on the waybill repository from a branch `order/<name>`.
-The harness sets `CCR_TRIGGER_REPO` and `CCR_TRIGGER_HEAD_REF` in the environment
-and checks out the pull request head,
-which puts `waybill/orders/<name>.yml` on disk.
-That file names the role, the pass, the model tier, the subject and the tickets.
+The harness sets `CCR_TRIGGER_REPO` and `CCR_TRIGGER_HEAD_REF` in the environment.
+The composer reads `orders/<name>.yml` and `shortcodes.json`
+from origin's order branch in the waybill clone,
+`refs/remotes/origin/order/<name>`, whatever the clone's tree holds:
+a review of a waybill pull request switches that clone to the reviewed head.
+A clone that tracks no ref of the branch fetches it first.
+The order file names the role, the pass, the model tier, the subject and the tickets.
 [orders.md](orders.md) describes it.
 The composer reads the file and sets the role.
 When the order does not fit its schema,
