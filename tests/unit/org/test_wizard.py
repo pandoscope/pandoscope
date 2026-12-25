@@ -224,7 +224,6 @@ def test_the_owners_step_names_the_config_repository_s_keywords_and_branch_patte
     ) in capsys.readouterr().out.splitlines()
 
 
-@pytest.mark.xfail(strict=True, reason="red: #160")
 def test_without_the_keywords_file_the_owners_step_names_none_and_says_why(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
