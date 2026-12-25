@@ -7,8 +7,11 @@ under ``~/.claude/agents``, where the harness reads custom agent types.
 A type's file names its tools: the composer writes ``SUBAGENT_TOOLS``
 into every type, so a subagent keeps file reading and writing,
 search and the shell, and has no connector tool and no session tool.
-The tool gate reads the list from the hooks file
-and denies an Agent call whose type is not on it.
+The composer renders the list into the gate data,
+and the environment's tool gate reads it there.
+What the tool gate does with an unlisted type is the environment's choice.
+By default the tool gate records a call of a type that it does not expect,
+and lets the call run.
 
 Each written file carries ``MARKER`` as the first line of its frontmatter,
 a YAML comment that the harness ignores.

@@ -171,9 +171,10 @@ The composer refuses a file of a listed type without the marker and leaves it un
 
 The composer renders the list into the gate data:
 the gate in the hooks file carries it under `subagents`.
-Denying an Agent call whose type is not on the list
-is the work of the tool gate of pandoscope/meta,
-which does not read the list yet.
+The environment's tool gate reads it there.
+What the tool gate does with an unlisted type is the environment's choice.
+By default the tool gate records a call of a type that it does not expect,
+and lets the call run.
 A profile without the list, or with a type that has no file, is a composer error.
 
 ### The answers file
