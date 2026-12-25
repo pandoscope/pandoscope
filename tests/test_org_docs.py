@@ -3,6 +3,8 @@
 import re
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
 ORG_DOCS = ROOT / "docs" / "org"
@@ -178,3 +180,35 @@ def test_the_org_pages_name_the_scopes_each_command_checks() -> None:
         text = (COMMANDS / page).read_text()
         for scope in scopes:
             assert f"`{scope}`" in text, (page, scope)
+
+
+def flow_step(number: int) -> str:
+    """
+    Return one step of the guide's flow, its lines joined by spaces.
+
+    Args:
+        number: The step's number in the list of the section "The flow".
+
+    Returns:
+        The step from its number up to the next step or blank line.
+
+    Raises:
+        AssertionError: the flow has no step of this number.
+
+    """
+    flow = GUIDE.read_text().split("\n## The flow\n", 1)[1]
+    step = re.search(rf"^{number}\. .*\n(?:   .*\n)*", flow, flags=re.MULTILINE)
+    assert step, f"the flow has no step {number}"
+    return " ".join(line.strip() for line in step.group(0).splitlines())
+
+
+@pytest.mark.xfail(strict=True, reason="red: #160")
+def test_the_flow_says_what_the_config_pull_request_owes_the_ticket_gate() -> None:
+    step = flow_step(2)
+    assert "open the config pull request" in step
+    assert "The branch follows the config repository's branch pattern" in step
+    assert (
+        "the pull request's body references its ticket with one of that"
+        " repository's keywords"
+    ) in step
+    assert "`.github/reference-keywords.json`" in step
