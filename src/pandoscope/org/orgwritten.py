@@ -21,7 +21,14 @@ from pandoscope.org.drift import unread_records
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE, SECRETS_DIR
 from pandoscope.org.orgagent import invite
-from pandoscope.org.orgrun import RepoPlan, Source, Tools, member_of, reconcilers_of
+from pandoscope.org.orgrun import (
+    RepoPlan,
+    Source,
+    Tools,
+    config_unstamped,
+    member_of,
+    reconcilers_of,
+)
 from pandoscope.org.orgstatus import (
     OrgConfig,
     read_config,
@@ -97,29 +104,30 @@ def write_all(
         results += from_steps(f"{org}/{CONFIG}", steps, planned=False)
         if any(step.state == "FAILED" for step in steps):
             return [*written, *results, _unreached(org, order[1:])], done
-        workflow = meta / WORKFLOW
-        workflow.parent.mkdir(parents=True, exist_ok=True)
-        workflow.write_text(workflow_text(tool_pin(tools.git)))
-        paths = config_paths([WORKFLOW])
-        try:
-            commit_into(
-                org,
-                meta,
-                paths,
-                stamps / CONFIG,
-                signer=signer,
-                message=CONFIG_MESSAGE,
-                run=run,
+        if not config_unstamped(repos):
+            workflow = meta / WORKFLOW
+            workflow.parent.mkdir(parents=True, exist_ok=True)
+            workflow.write_text(workflow_text(tool_pin(tools.git)))
+            paths = config_paths([WORKFLOW])
+            try:
+                commit_into(
+                    org,
+                    meta,
+                    paths,
+                    stamps / CONFIG,
+                    signer=signer,
+                    message=CONFIG_MESSAGE,
+                    run=run,
+                )
+            except (RuntimeError, ValueError) as error:
+                text = f"the config is not committed into {url_of(org)}: {error}"
+                failed = Record(f"{org}/{CONFIG} config", "FAILED", text)
+                return [*written, *results, failed, _unreached(org, order[1:])], done
+            text = (
+                f"committed {', '.join(paths)} into {url_of(org)}"
+                f" as {signer.login}, signed, and pushed it to main"
             )
-        except (RuntimeError, ValueError) as error:
-            text = f"the config is not committed into {url_of(org)}: {error}"
-            failed = Record(f"{org}/{CONFIG} config", "FAILED", text)
-            return [*written, *results, failed, _unreached(org, order[1:])], done
-        text = (
-            f"committed {', '.join(paths)} into {url_of(org)}"
-            f" as {signer.login}, signed, and pushed it to main"
-        )
-        results.append(Record(f"{org}/{CONFIG} config", "DONE", text))
+            results.append(Record(f"{org}/{CONFIG} config", "DONE", text))
     written += write_org_level(
         org, config.section, config.plan, _live(org, run), meta, run
     )

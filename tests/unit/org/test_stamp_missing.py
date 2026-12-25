@@ -24,11 +24,11 @@ from .forgefake import FakeForge, LiveRepo
 from .metafixture import commit_all, open_config_pull
 from .orgfake import OrgForge
 from .test_apply import Run
-from .test_apply_org import apply, checkout
+from .test_apply_org import apply, checkout, on_main, ready
 from .test_reposync import ANSWERS, BRANCHES, FakeStamp
 from .test_status import applied
 from .test_status import status as status_repo
-from .test_status_org import config_checkout, status
+from .test_status_org import config_checkout, fresh, status
 
 MISSING = (
     "MISSING  o/lean first commit: main has commits; not stamped"
@@ -41,6 +41,19 @@ MISSING = (
 LEFT = (
     "SKIPPED  o/{} reconcile: skipped (main lacks the stamp the entry declares,"
     " so apply writes nothing to the repository)"
+)
+# What apply org says where meta's main lacks its stamp, per path of the bootstrap.
+NOT_INTO_META = (
+    "SKIPPED  o/meta config: org.yml, the snapshot check and the first snapshots"
+    " are not committed into https://github.com/o/meta.git: its main lacks the"
+    " stamp its entry declares, so apply writes nothing to it; once it holds its"
+    " stamp, run apply org from {meta} again"
+)
+NOT_ONTO_MAIN = (
+    "SKIPPED  o/meta snapshot: the first snapshots are not committed into"
+    " https://github.com/o/meta.git: its main lacks the stamp its entry declares,"
+    " so apply writes nothing to it; once it holds its stamp, run apply org from"
+    " {meta} again"
 )
 # Two stores: sessions was stamped from its own subtemplate, evidence from another.
 STORES = """\
@@ -290,3 +303,62 @@ def test_apply_repo_runs_no_reconciler_where_the_stamp_is_missing(
     assert done.exec.calls == []
     assert LEFT.format("lean") in [render_text(record) for record in done.records()]
     assert done.code == 1
+
+
+def pushes_to_meta(forge: FakeForge) -> list[tuple[str, ...]]:
+    """The pushes into ``o/meta``, which name it by its URL."""
+    return [cmd for cmd in forge.writes() if "https://github.com/o/meta.git" in cmd]
+
+
+def test_the_bootstrap_commits_nothing_into_a_meta_without_its_stamp(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    meta, forge = fresh(tmp_path)
+    ready(meta)
+    # meta holds a commit no stamp made, and neither org.yml nor answers.
+    forge.repos["meta"] = LiveRepo("meta", True, "Org config.", ["main"])
+
+    code, lines = apply(meta, forge, capsys)
+
+    assert pushes_to_meta(forge) == []
+    assert writes_to(forge, "meta") == []
+    assert not (tmp_path / "work" / "stamps" / "meta").exists()
+    # Once in the plan and once in the result of the writes.
+    assert lines.count(NOT_INTO_META.format(meta=meta)) == 2
+    # No record says that the config went there, or to clone it from there.
+    assert not any(line.startswith("DONE     o/meta config") for line in lines)
+    assert not any("the config lives in" in line for line in lines)
+    # The rest of the org is brought to the config all the same.
+    assert any("https://github.com/o/lean.git" in cmd for cmd in forge.writes())
+    assert code == 1
+
+    # The line's way out holds: with the stamp there, a second run commits both.
+    forge.hold_stamp("meta")
+    _, again = apply(meta, forge, capsys)
+
+    assert len(pushes_to_meta(forge)) == 2
+    assert any(line.startswith("DONE     o/meta config:") for line in again)
+
+
+def test_finishing_the_bootstrap_pushes_nothing_into_a_meta_without_its_stamp(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = on_main(tmp_path, forge)
+    drop_stamp(forge, "meta")
+
+    code, lines = apply(meta, forge, capsys)
+
+    assert pushes_to_meta(forge) == []
+    assert forge.commits == []
+    # Once in the plan, which promises no commit, and once in the result.
+    assert lines.count(NOT_ONTO_MAIN.format(meta=meta)) == 2
+    assert not any("would commit the first snapshots" in line for line in lines)
+    assert code == 1
+
+    # The line's way out holds: the clone is clean, so a second run is not refused.
+    forge.hold_stamp("meta")
+    _, again = apply(meta, forge, capsys)
+
+    assert len(pushes_to_meta(forge)) == 1
+    assert any(line.startswith("DONE     o/meta snapshot:") for line in again)

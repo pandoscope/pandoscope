@@ -160,6 +160,10 @@ was installed from: the commit of a git install, the commit a local checkout has
 The first line of the plan names the pin.
 Then the **org**'s variables and secrets, and every other repository.
 At the end it commits the first snapshots into `meta` the same way.
+Where `meta` exists already and its `main` [lacks the stamp its entry declares](status-repo.md#the-stamp-of-a-main-with-commits),
+neither commit is made and `meta` is not written to:
+a `SKIPPED` line of the plan and of the result says so, and the rest of the **org** is written all the same.
+Once `meta` holds its stamp, `apply org` from `DIR` again commits the config and the first snapshots.
 Nothing under `DIR/.secrets` is ever committed.
 A snapshot commit's message counts the run's lines by state and names what each is about,
 never their texts, which may name paths on the owner's device.
@@ -179,6 +183,8 @@ Run `apply org` from a clone of `meta` on `main` then, with no pull request open
 its first line says that it finishes the bootstrap, because no snapshot is committed yet.
 As on the bootstrap, the approval at the terminal is its only gate, with no pull-request checks,
 and it commits the first snapshots onto `main` of the clone, as the agent's signed commit, and pushes them.
+Where `meta`'s `main` [lacks its stamp](status-repo.md#the-stamp-of-a-main-with-commits),
+it neither writes nor commits them: a `SKIPPED` line says so.
 The clone's `main` must be the forge's: a `main` with commits the forge lacks is refused,
 since its config would reach live unchecked.
 Once `snapshot/org.yml` is committed, every run goes through a config pull request again.
