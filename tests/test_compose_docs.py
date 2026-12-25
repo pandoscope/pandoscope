@@ -5,6 +5,7 @@ Neither states an enforcement that is not built (pandoscope#148, pandoscope#150)
 """
 
 import inspect
+import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
@@ -14,7 +15,6 @@ from pandoscope.reinset import compose, subagents
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / "docs" / "compose.md"
-SOURCE = ROOT / "src"
 SECTION = "### The role's subagent types"
 
 
@@ -59,13 +59,15 @@ def test_the_subagent_section_claims_no_denial_of_an_unlisted_type() -> None:
 
 
 def test_no_source_line_states_the_denial_as_built() -> None:
-    stating = [
-        f"{path.relative_to(ROOT)}:{number}"
-        for path in sorted(SOURCE.rglob("*.py"))
-        for number, line in enumerate(path.read_text().splitlines(), start=1)
-        if "denies an Agent call" in line
-    ]
-    assert stating == []
+    found = subprocess.run(
+        ["git", "grep", "-n", "denies an Agent call", "--", "src"],  # noqa: S607
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    # git grep exits 1 for no match, 0 for a match and more than 1 for an error.
+    assert found.returncode == 1, found.stdout + found.stderr
 
 
 def test_the_subagent_section_says_that_the_gate_reads_the_list() -> None:
