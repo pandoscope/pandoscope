@@ -10,8 +10,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
 # Stamped by the agentic template, so their findings are fixed there.
 VENDORED = ROOT / "scripts" / "ci"
@@ -69,13 +67,11 @@ def test_ruff_check_skips_the_vendored_folder_and_reads_the_scripts_beside_it() 
     assert not [path for path in checked if path.is_relative_to(VENDORED)]
 
 
-@pytest.mark.xfail(strict=True)
 def test_ruff_format_check_passes_on_the_whole_tree() -> None:
     done = ruff("format", "--check", ".")
     assert done.returncode == 0, f"code={done.returncode}\n{done.stdout}{done.stderr}"
 
 
-@pytest.mark.xfail(strict=True)
 def test_ruff_format_check_skips_the_vendored_skills_and_reads_the_repo_s_own(
     tmp_path: Path,
 ) -> None:

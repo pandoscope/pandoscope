@@ -56,7 +56,8 @@ build.targets.wheel.packages = [ "src/pandoscope" ]
 [tool.ruff]
 line-length = 88
 # The agentic template stamps scripts/ci, so its findings are fixed there (#65).
-extend-exclude = [ "scripts/ci" ]
+# pandoscope/skills owns the files in .agents/skills: fix a finding there (#204).
+extend-exclude = [ "scripts/ci", ".agents/skills" ]
 lint.select = [ "B", "C4", "D", "E", "F", "I", "RUF", "S", "UP", "W" ]
 lint.ignore = [ "D100", "D104", "D107", "D203", "D212", "D401" ]
 lint.per-file-ignores."tests/**/*" = [ "D100", "D101", "D102", "D103", "D104", "S101" ]
