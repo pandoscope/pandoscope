@@ -58,7 +58,6 @@ def test_the_subagent_section_claims_no_denial_of_an_unlisted_type() -> None:
     assert "the tool gate denies" not in subagent_section()
 
 
-@pytest.mark.xfail(strict=True)
 def test_no_source_line_states_the_denial_as_built() -> None:
     stating = [
         f"{path.relative_to(ROOT)}:{number}"
@@ -69,12 +68,10 @@ def test_no_source_line_states_the_denial_as_built() -> None:
     assert stating == []
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_subagent_section_says_that_the_gate_reads_the_list() -> None:
     assert "does not read the list" not in subagent_section()
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     "place",
     [subagent_section, module_docstring, gate_comment],

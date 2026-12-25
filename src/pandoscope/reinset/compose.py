@@ -230,7 +230,11 @@ def _install(
     # resolved.harness selects the skill format (skills#179 §4).
     # Claude Code's is the only one known, so another harness gets no bundle.
     # Its agent definition format is the only one known too (pandoscope#139).
-    # pandoscope#139: the gate denies an Agent call whose type is not listed.
+    # pandoscope#139: the composer renders the list into the gate data,
+    # and the environment's tool gate reads it there.
+    # What the tool gate does with an unlisted type is the environment's choice.
+    # By default the tool gate records a call of a type that it does not expect,
+    # and lets the call run.
     gate = {**tool_gate(profile.role), SUBAGENTS_KEY: subagents}
     if harness != CLAUDE_CODE:
         if profile.data.get("skills") or profile.data.get("hooks") or subagents:
