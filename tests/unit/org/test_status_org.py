@@ -133,6 +133,7 @@ def config_checkout(tmp_path: Path, forge: OrgForge) -> Path:
     meta = make_meta(tmp_path, ORG_YML.replace("repos:\n", ORG_SECTION + "repos:\n"))
     forge.repos["lean"] = LiveRepo("lean", private=True, description="A trial project.")
     forge.repos["lean"].branches = ["main"]
+    forge.hold_stamp("lean")
     return meta
 
 
