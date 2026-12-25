@@ -114,6 +114,7 @@ def test_an_app_that_lacks_issues_write_gets_the_block_and_the_same_exit(
     assert forge.writes() == []
 
 
+@pytest.mark.xfail(strict=True)
 def test_an_app_the_forge_does_not_answer_for_is_said_unchecked_and_exits_alike(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -129,6 +130,8 @@ def test_an_app_the_forge_does_not_answer_for_is_said_unchecked_and_exits_alike(
     assert err.startswith(
         "could not check the permissions of the release bot o-release-bot"
     )
+    assert "gh api apps/o-release-bot stderr: Not Found (HTTP 404)" in err
+    assert len(err.splitlines()) == 1, err
 
 
 UNREADABLE = ["", "not json\n", '{"slug": "o-release-bot"}\n']
