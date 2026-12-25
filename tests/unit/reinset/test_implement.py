@@ -399,6 +399,22 @@ def test_the_composed_instructions_say_once_that_the_ticket_body_is_the_spec(
 
 
 @pytest.mark.parametrize("pass_", ["build", "fix"])
+def test_the_composed_instructions_say_to_read_the_parent_before_starting(
+    session_root: Path, home: Path, path_dirs: list[Path], pass_: str
+) -> None:
+    # agentic-engineering-template#161: the forge holds a ticket's parent
+    # as a native field, so the worker asks the forge for it.
+    text = composed(session_root, home, path_dirs, pass_)
+    for rule in (
+        "Before you start, resolve your ticket's parent and read it",
+        "`gh api repos/<owner>/<repo>/issues/<n>/parent`",
+        "A ticket without a parent answers 404",
+        "Ticket body = spec.",
+    ):
+        assert text.count(rule) == 1, rule
+
+
+@pytest.mark.parametrize("pass_", ["build", "fix"])
 def test_the_composed_instructions_name_the_keys_the_worker_writes(
     session_root: Path, home: Path, path_dirs: list[Path], pass_: str
 ) -> None:
