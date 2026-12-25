@@ -124,6 +124,13 @@ def find_order(env: Mapping[str, str], session_root: Path) -> Order | None:
     except OrderRefError as error:
         msg = f"the trigger names an order but {path} is missing on {ref}: {error}"
         raise OrderError(msg) from error
+    except UnicodeDecodeError as error:
+        # DECISION:SCOPE — a file that is no UTF-8 counts as no YAML,
+        # though pandoscope#203 names the parser's exception only.
+        # git's output is decoded as it is read,
+        # so such bytes never reach the parser.
+        msg = f"order {path} is no YAML: {error}"
+        raise OrderError(msg) from error
     try:
         shortcodes = load_shortcodes(find_shortcodes(waybill, ref))
     except ShortcodeError as error:

@@ -44,7 +44,6 @@ def test_an_order_that_is_not_yaml_is_a_composer_error(
     assert said in reply
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_order_that_is_not_utf8_is_a_composer_error(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
