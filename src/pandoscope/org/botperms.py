@@ -176,6 +176,11 @@ def acceptance_block(org: str, slug: str, found: list[Gap]) -> str:
     return "\n".join(lines)
 
 
+def _one_line(error: Exception) -> str:
+    """``error``'s message on one line, each run of whitespace folded to a space."""
+    return " ".join(str(error).split())
+
+
 def _installation_report(
     org: str, slug: str, wanted: Mapping[str, str], lacking: set[str], run: Run
 ) -> str | None:
@@ -199,7 +204,7 @@ def _installation_report(
         # Told: this line on stderr, with the forge's error or the answer.
         # Test: test_an_unreadable_installation_listing_is_said_unchecked_in_one_line,
         # test_a_refused_installation_listing_is_one_line_and_changes_nothing_else.
-        why = " ".join(str(error).split())
+        why = _one_line(error)
         return (
             f"could not check the installation of the release bot {slug} in {org}"
             f" against {ORG_FILE}: {why}; {RECHECK}"
@@ -220,7 +225,7 @@ def report(org: str, slug: str, wanted: Mapping[str, str], run: Run) -> str | No
 
     None when it holds every permission of ``wanted`` at its level;
     the ``gap_block`` when it lacks some;
-    a line saying the check could not run when the forge does not answer,
+    one line saying the check could not run when the forge does not answer,
     or answers with anything that cannot be read as the app's permissions.
     Where the app was read, what ``_installation_report`` says follows.
     """
@@ -234,9 +239,10 @@ def report(org: str, slug: str, wanted: Mapping[str, str], run: Run) -> str | No
         # Told: this line on stderr, with the forge's error or the answer.
         # Test: test_an_app_the_forge_does_not_answer_for_is_said_unchecked*,
         # test_an_answer_that_names_no_permissions_is_said_unchecked*.
+        why = _one_line(error)
         return (
             f"could not check the permissions of the release bot {slug}"
-            f" against {ORG_FILE}: {error}; {RECHECK}"
+            f" against {ORG_FILE}: {why}; {RECHECK}"
         )
     found = gaps(wanted, held)
     said = [gap_block(org, slug, found)] if found else []

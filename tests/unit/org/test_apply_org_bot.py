@@ -129,6 +129,8 @@ def test_an_app_the_forge_does_not_answer_for_is_said_unchecked_and_exits_alike(
     assert err.startswith(
         "could not check the permissions of the release bot o-release-bot"
     )
+    assert "gh api apps/o-release-bot stderr: Not Found (HTTP 404)" in err
+    assert len(err.splitlines()) == 1, err
 
 
 UNREADABLE = ["", "not json\n", '{"slug": "o-release-bot"}\n']
