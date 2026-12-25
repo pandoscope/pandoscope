@@ -7,8 +7,6 @@ import os
 import sys
 from pathlib import Path
 
-import yaml
-
 from pandoscope import __version__
 from pandoscope.org.orgverbs import (
     add_apply_org_parser,
@@ -28,15 +26,15 @@ from pandoscope.org.verbs import (
 from pandoscope.reinset.compose import Composition, compose, declare
 from pandoscope.reinset.order import (
     ShortcodeError,
-    find_shortcodes,
     guard_one_map,
     load_shortcodes,
-    validate_order,
 )
+from pandoscope.reinset.order_check import run_order_check
+from pandoscope.reinset.place import open_pull_request, place_order
+from pandoscope.reinset.place_args import add_place_parser, fields_from_args
 from pandoscope.reinset.result import add_result_parser, run_result_check
 from pandoscope.reinset.result_end import run_result_end
 from pandoscope.reinset.role import RoleRefused
-from pandoscope.reinset.worklist import WorkListError, fix_violations
 from pandoscope.stamp import TEMPLATE_REF, TEMPLATE_URL, parse_data, stamp
 
 # `pandoscope compose --declare` exits with this code when the role line
@@ -107,6 +105,7 @@ def build_parser() -> argparse.ArgumentParser:
         "check", help="validate order files against the order schema"
     )
     check_parser.add_argument("files", nargs="+", help="orders/<name>.yml files")
+    add_place_parser(order_sub)
     add_result_parser(subparsers)
     shortcodes_parser = subparsers.add_parser(
         "shortcodes", help="the waybill's shortcode map (pandoscope#59)"
@@ -243,6 +242,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"ROLE LINE REFUSED: {refusal}")
             return DECLARATION_REFUSED
         print(composition.render_text, end="")
+    if args.command == "order" and args.order_command == "place":
+        return run_order_place(args)
     if args.command == "order":
         return run_order_check(args.files)
     if args.command == "result":
@@ -319,38 +320,30 @@ def run_verb(args: argparse.Namespace) -> int:
     return run_apply_repo(args)
 
 
-def run_order_check(files: list[str]) -> int:
+def run_order_place(args: argparse.Namespace) -> int:
     """
-    Validate each order file. Print every violation. Return 1 when any file fails.
+    Place the order that the flags of ``order place`` describe.
 
-    Each file is ``<waybill>/orders/<name>.yml``; the subject's shortcode
-    comes from ``<waybill>/shortcodes.json``, and a file without it fails.
-    A fix order that validates fails when its work list is empty,
-    or when it names a review without findings (``worklist.fix_violations``),
-    and fails as one that cannot be checked
-    when a source of its work list cannot be read.
+    The placing session's URL comes from ``$LEDGER_SESSION_URL`` when it is set.
+    Returns the exit code of ``place_order``,
+    and 2 when a map flag's entry is not ``KEY=VALUE``.
     """
-    failed = 0
-    for name in files:
-        path = Path(name)
-        waybill = path.resolve().parent.parent
-        try:
-            data = yaml.safe_load(path.read_text())
-            shortcodes = load_shortcodes(find_shortcodes(waybill))
-            violations = validate_order(data, path.stem, shortcodes)
-            if not violations:
-                violations = fix_violations(data, waybill)
-        except (OSError, yaml.YAMLError, ShortcodeError, WorkListError) as error:
-            print(f"{path}: cannot check: {error}")
-            failed += 1
-            continue
-        if violations:
-            failed += 1
-            for violation in violations:
-                print(f"{path}: {violation}")
-        else:
-            print(f"{path}: ok")
-    return 1 if failed else 0
+    try:
+        fields = fields_from_args(args)
+    except ValueError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    # DECISION: the session's URL is read from LEDGER_SESSION_URL, the variable
+    # the thread ledger and the handing-off skill read it from, so a session
+    # sets it once. Unset, the order names no session, as the spec allows.
+    return place_order(
+        fields,
+        Path(args.waybill),
+        step=args.step,
+        dry_run=args.dry_run,
+        session_url=os.environ.get("LEDGER_SESSION_URL") or None,
+        open_pull=open_pull_request,
+    )
 
 
 def run_compose(session_root: str | None) -> Composition:
