@@ -224,6 +224,26 @@ def test_the_owners_step_names_the_config_repository_s_keywords_and_branch_patte
     ) in capsys.readouterr().out.splitlines()
 
 
+@pytest.mark.xfail(strict=True, reason="red: #160")
+def test_without_the_keywords_file_the_owners_step_names_none_and_says_why(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """#160: a config repository without a ticket gate still gets its step."""
+    meta = make_meta(tmp_path)
+
+    assert init(meta, forge(), Asked(), *ALL_FLAGS) == 0
+
+    lines = capsys.readouterr().out.splitlines()
+    assert (
+        "owner's step: commit org.yml on a branch, open a pull request to o's"
+        " config repository, and wait for its checks"
+    ) in lines
+    assert (
+        f"NOTE {meta} holds no .github/reference-keywords.json: the owner's step"
+        " names no reference keyword and no branch pattern"
+    ) in lines
+
+
 def test_the_collaborator_rule_says_why_it_leaves_the_agent_s_write(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
