@@ -142,8 +142,10 @@ def test_a_renamed_app_with_githubs_metadata_read_names_the_rerun(
     [
         {"contents": "write", "metadata": "write"},
         {"contents": "write", "metadata": "read", "issues": "read"},
+        {"metadata": "read"},
+        {"contents": "read", "metadata": "read"},
     ],
-    ids=["metadata-write", "another-extra"],
+    ids=["metadata-write", "another-extra", "missing-permission", "another-level"],
 )
 def test_a_renamed_app_with_any_other_difference_gets_no_rerun_note(
     held: dict[str, str],
