@@ -95,6 +95,8 @@ def find_order(env: Mapping[str, str], session_root: Path) -> Order | None:
     or does not supply the order file,
     and when its ``shortcodes.json`` is missing or broken,
     or a second map stands beside it.
+    Raises OrderError when the file is no YAML;
+    the error names the file and holds the parser's message.
     Raises OrderError when the
     file departs from the order schema or its name pattern; the error
     names every violated field.
@@ -126,7 +128,14 @@ def find_order(env: Mapping[str, str], session_root: Path) -> Order | None:
         shortcodes = load_shortcodes(find_shortcodes(waybill, ref))
     except ShortcodeError as error:
         raise OrderError(str(error)) from error
-    data = yaml.safe_load(text)
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as error:
+        # The render quotes the reason in a reply of one line,
+        # and the parser's message has several.
+        said = " ".join(str(error).split())
+        msg = f"order {path} is no YAML: {said}"
+        raise OrderError(msg) from error
     violations = validate_order(data, path.stem, shortcodes)
     if violations:
         msg = f"order {path} is off the schema: " + "; ".join(violations)

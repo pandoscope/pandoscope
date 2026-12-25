@@ -13,7 +13,6 @@ from .conftest import ENV_RUN7_FIRED, fire, write_waybill_order
 NAME = "review_spec-fidelity_sonnet_aet262_1"
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     ("text", "said"),
     [
