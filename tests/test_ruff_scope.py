@@ -4,8 +4,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
 # Stamped by the agentic template, so their findings are fixed there.
 VENDORED = ROOT / "scripts" / "ci"
@@ -36,12 +34,10 @@ def ruff_check(*options: str) -> str:
     return done.stdout
 
 
-@pytest.mark.xfail(strict=True)
 def test_ruff_check_passes_on_the_whole_tree() -> None:
     ruff_check()
 
 
-@pytest.mark.xfail(strict=True)
 def test_ruff_check_skips_the_vendored_folder_and_reads_the_scripts_beside_it() -> None:
     checked = {Path(line) for line in ruff_check("--show-files").splitlines()}
     beside = set((ROOT / "scripts").glob("*.py"))
