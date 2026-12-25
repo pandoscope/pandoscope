@@ -85,6 +85,7 @@ The table `PATTERNS` in `src/pandoscope/reinset/order_name.py` states the patter
 ## Shortcodes
 
 The shortcodes have one source, the waybill's `shortcodes.json`.
+The [composer](compose.md#where-the-role-comes-from) reads it on the order's branch.
 It maps each shortcode to its repository, in the format the thread ledger reads:
 
 ```json
