@@ -253,6 +253,9 @@ A new member repository goes from an entry to the forge in these steps:
    Its last line is the `apply` command to run.
 2. Commit the entry on a branch with the command that `init repo` prints, and open the config pull request.
    The commit is the agent's, signed.
+   The branch follows the config repository's branch pattern,
+   and the pull request's body references its ticket with one of that repository's keywords.
+   Both are in its `.github/reference-keywords.json`, and `init repo` prints them.
    Wait until its checks are green.
 3. Run `pandoscope status repo NAME --meta META`.
    It shows what `apply` would do, and any drift, and changes nothing.

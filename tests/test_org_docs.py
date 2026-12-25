@@ -3,8 +3,6 @@
 import re
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
 README = ROOT / "README.md"
 ORG_DOCS = ROOT / "docs" / "org"
@@ -202,7 +200,6 @@ def flow_step(number: int) -> str:
     return " ".join(line.strip() for line in step.group(0).splitlines())
 
 
-@pytest.mark.xfail(strict=True, reason="red: #160")
 def test_the_flow_says_what_the_config_pull_request_owes_the_ticket_gate() -> None:
     step = flow_step(2)
     assert "open the config pull request" in step
