@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -15,7 +16,7 @@ from pandoscope.org.verbs import run_init_repo
 
 from .fakes import TAG_COMMIT
 from .forgefake import FakeForge, LiveRepo
-from .metafixture import AGENT_ID, make_meta
+from .metafixture import AGENT_ID, commit_all, make_meta
 
 TEMPLATE = "pandoscope/agentic-engineering-template/copier.yml"
 COPIER_YML = """\
@@ -187,6 +188,41 @@ def test_the_last_screen_shows_what_the_repository_would_get(
         " and approve its plan; after it, have an approver (human) approve"
         " the pull request with the snapshot, and merge it" in out
     )
+
+
+@pytest.mark.xfail(strict=True, reason="red: #160")
+@pytest.mark.parametrize(
+    ("allowed", "named"),
+    [
+        (
+            {"CLOSES": "closing", "FIXES": "closing", "ADVANCES": "non-closing"},
+            "CLOSES, FIXES or ADVANCES",
+        ),
+        ({"SHIPS": "closing"}, "SHIPS"),
+    ],
+)
+def test_the_owners_step_names_the_config_repository_s_keywords_and_branch_pattern(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    allowed: dict[str, str],
+    named: str,
+) -> None:
+    """#160: the config pull request's ticket gate, said before it opens."""
+    meta = make_meta(tmp_path)
+    keywords = meta / ".github" / "reference-keywords.json"
+    keywords.parent.mkdir()
+    pattern = r"work/(\d+)-"
+    keywords.write_text(json.dumps({"allowed": allowed, "branch_pattern": pattern}))
+    commit_all(meta, "chore: the ticket gate's keywords")
+
+    init(meta, forge(), Asked(), *ALL_FLAGS)
+
+    assert (
+        "owner's step: commit org.yml on a branch that matches the branch_pattern"
+        f" {pattern}, open a pull request to o's config repository whose body"
+        f" references its ticket with {named} #<ticket>"
+        " (.github/reference-keywords.json), and wait for its checks"
+    ) in capsys.readouterr().out.splitlines()
 
 
 def test_the_collaborator_rule_says_why_it_leaves_the_agent_s_write(
