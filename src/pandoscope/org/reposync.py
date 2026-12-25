@@ -34,6 +34,12 @@ NOT_PERMITTED = ("http 403", "not accessible", "permission")
 WORKFLOW_SCOPE = "gh auth refresh -h github.com -s workflow"
 # What a step raises when the forge refuses or the input is wrong.
 EXPECTED: tuple[type[Exception], ...] = (RuntimeError, ValueError)
+# The first commit states of a main that lacks the stamp its entry declares (#53),
+# and what the reconcile step says of such a repository.
+UNSTAMPED_MAIN = ("stamp missing", "wrong stamp")
+LEFT_ALONE = (
+    "main lacks the stamp the entry declares, so apply writes nothing to the repository"
+)
 
 
 @dataclass(frozen=True)
@@ -68,6 +74,8 @@ def repo_steps(
     ``reconcile`` runs the reconcile step and reports it;
     a StepReport is reported as it is, for a step that cannot run (no meta checkout);
     None leaves the step out, for a caller that reconciles the org as a whole.
+    Where main lacks the stamp the entry declares (``UNSTAMPED_MAIN``),
+    ``reconcile`` is not run and the step is reported "skipped".
     ``check`` runs the check step last; None leaves it out.
     Under ``dry_run``, a repo that does not exist yet is neither reconciled nor checked;
     ``reconcile_needs`` and ``check_needs`` then say, without a forge call,
@@ -134,7 +142,13 @@ def repo_steps(
         )
     except caught as error:
         return [*reports, failed("first commit", error)]
-    if isinstance(reconcile, StepReport):
+    # DECISION:SCOPE — #53 says apply does not stamp such a main and is silent on
+    # the reconcile: apply skips it, so it writes nothing to such a repository,
+    # and the dry run skips it too, so status and the plan show no change that
+    # apply would not make. The check still runs: it only reads.
+    if reconcile is not None and reports[-1].state in UNSTAMPED_MAIN:
+        reports.append(StepReport("reconcile", "skipped", [LEFT_ALONE]))
+    elif isinstance(reconcile, StepReport):
         reports.append(reconcile)
     elif reconcile is not None:
         if present or not dry_run:

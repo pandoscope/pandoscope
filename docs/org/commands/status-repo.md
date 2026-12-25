@@ -45,6 +45,10 @@ The first commit step names the repository:
 - for a store entry whose file names another subtemplate than the entry's `store`, or none,
   it is a `MANUAL` line that names both.
 
+Neither command reconciles such a repository:
+its reconcile step is a `SKIPPED` line, and `apply` writes nothing to the repository.
+The check still reads it.
+
 ## What `status` and `apply` refuse
 
 `status` and `apply` refuse the same input:

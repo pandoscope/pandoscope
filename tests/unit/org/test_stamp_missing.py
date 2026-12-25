@@ -37,6 +37,11 @@ MISSING = (
 )
 
 
+# The reconcile step of a repository whose main lacks the stamp its entry declares.
+LEFT = (
+    "SKIPPED  o/{} reconcile: skipped (main lacks the stamp the entry declares,"
+    " so apply writes nothing to the repository)"
+)
 # Two stores: sessions was stamped from its own subtemplate, evidence from another.
 STORES = """\
   - name: sessions
@@ -86,6 +91,16 @@ def store_step(answers: str, tmp_path: Path) -> StepReport:
 def drop_stamp(forge: FakeForge, name: str) -> None:
     """Take the answers file off ``name``'s main: commits that no stamp made."""
     del forge.files[forge.answers_key(name)]
+
+
+def writes_to(forge: FakeForge, name: str) -> list[tuple[str, ...]]:
+    """The commands that change ``o/name``."""
+    repo, path = f"o/{name}", f"repos/o/{name}"
+    return [
+        cmd
+        for cmd in forge.writes()
+        if any(arg in (repo, path) or arg.startswith(f"{path}/") for arg in cmd)
+    ]
 
 
 def test_status_org_names_only_a_stamped_entry_with_commits_and_no_answers_file(
@@ -239,3 +254,39 @@ def test_a_store_s_answers_file_that_does_not_parse_fails_the_step(
 
     assert step.state == "FAILED"
     assert f"{ANSWERS_FILE} of o/app" in step.lines[0]
+
+
+def test_apply_org_writes_nothing_to_a_repository_without_its_entry_s_stamp(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = checkout(tmp_path, forge)
+    add_stores(meta, forge)
+    drop_stamp(forge, "lean")
+    open_config_pull(meta, forge)
+
+    _, lines = apply(meta, forge, capsys)
+
+    assert writes_to(forge, "lean") == []
+    assert writes_to(forge, "evidence") == []
+    # A store stamped as its entry says is reconciled.
+    assert writes_to(forge, "sessions")
+    for name in ("lean", "evidence"):
+        # Once in the plan and once in the result of the writes.
+        assert lines.count(LEFT.format(name)) == 2
+
+
+def test_apply_repo_runs_no_reconciler_where_the_stamp_is_missing(
+    tmp_path: Path,
+) -> None:
+    meta, forge, _ = applied(tmp_path)
+    drop_stamp(forge, "lean")
+    pending = "DRIFT lean has_wiki: true, declared false (would fix)\n"
+
+    done = Run(
+        meta, forge, tmp_path / "w", dry_out={"sync-gh-repo-settings.sh": pending}
+    )
+
+    assert done.exec.calls == []
+    assert LEFT.format("lean") in [render_text(record) for record in done.records()]
+    assert done.code == 1
