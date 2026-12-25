@@ -58,7 +58,6 @@ def switch_to_the_reviewed_head(session_root: Path, head: str) -> None:
     git(session_root / "waybill", "switch", "-q", "-C", branch, head)
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_order_is_read_with_the_clone_on_the_reviewed_head(
     session_root: Path,
 ) -> None:
@@ -70,7 +69,6 @@ def test_the_order_is_read_with_the_clone_on_the_reviewed_head(
     assert order.path == session_root / "waybill" / PLACED
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_resume_of_a_review_of_a_waybill_pull_request_composes_the_reviewer(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
@@ -89,7 +87,6 @@ def test_a_resume_of_a_review_of_a_waybill_pull_request_composes_the_reviewer(
     assert "Review pull request 185." in resumed.render_text
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_order_that_only_the_tree_holds_raises_naming_the_file(
     session_root: Path,
 ) -> None:
@@ -101,7 +98,6 @@ def test_an_order_that_only_the_tree_holds_raises_naming_the_file(
         find_order(fire(NAME), session_root)
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_shortcodes_come_from_the_order_branch_whatever_the_tree_holds(
     session_root: Path,
 ) -> None:
@@ -113,7 +109,6 @@ def test_the_shortcodes_come_from_the_order_branch_whatever_the_tree_holds(
     assert order.code == "wb"
 
 
-@pytest.mark.xfail(strict=True)
 def test_an_order_branch_without_the_shortcodes_raises_naming_the_file(
     session_root: Path,
 ) -> None:
@@ -123,7 +118,6 @@ def test_an_order_branch_without_the_shortcodes_raises_naming_the_file(
         find_order(fire(NAME), session_root)
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_second_shortcodes_map_on_the_order_branch_raises(
     session_root: Path,
 ) -> None:
@@ -149,7 +143,6 @@ def forget_the_order_branch(session_root: Path) -> None:
     git(session_root / "waybill", "update-ref", "-d", f"refs/remotes/origin/{BRANCH}")
 
 
-@pytest.mark.xfail(strict=True)
 def test_the_order_branch_is_fetched_when_the_clone_tracks_none(
     session_root: Path,
 ) -> None:
@@ -161,7 +154,6 @@ def test_the_order_branch_is_fetched_when_the_clone_tracks_none(
     assert order.role == "reviewer"
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_fetch_that_fails_raises_naming_the_file(session_root: Path) -> None:
     fired_waybill(session_root)
     forget_the_order_branch(session_root)

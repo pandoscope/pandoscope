@@ -10,6 +10,7 @@ from typing import Any
 import jsonschema
 
 from pandoscope.reinset.order_name import name_violations
+from pandoscope.reinset.order_ref import FileAtRef, OrderRefError, files_at, read_at
 
 SCHEMA_PATH = Path(__file__).parent / "schemas" / "order.json"
 ROLES: tuple[str, ...] = tuple(
@@ -25,7 +26,7 @@ class ShortcodeError(Exception):
     """The waybill's shortcodes file is missing or not a map of repository to code."""
 
 
-def load_shortcodes(path: Path) -> dict[str, str]:
+def load_shortcodes(path: Path | FileAtRef) -> dict[str, str]:
     """
     Return the map of repository to shortcode from the waybill's ``shortcodes.json``.
 
@@ -87,34 +88,54 @@ def load_shortcodes(path: Path) -> dict[str, str]:
 MAP_NAMES = (SHORTCODES, "repo-codes.json")
 
 
-def find_shortcodes(waybill: Path) -> Path:
+def find_shortcodes(waybill: Path, ref: str | None = None) -> Path | FileAtRef:
     """
     Return the waybill's one shortcodes file, ``<waybill>/shortcodes.json``.
 
+    Without ``ref`` the file is the one in the waybill's tree.
+    With ``ref`` it is the one that ``ref`` holds, whatever the tree holds.
     Raises ShortcodeError when that file is missing,
-    and when the waybill holds a second map (see ``guard_one_map``).
+    and when the waybill holds a second map (see ``guard_one_map``):
+    in its tree, or with ``ref`` among the files of ``ref``.
     """
     source = waybill / SHORTCODES
-    if not source.is_file():
-        msg = f"the waybill has no shortcodes file at {source}"
-        raise ShortcodeError(msg)
-    guard_one_map(waybill, source)
-    return source
+    if ref is None:
+        if not source.is_file():
+            msg = f"the waybill has no shortcodes file at {source}"
+            raise ShortcodeError(msg)
+        guard_one_map(waybill, source)
+        return source
+    try:
+        files = files_at(waybill, ref)
+        text = read_at(waybill, ref, SHORTCODES)
+    except OrderRefError as error:
+        msg = f"the waybill has no shortcodes file at {source} on {ref}: {error}"
+        raise ShortcodeError(msg) from error
+    guard_one_map(waybill, source, files)
+    return FileAtRef(source, ref, text)
 
 
-def guard_one_map(waybill: Path, source: Path) -> None:
+def guard_one_map(waybill: Path, source: Path, files: list[str] | None = None) -> None:
     """
     Raise ShortcodeError when ``waybill`` holds a shortcode map other than ``source``.
 
     A map is a ``shortcodes.json`` or a ``repo-codes.json`` anywhere outside ``.git``.
+    It is sought in the waybill's tree,
+    or among ``files``, paths relative to ``waybill``, when they are given.
     The error names every such file it found.
     """
+    if files is None:
+        files = [
+            str(path.relative_to(waybill))
+            for name in MAP_NAMES
+            for path in waybill.rglob(name)
+        ]
     second = sorted(
-        str(path.relative_to(waybill))
-        for name in MAP_NAMES
-        for path in waybill.rglob(name)
-        if ".git" not in path.relative_to(waybill).parts
-        and path.resolve() != source.resolve()
+        file
+        for file in files
+        if Path(file).name in MAP_NAMES
+        and ".git" not in Path(file).parts
+        and (waybill / file).resolve() != source.resolve()
     )
     if second:
         msg = (
