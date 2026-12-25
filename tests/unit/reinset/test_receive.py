@@ -6,7 +6,7 @@ import pytest
 
 from pandoscope.reinset.receive import OrderError, find_order
 
-from .conftest import fire, write_waybill_order
+from .conftest import fire, place_on_order_branch, write_waybill_order
 
 NAME = "review_spec-fidelity_opus_pando26_1"
 WAYBILL_FIRE = fire(NAME)
@@ -97,6 +97,7 @@ def test_an_order_whose_name_disagrees_with_its_fields_raises(
 def test_an_order_without_the_waybills_shortcodes_raises(session_root: Path) -> None:
     write_order(session_root)
     (session_root / "waybill" / "shortcodes.json").unlink()
+    place_on_order_branch(session_root, NAME)
     with pytest.raises(OrderError, match=r"shortcodes\.json"):
         find_order(WAYBILL_FIRE, session_root)
 
@@ -104,6 +105,7 @@ def test_an_order_without_the_waybills_shortcodes_raises(session_root: Path) -> 
 def test_an_order_beside_a_second_shortcodes_file_raises(session_root: Path) -> None:
     write_order(session_root)
     (session_root / "waybill" / "orders" / "shortcodes.json").write_text("{}")
+    place_on_order_branch(session_root, NAME)
     with pytest.raises(OrderError, match=r"orders/shortcodes\.json"):
         find_order(WAYBILL_FIRE, session_root)
 
