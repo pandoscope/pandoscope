@@ -398,7 +398,6 @@ def test_the_composed_instructions_say_once_that_the_ticket_body_is_the_spec(
     assert len(said) == 1, said
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("pass_", ["build", "fix"])
 def test_the_composed_instructions_say_to_read_the_parent_before_starting(
     session_root: Path, home: Path, path_dirs: list[Path], pass_: str

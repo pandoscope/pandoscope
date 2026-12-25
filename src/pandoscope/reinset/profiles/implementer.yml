@@ -23,10 +23,15 @@ hooks:
 # pandoscope#167: the thread-ledger skill brings that paragraph to its slot.
 # pandoscope#168: the worker writes its part of the result file;
 # `pandoscope result end` sets the state and pushes it.
+# agentic-engineering-template#161: the forge holds a ticket's parent
+# as a native field, so the worker asks the forge for it.
 prose: |
   ## Standing rules
 
   - Your first reply names your role and your task.
+  - Before you start, resolve your ticket's parent and read it:
+    `gh api repos/<owner>/<repo>/issues/<n>/parent`.
+    A ticket without a parent answers 404.
   - Ticket body = spec.
     Build what the ticket says.
     Gap outside it: a discovery in your last reply, with its ticket if one exists.
