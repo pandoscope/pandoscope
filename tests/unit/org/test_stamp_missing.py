@@ -106,6 +106,23 @@ def test_status_org_names_only_a_stamped_entry_with_commits_and_no_answers_file(
     assert forge.writes() == []
 
 
+def test_the_note_on_the_first_commit_s_author_stands_beside_the_missing_stamp(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    forge = OrgForge()
+    meta = config_checkout(tmp_path, forge)
+    drop_stamp(forge, "lean")
+    forge.first_commits["lean"] = ("human", False)
+
+    _, lines = status(meta, forge, capsys)
+
+    assert MISSING in lines
+    assert any(
+        line.startswith("NOTE     o/lean first commit: the first commit on main")
+        for line in lines
+    )
+
+
 def test_status_repo_names_the_member_whose_stamp_is_missing(tmp_path: Path) -> None:
     meta, forge, _ = applied(tmp_path)
     drop_stamp(forge, "lean")
