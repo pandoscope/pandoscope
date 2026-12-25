@@ -131,3 +131,14 @@ def test_a_second_shortcodes_map_on_the_order_branch_raises(
     (session_root / "waybill" / "orders" / "repo-codes.json").unlink()
     with pytest.raises(OrderError, match=r"orders/repo-codes\.json"):
         find_order(fire(NAME), session_root)
+
+
+def test_a_tracked_order_branch_is_read_without_asking_origin(
+    session_root: Path,
+) -> None:
+    fired_waybill(session_root)
+    origin = session_root.parent / "waybill-origin.git"
+    origin.rename(session_root.parent / "waybill-gone.git")
+    order = find_order(fire(NAME), session_root)
+    assert order is not None
+    assert order.role == "reviewer"
