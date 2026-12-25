@@ -142,3 +142,30 @@ def test_a_tracked_order_branch_is_read_without_asking_origin(
     order = find_order(fire(NAME), session_root)
     assert order is not None
     assert order.role == "reviewer"
+
+
+def forget_the_order_branch(session_root: Path) -> None:
+    """Drop the tracking ref: the harness checks out a head and tracks no ref of it."""
+    git(session_root / "waybill", "update-ref", "-d", f"refs/remotes/origin/{BRANCH}")
+
+
+@pytest.mark.xfail(strict=True)
+def test_the_order_branch_is_fetched_when_the_clone_tracks_none(
+    session_root: Path,
+) -> None:
+    head = fired_waybill(session_root)
+    switch_to_the_reviewed_head(session_root, head)
+    forget_the_order_branch(session_root)
+    order = find_order(fire(NAME), session_root)
+    assert order is not None
+    assert order.role == "reviewer"
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_fetch_that_fails_raises_naming_the_file(session_root: Path) -> None:
+    fired_waybill(session_root)
+    forget_the_order_branch(session_root)
+    origin = session_root.parent / "waybill-origin.git"
+    git(origin, "update-ref", "-d", f"refs/heads/{BRANCH}")
+    with pytest.raises(OrderError, match=rf"{NAME}\.yml.*git fetch"):
+        find_order(fire(NAME), session_root)
