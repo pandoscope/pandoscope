@@ -11,7 +11,6 @@ of the org's live listing, so no command reads a partial file as the whole org.
 
 from __future__ import annotations
 
-import base64
 import io
 import json
 import tempfile
@@ -23,13 +22,13 @@ from typing import Any
 import yaml
 from ruamel.yaml import YAML
 
+from pandoscope.org.answers import answers_file
 from pandoscope.org.blockyaml import block_yaml
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ORG_FILE
 from pandoscope.org.orgconf import admits, read_org_conf
 from pandoscope.org.plan import STORES
 from pandoscope.org.planfile import KINDS, read_agent, read_plan
-from pandoscope.org.seed import ANSWERS_FILE
 from pandoscope.stamp import TEMPLATE_REF
 
 Ask = Callable[[str], str]
@@ -353,13 +352,10 @@ def _kind(org: str, name: str, run: Run) -> dict[str, object]:
     ``plain`` without an answers file; empty when the answers name no known kind.
     Raises what ``run`` raises for anything but an absent file.
     """
-    try:
-        out = run(["gh", "api", f"repos/{org}/{name}/contents/{ANSWERS_FILE}"], None)
-    except RuntimeError as error:
-        if "HTTP 404" not in str(error):
-            raise
+    text = answers_file(org, name, run)
+    if text is None:
         return {"kind": "plain"}
-    answers = yaml.safe_load(base64.b64decode(json.loads(out)["content"])) or {}
+    answers = yaml.safe_load(text) or {}
     subtemplate = answers.get("agentic_subtemplate")
     if subtemplate in STORES:
         return {"kind": "store", "store": subtemplate}
