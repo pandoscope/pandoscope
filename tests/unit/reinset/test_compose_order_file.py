@@ -24,6 +24,12 @@ NAME = "review_spec-fidelity_sonnet_aet262_1"
         ("id: [unclosed\n", "expected ',' or ']'"),
         ("id: a\n\tpass: b\n", "cannot start any token"),
         ("id: \x00\n", "special characters are not allowed"),
+        pytest.param(
+            'id: "\\U00110000"\n', "chr() arg not in range", id="escape-past-unicode"
+        ),
+        pytest.param(
+            "id: " + "[" * 1000, "maximum recursion depth", id="brackets-too-deep"
+        ),
     ],
 )
 def test_an_order_that_is_not_yaml_is_a_composer_error(

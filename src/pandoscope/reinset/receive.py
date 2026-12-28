@@ -67,6 +67,30 @@ class OrderError(Exception):
     """The trigger names an order that the clone cannot supply."""
 
 
+def _load(text: str) -> Any:
+    """
+    Return the value that ``text`` holds, as ``yaml.safe_load`` does.
+
+    Raises yaml.YAMLError when ``text`` does not parse,
+    whatever the parser raised,
+    and when the loader refuses a value of it.
+    A value that the loader fails to build raises the loader's own error.
+    """
+    loader = yaml.SafeLoader(text)
+    try:
+        try:
+            node = loader.get_single_node()
+        except (ValueError, RecursionError) as error:
+            # DECISION:SCOPE — these two count as no YAML
+            # only while the text is parsed:
+            # an escape past Unicode, brackets nested too deep.
+            # A ValueError from building a value is pandoscope#210.
+            raise yaml.YAMLError(str(error)) from error
+        return None if node is None else loader.construct_document(node)
+    finally:
+        loader.dispose()
+
+
 def order_name(env: Mapping[str, str]) -> str | None:
     """
     Return the name of the order that the Routine fired from, or None.
@@ -136,7 +160,7 @@ def find_order(env: Mapping[str, str], session_root: Path) -> Order | None:
     except ShortcodeError as error:
         raise OrderError(str(error)) from error
     try:
-        data = yaml.safe_load(text)
+        data = _load(text)
     except yaml.YAMLError as error:
         # The render quotes the reason in a reply of one line,
         # and the parser's message has several.
