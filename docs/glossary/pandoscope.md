@@ -12,9 +12,14 @@ implementing the software product it helps build works. It builds its
 own tool (available as `pandoscope`) with its own process, so by nature
 it also improves itself.
 
-The `pandoscope` tool sets up a project as a forge [org](org.md) and
-orchestrates its [agent sessions](agent-session.md); the Pandoscope
-process is the way those sessions work, with its roles, hooks and
-[reinset](reinset.md).
+Pandoscope is an instrument for agentic engineering.
+The `pandoscope` tool gives any [LLM agent](llm-agent.md) high-level
+commands to run a project as such a self-improving software factory.
+It sets up the project as a forge [org](org.md), stamps its templates,
+installs its skills, and orchestrates the
+[agent sessions](agent-session.md) that build, review and keep its memory.
+The Pandoscope process is the way those sessions work, with its roles,
+hooks and [reinset](reinset.md).
+It turns every failure into a regression test.
 
 _Avoid_: the framework
