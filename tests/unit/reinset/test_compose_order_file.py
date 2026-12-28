@@ -11,9 +11,12 @@ from pandoscope.reinset.compose import compose
 from .conftest import (
     ENV_RUN7_FIRED,
     fire,
+    git,
     place_on_order_branch,
+    pr_clone,
     write_waybill_order,
 )
+from .test_compose import write_pass_and_order
 
 NAME = "review_spec-fidelity_sonnet_aet262_1"
 
@@ -63,3 +66,29 @@ def test_an_order_that_is_not_utf8_is_a_composer_error(
     assert f"{NAME}.yml" in error
     assert "can't decode byte 0xe9" in error
     assert "COMPOSER ERROR" in result.render_text
+
+
+def test_a_fetch_message_that_is_not_utf8_leaves_a_sound_order_composing(
+    session_root: Path, home: Path, path_dirs: list[Path]
+) -> None:
+    # The pull request under review stands in another clone,
+    # so the order's branch is all that is fetched from the waybill's origin.
+    pr_clone(session_root, "aet", 262)
+    write_pass_and_order(
+        session_root,
+        f"id: {NAME}\nrole: reviewer\npass: spec-fidelity\nmodel_tier: sonnet\n"
+        "subject: pandoscope/aet#262\nbase: feature\ntickets: []\n",
+    )
+    waybill = session_root / "waybill"
+    origin = session_root.parent / "waybill-origin.git"
+    git(waybill, "branch", f"order/{NAME}")
+    git(session_root.parent, "clone", "-q", "--bare", str(waybill), str(origin))
+    git(waybill, "remote", "add", "origin", str(origin))
+    git(waybill, "update-ref", "-d", f"refs/remotes/origin/order/{NAME}")
+    # git fetch hands on what the server says, here a line in Latin-1.
+    uploadpack = "printf 'caf\\351\\n' >&2; git-upload-pack"
+    git(waybill, "config", "remote.origin.uploadpack", uploadpack)
+    env = {**ENV_RUN7_FIRED, **fire(NAME)}
+    result = compose(env, session_root, home, path_dirs)
+    assert result.errors == []
+    assert result.role == "reviewer"
