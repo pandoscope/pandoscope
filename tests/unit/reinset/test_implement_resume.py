@@ -109,7 +109,6 @@ PR_TREES = {
 }
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("pr_files", PR_TREES.values(), ids=list(PR_TREES))
 def test_a_resume_lists_the_entries_of_the_first_run_whatever_is_checked_out(
     session_root: Path, home: Path, path_dirs: list[Path], pr_files: dict[str, str]

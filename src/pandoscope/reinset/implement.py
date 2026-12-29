@@ -8,7 +8,8 @@ from pathlib import Path
 import jinja2
 
 from pandoscope.reinset.order_name import SEPARATOR
-from pandoscope.reinset.receive import WAYBILL, Order
+from pandoscope.reinset.order_ref import tracking_ref
+from pandoscope.reinset.receive import ORDER_BRANCH_PREFIX, WAYBILL, Order
 from pandoscope.reinset.review import ReviewError, _check_origin, _default_branch, _git
 from pandoscope.reinset.worklist import RESULTS, WorkListError, work_list
 
@@ -38,8 +39,8 @@ def implementer_task(session_root: Path, order: Order) -> str:
     the file gets the pull request's branch and its work list,
     read from the waybill clone under the session root:
     the findings of the review that the order's ``answers`` names,
-    and the open entries of the disposition files that the subject owns
-    (``worklist.work_list``).
+    and the open entries of the disposition files that the subject owns,
+    as origin's order branch holds them (``worklist.work_list``).
     The pass build makes a first build on an issue:
     the file gets the tickets, the order's base or the default branch,
     and a new branch, ``build_branch``.
@@ -172,8 +173,15 @@ def _fix_round(
         )
         raise ImplementError(msg)
     answers = order.data.get("answers")
+    # DECISION:SCOPE — the composer reads the work list at origin's order branch,
+    # not in the waybill's tree: the fix of a waybill pull request
+    # switches that tree to the pull request's branch (pandoscope#202).
+    # The branch holds the entries as the order was placed,
+    # and `result end` counts those as given (pandoscope#168),
+    # so a status that the worker pushes to main removes no entry from a later run.
+    placed = tracking_ref(f"{ORDER_BRANCH_PREFIX}{order.data['id']}")
     try:
-        work = work_list(session_root / WAYBILL, order.subject, answers)
+        work = work_list(session_root / WAYBILL, order.subject, answers, placed)
     except WorkListError as error:
         msg = f"cannot read the work list of {order.subject}: {error}"
         raise ImplementError(msg) from error

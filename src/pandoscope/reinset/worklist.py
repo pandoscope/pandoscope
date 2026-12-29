@@ -131,17 +131,22 @@ def fix_violations(data: Mapping[str, Any], waybill: Path) -> list[str]:
     return []
 
 
-def work_list(waybill: Path, subject: str, review: str | None) -> WorkList:
+def work_list(
+    waybill: Path, subject: str, review: str | None, ref: str | None = None
+) -> WorkList:
     """
     Return the work list of a fix order on ``subject`` that answers ``review``.
 
     ``waybill`` is a checkout of the waybill.
     The entries come from ``<waybill>/dispositions/*.yml``:
     every entry with ``status: open`` whose ``owner`` lists ``subject``.
+    With ``ref``, a ref of that clone, they come from the files as ``ref`` holds
+    them, and the files in the tree do not count.
     The findings come from the result of ``review``, when it is not None,
     as ``review_result`` finds it; a result without ``findings`` holds none.
     Raises WorkListError in any of the following cases:
-    - when ``<waybill>/dispositions`` is missing,
+    - when ``<waybill>/dispositions`` is missing, in the tree or at ``ref``,
+    - when git cannot read ``ref``,
     - when a disposition file is no YAML or holds no list of ``entries``,
       naming the file,
     - when an open entry has no list ``owner`` or no ``finding``,
@@ -150,13 +155,21 @@ def work_list(waybill: Path, subject: str, review: str | None) -> WorkList:
       with ``file``, ``line`` and ``finding``.
     """
     folder = waybill / DISPOSITIONS
-    if not folder.is_dir():
+    commit = None
+    if ref is not None:
+        commit = _git(waybill, ref, "rev-parse", "--verify", f"{ref}^{{commit}}")
+    held = folder.is_dir() if commit is None else _has_folder(waybill, commit)
+    if not held:
+        at = "" if ref is None else f" at {ref}"
         msg = (
             "a fix order's work list reads the disposition files, "
-            f"and {folder} is missing"
+            f"and {folder} is missing{at}"
         )
         raise WorkListError(msg)
-    entries = _open_entries(folder, subject)
+    if commit is None:
+        entries = _open_entries(folder, subject)
+    else:
+        entries = open_entries_at(waybill, commit, subject)
     if review is None:
         return WorkList(subject, None, False, "", [], folder, entries)
     text, source = review_result(waybill, review)
