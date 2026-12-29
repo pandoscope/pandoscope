@@ -38,7 +38,7 @@ pandoscope stamp my-app \
 
 ## Commands
 
-- [`pandoscope stamp [DIRECTORY]`](https://github.com/pandoscope/agentic-engineering-template) renders the template's scaffold into a project directory (it wraps `copier copy`).
+- [`pandoscope stamp`](https://github.com/pandoscope/agentic-engineering-template) renders the template's scaffold into a project directory (it wraps `copier copy`).
 - [`pandoscope compose`](docs/compose.md) gives an agent session its role when the session starts.
 - [`pandoscope order check FILE...`](docs/orders.md#pandoscope-order-check-file) validates waybill order files.
 - [`pandoscope result check FILE...`](docs/orders.md#pandoscope-result-check-file) validates the result files of waybill orders
@@ -62,7 +62,7 @@ term and its transitive dependencies with `uvx disambiguate <term>`.
 - The instrument: [Pandoscope](docs/glossary/pandoscope.md)
 - The actors: [Principal](docs/glossary/principal.md),
   [Pando](docs/glossary/pando.md),
-  [Pando cell](docs/glossary/pando-cell.md), [Org](docs/glossary/org.md),
+  [Org](docs/glossary/org.md),
   [Reinset](docs/glossary/reinset.md)
 - Building blocks: [Pandoscope template](docs/glossary/pandoscope-template.md),
   [Org genome](docs/glossary/org-genome.md),
