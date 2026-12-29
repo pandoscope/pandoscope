@@ -154,3 +154,17 @@ def test_a_resume_lists_the_findings_of_the_first_run_whatever_is_checked_out(
     assert resumed.errors == []
     assert resumed.role == "implementer"
     assert work_lines(resumed) == work_lines(first)
+
+
+@pytest.mark.xfail(strict=True)
+def test_a_refused_work_list_names_the_ref_the_composer_read(
+    session_root: Path, home: Path, path_dirs: list[Path]
+) -> None:
+    entry = {"dispositions/review-x.yml": disposition(0)}
+    fired_fix(session_root, README, {**README, **entry})
+    check_out_the_pull_requests_branch(session_root)
+    refused = composed(session_root, home, path_dirs)
+    assert refused.role is None
+    folder = session_root / "waybill" / "dispositions"
+    looked = f"{folder} at refs/remotes/origin/{BRANCH} has an entry"
+    assert looked in " ".join(refused.errors)
