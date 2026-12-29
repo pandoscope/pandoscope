@@ -18,6 +18,7 @@ NAME = "implement_fix_sonnet_wb185_2"
 BRANCH = f"order/{NAME}"
 SUBJECT = "pandoscope/waybill#185"
 PR_BRANCH = "claude/wb184-work"
+REVIEW = "review_spec-fidelity_sonnet_wb185_1"
 ORDER = (
     f"id: {NAME}\nrole: implementer\npass: fix\nmodel_tier: sonnet\n"
     f"subject: {SUBJECT}\ntickets: []\n"
@@ -34,6 +35,12 @@ def disposition(finding: int, status: str = "open") -> str:
     )
 
 
+def review_result(text: str) -> str:
+    """The result file of the review, with one finding that says ``text``."""
+    finding = {"file": "a.py", "line": 1, "finding": text}
+    return json.dumps({"order_id": REVIEW, "findings": [finding]})
+
+
 def write_and_commit(work: Path, files: dict[str, str], message: str) -> None:
     """Write ``files`` into ``work`` and commit them."""
     for name, text in files.items():
@@ -48,13 +55,14 @@ def fired_fix(
     session_root: Path,
     order_files: dict[str, str],
     pr_files: dict[str, str],
+    order: str = ORDER,
 ) -> None:
     """
     Make a session that a fix order on a waybill pull request fired.
 
     One waybill clone holds the order's branch and the pull request's branch.
     The clone stands on the order's branch.
-    The order's branch holds the order file, the shortcodes and ``order_files``,
+    The order's branch holds the file ``order``, the shortcodes and ``order_files``,
     the pull request's branch holds ``pr_files``.
     """
     pr_clone(session_root, "waybill", 185)
@@ -64,7 +72,7 @@ def fired_fix(
     write_and_commit(work, pr_files, "chore: the pull request's work")
     git(work, "push", "-q", str(origin), PR_BRANCH, f"+{PR_BRANCH}:refs/pull/185/head")
     git(work, "switch", "-q", "-c", BRANCH, "main")
-    placed = {"shortcodes.json": MAP, f"orders/{NAME}.yml": ORDER, **order_files}
+    placed = {"shortcodes.json": MAP, f"orders/{NAME}.yml": order, **order_files}
     write_and_commit(work, placed, f"chore(orders): place {NAME}")
     git(work, "push", "-q", str(origin), BRANCH)
     clone = session_root / "waybill"
@@ -118,6 +126,30 @@ def test_a_resume_lists_the_entries_of_the_first_run_whatever_is_checked_out(
     first = composed(session_root, home, path_dirs)
     assert first.role == "implementer", first.errors
     assert work_lines(first) == ["  - `review-x.yml`, finding 0 at `a:1`"]
+    check_out_the_pull_requests_branch(session_root)
+    resumed = composed(session_root, home, path_dirs)
+    assert resumed.errors == []
+    assert resumed.role == "implementer"
+    assert work_lines(resumed) == work_lines(first)
+
+
+@pytest.mark.xfail(strict=True)
+@pytest.mark.parametrize(
+    "pr_files",
+    [README, {**README, f"results/{REVIEW}.json": review_result("Another one.")}],
+    ids=["no result of the review", "another result under its name"],
+)
+def test_a_resume_lists_the_findings_of_the_first_run_whatever_is_checked_out(
+    session_root: Path, home: Path, path_dirs: list[Path], pr_files: dict[str, str]
+) -> None:
+    # A chain: the order's branch stacks on the review's branch
+    # and carries its result, and origin holds no branch of the review.
+    result = {f"results/{REVIEW}.json": review_result("The departure.")}
+    order = ORDER + f"answers: {REVIEW}\n"
+    fired_fix(session_root, {**README, **result}, pr_files, order)
+    first = composed(session_root, home, path_dirs)
+    assert first.role == "implementer", first.errors
+    assert work_lines(first) == ["  - finding 0: `a.py:1`: The departure."]
     check_out_the_pull_requests_branch(session_root)
     resumed = composed(session_root, home, path_dirs)
     assert resumed.errors == []
