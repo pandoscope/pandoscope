@@ -47,7 +47,10 @@ def fetch_untracked(clone: Path, branch: str) -> None:
     """
     ref = tracking_ref(branch)
     if _run(clone, "rev-parse", "--verify", "--quiet", ref).returncode != 0:
-        _git(clone, "fetch", "-q", "origin", f"+refs/heads/{branch}:{ref}")
+        # git fetch hands on what the server says, in any encoding.
+        # It is only quoted in an error, so a byte that is not UTF-8 is replaced.
+        refspec = f"+refs/heads/{branch}:{ref}"
+        _git(clone, "fetch", "-q", "origin", refspec, errors="replace")
 
 
 def read_at(clone: Path, ref: str, rel: str) -> str:
@@ -70,17 +73,28 @@ def files_at(clone: Path, ref: str) -> list[str]:
     return _git(clone, "ls-tree", "-r", "-z", "--name-only", ref).split("\0")[:-1]
 
 
-def _git(clone: Path, *args: str) -> str:
-    """Run git in ``clone``; raise OrderRefError with git's message on failure."""
-    run = _run(clone, *args)
+def _git(clone: Path, *args: str, errors: str = "strict") -> str:
+    """
+    Run git in ``clone``; raise OrderRefError with git's message on failure.
+
+    ``errors`` names what becomes of output that does not decode, as in ``_run``.
+    """
+    run = _run(clone, *args, errors=errors)
     if run.returncode != 0:
         msg = f"git {' '.join(args)} in {clone}: {run.stderr.strip()}"
         raise OrderRefError(msg)
     return run.stdout
 
 
-def _run(clone: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """Run git in ``clone``; raise OrderRefError when ``clone`` is no clone."""
+def _run(
+    clone: Path, *args: str, errors: str = "strict"
+) -> subprocess.CompletedProcess[str]:
+    """
+    Run git in ``clone``; raise OrderRefError when ``clone`` is no clone.
+
+    Output that does not decode raises UnicodeDecodeError,
+    unless ``errors`` names another handling, as for ``bytes.decode``.
+    """
     # In a folder that is no clone, git would read the repository around it.
     if not (clone / ".git").exists():
         msg = f"no clone at {clone}"
@@ -90,4 +104,5 @@ def _run(clone: Path, *args: str) -> subprocess.CompletedProcess[str]:
         check=False,
         capture_output=True,
         text=True,
+        errors=errors,
     )

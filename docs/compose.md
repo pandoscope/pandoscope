@@ -35,6 +35,8 @@ A clone that tracks no ref of the branch fetches it first.
 The order file names the role, the pass, the model tier, the subject and the tickets.
 [orders.md](orders.md) describes it.
 The composer reads the file and sets the role.
+When the order file is no YAML,
+the composer reports an error that names the file and holds the parser's message.
 When the order does not fit its schema,
 the composer reports an error that names every violated field.
 

@@ -97,7 +97,7 @@ def compose(
     it installs no skill, removes what an earlier role installed,
     deletes the hooks file and renders the no-role reply.
     A composer error leaves the session without a role.
-    The errors are an order off the schema,
+    The errors are an order that is no YAML or off the schema,
     a profile whose stores are off the schema,
     a required store of the role without a clone (meta#209),
     a review or implementer error from composing the task,
