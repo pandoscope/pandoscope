@@ -167,3 +167,41 @@ def test_a_refused_work_list_names_the_ref_the_composer_read(
     folder = session_root / "waybill" / "dispositions"
     looked = f"{folder} at refs/remotes/origin/{BRANCH} has an entry"
     assert looked in " ".join(refused.errors)
+
+
+def test_a_result_that_only_the_reviews_branch_holds_is_still_listed(
+    session_root: Path, home: Path, path_dirs: list[Path]
+) -> None:
+    fired_fix(session_root, README, README, ORDER + f"answers: {REVIEW}\n")
+    work = session_root.parent / "waybill-origin-work"
+    git(work, "switch", "-q", "-c", f"order/{REVIEW}", "main")
+    result = {f"results/{REVIEW}.json": review_result("The departure.")}
+    write_and_commit(work, result, f"result: {REVIEW}")
+    origin = session_root.parent / "waybill-origin.git"
+    git(work, "push", "-q", str(origin), f"order/{REVIEW}")
+    check_out_the_pull_requests_branch(session_root)
+    resumed = composed(session_root, home, path_dirs)
+    assert resumed.errors == []
+    assert work_lines(resumed) == ["  - finding 0: `a.py:1`: The departure."]
+
+
+def test_a_review_result_found_nowhere_names_the_ref_it_was_looked_for(
+    session_root: Path, home: Path, path_dirs: list[Path]
+) -> None:
+    fired_fix(session_root, README, README, ORDER + f"answers: {REVIEW}\n")
+    refused = composed(session_root, home, path_dirs)
+    result = session_root / "waybill" / "results" / f"{REVIEW}.json"
+    looked = f"looked for {result} at refs/remotes/origin/{BRANCH}, and the branch"
+    assert looked in " ".join(refused.errors)
+
+
+def test_an_order_branch_without_the_folder_is_an_error_whatever_the_tree_holds(
+    session_root: Path, home: Path, path_dirs: list[Path]
+) -> None:
+    entry = {"dispositions/review-x.yml": disposition(0)}
+    fired_fix(session_root, {}, {**README, **entry})
+    check_out_the_pull_requests_branch(session_root)
+    refused = composed(session_root, home, path_dirs)
+    folder = session_root / "waybill" / "dispositions"
+    missing = f"{folder} is missing at refs/remotes/origin/{BRANCH}"
+    assert missing in " ".join(refused.errors)
