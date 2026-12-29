@@ -51,6 +51,8 @@ class WorkList:
     ``review_source`` says where its result was read,
     or where it was looked for when ``review_found`` is False.
     ``entries`` are the open entries under ``dispositions`` that ``subject`` owns.
+    ``ref`` is the ref of the waybill clone that they were read at,
+    or None for its tree.
     """
 
     subject: str
@@ -60,6 +62,7 @@ class WorkList:
     findings: list[Finding]
     dispositions: Path
     entries: list[Entry]
+    ref: str | None = None
 
     @property
     def refused(self) -> bool:
@@ -80,6 +83,9 @@ class WorkList:
 
         It names what each source held and says what to do.
         """
+        folder = str(self.dispositions)
+        if self.ref is not None:
+            folder = f"{folder} at {self.ref}"
         if self.review is None:
             review = "it names no review in `answers`"
         elif not self.review_found:
@@ -100,11 +106,11 @@ class WorkList:
                 "whatever the disposition files hold; "
                 "name a review with findings in `answers`, "
                 f"or drop `answers` to work on the open entries of {self.subject} "
-                f"under {self.dispositions}"
+                f"under {folder}"
             )
         return (
             f"the fix order has no work: {review}, "
-            f"and no disposition file under {self.dispositions} has an entry "
+            f"and no disposition file under {folder} has an entry "
             f"with `status: {OPEN}` whose `owner` lists {self.subject}; "
             "name a review with findings in `answers`, "
             "or write a disposition entry first"
@@ -172,11 +178,11 @@ def work_list(
     else:
         entries = open_entries_at(waybill, commit, subject)
     if review is None:
-        return WorkList(subject, None, False, "", [], folder, entries)
+        return WorkList(subject, None, False, "", [], folder, entries, ref)
     text, source = review_result(waybill, review, ref)
     findings = [] if text is None else _findings(text, source)
     return WorkList(
-        subject, review, text is not None, source, findings, folder, entries
+        subject, review, text is not None, source, findings, folder, entries, ref
     )
 
 

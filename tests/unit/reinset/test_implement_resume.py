@@ -156,7 +156,6 @@ def test_a_resume_lists_the_findings_of_the_first_run_whatever_is_checked_out(
     assert work_lines(resumed) == work_lines(first)
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_refused_work_list_names_the_ref_the_composer_read(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
