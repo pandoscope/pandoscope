@@ -51,6 +51,8 @@ class WorkList:
     ``review_source`` says where its result was read,
     or where it was looked for when ``review_found`` is False.
     ``entries`` are the open entries under ``dispositions`` that ``subject`` owns.
+    ``ref`` is the ref of the waybill clone that they were read at,
+    or None for its tree.
     """
 
     subject: str
@@ -60,6 +62,7 @@ class WorkList:
     findings: list[Finding]
     dispositions: Path
     entries: list[Entry]
+    ref: str | None = None
 
     @property
     def refused(self) -> bool:
@@ -80,6 +83,9 @@ class WorkList:
 
         It names what each source held and says what to do.
         """
+        folder = str(self.dispositions)
+        if self.ref is not None:
+            folder = f"{folder} at {self.ref}"
         if self.review is None:
             review = "it names no review in `answers`"
         elif not self.review_found:
@@ -100,11 +106,11 @@ class WorkList:
                 "whatever the disposition files hold; "
                 "name a review with findings in `answers`, "
                 f"or drop `answers` to work on the open entries of {self.subject} "
-                f"under {self.dispositions}"
+                f"under {folder}"
             )
         return (
             f"the fix order has no work: {review}, "
-            f"and no disposition file under {self.dispositions} has an entry "
+            f"and no disposition file under {folder} has an entry "
             f"with `status: {OPEN}` whose `owner` lists {self.subject}; "
             "name a review with findings in `answers`, "
             "or write a disposition entry first"
@@ -131,7 +137,9 @@ def fix_violations(data: Mapping[str, Any], waybill: Path) -> list[str]:
     return []
 
 
-def work_list(waybill: Path, subject: str, review: str | None) -> WorkList:
+def work_list(
+    waybill: Path, subject: str, review: str | None, ref: str | None = None
+) -> WorkList:
     """
     Return the work list of a fix order on ``subject`` that answers ``review``.
 
@@ -140,8 +148,12 @@ def work_list(waybill: Path, subject: str, review: str | None) -> WorkList:
     every entry with ``status: open`` whose ``owner`` lists ``subject``.
     The findings come from the result of ``review``, when it is not None,
     as ``review_result`` finds it; a result without ``findings`` holds none.
+    With ``ref``, a ref of that clone, the files in the tree do not count:
+    ``ref`` holds the disposition files,
+    and ``review_result`` looks at ``ref`` for the result.
     Raises WorkListError in any of the following cases:
-    - when ``<waybill>/dispositions`` is missing,
+    - when ``<waybill>/dispositions`` is missing, in the tree or at ``ref``,
+    - when git cannot read ``ref``,
     - when a disposition file is no YAML or holds no list of ``entries``,
       naming the file,
     - when an open entry has no list ``owner`` or no ``finding``,
@@ -150,19 +162,27 @@ def work_list(waybill: Path, subject: str, review: str | None) -> WorkList:
       with ``file``, ``line`` and ``finding``.
     """
     folder = waybill / DISPOSITIONS
-    if not folder.is_dir():
+    commit = None
+    if ref is not None:
+        commit = _git(waybill, ref, "rev-parse", "--verify", f"{ref}^{{commit}}")
+    held = folder.is_dir() if commit is None else _has_folder(waybill, commit)
+    if not held:
+        at = "" if ref is None else f" at {ref}"
         msg = (
             "a fix order's work list reads the disposition files, "
-            f"and {folder} is missing"
+            f"and {folder} is missing{at}"
         )
         raise WorkListError(msg)
-    entries = _open_entries(folder, subject)
+    if commit is None:
+        entries = _open_entries(folder, subject)
+    else:
+        entries = open_entries_at(waybill, commit, subject)
     if review is None:
-        return WorkList(subject, None, False, "", [], folder, entries)
-    text, source = review_result(waybill, review)
+        return WorkList(subject, None, False, "", [], folder, entries, ref)
+    text, source = review_result(waybill, review, ref)
     findings = [] if text is None else _findings(text, source)
     return WorkList(
-        subject, review, text is not None, source, findings, folder, entries
+        subject, review, text is not None, source, findings, folder, entries, ref
     )
 
 
@@ -216,46 +236,55 @@ def _owned_at(waybill: Path, rev: str, subject: str) -> list[tuple[Entry, str]]:
 def _has_folder(waybill: Path, rev: str) -> bool:
     """Whether ``rev`` holds the folder; raise when git cannot read ``rev``."""
     _git(waybill, rev, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}")
+    return _holds(waybill, rev, DISPOSITIONS)
+
+
+def _holds(waybill: Path, rev: str, path: str) -> bool:
+    """Whether the commit ``rev`` of ``waybill`` holds ``path``."""
     found = subprocess.run(  # noqa: S603
-        ["git", "-C", str(waybill), "cat-file", "-e", f"{rev}:{DISPOSITIONS}"],  # noqa: S607
+        ["git", "-C", str(waybill), "cat-file", "-e", f"{rev}:{path}"],  # noqa: S607
         check=False,
         capture_output=True,
     )
     return found.returncode == 0
 
 
-def review_result(waybill: Path, review: str) -> tuple[str | None, str]:
+def review_result(
+    waybill: Path, review: str, ref: str | None = None
+) -> tuple[str | None, str]:
     """
     Return the text of the result of ``review`` and where it was read.
 
     The result is ``results/<review>.json`` on the branch ``order/<review>``.
     The waybill's own tree holds it first: an order branch of a chain stacks
     on the review's branch and carries its result.
+    With ``ref``, ``ref`` holds it first, and the file in the tree does not count.
     Otherwise the branch at ``origin`` holds it, and the lookup fetches the
     branch, so a clone that has not fetched it, as CI's, reads it all the same.
     Returns None for the text, and where it looked,
-    when neither the tree nor the branch holds the file.
+    when neither the first place nor the branch holds the file.
     Raises WorkListError naming the branch when git cannot ask ``origin``
     or fetch from it, as in a waybill that is no git clone.
     """
     name = f"{RESULTS}/{review}.json"
-    tree = waybill / name
-    if tree.is_file():
-        return tree.read_text(), str(tree)
+    own = waybill / name
+    if ref is None:
+        first = str(own)
+        if own.is_file():
+            return own.read_text(), first
+    else:
+        first = f"{own} at {ref}"
+        if _holds(waybill, ref, name):
+            return _git(waybill, ref, "show", f"{ref}:{name}"), first
     branch = f"{ORDER_BRANCH_PREFIX}{review}"
     listed = _git(waybill, branch, "ls-remote", "origin", f"refs/heads/{branch}")
     if not listed:
-        return None, f"{tree}, and the branch {branch} of origin, which does not exist"
+        return None, f"{first}, and the branch {branch} of origin, which does not exist"
     sha = listed.split()[0]
     _git(waybill, branch, "fetch", "--quiet", "origin", f"refs/heads/{branch}")
-    shown = subprocess.run(  # noqa: S603
-        ["git", "-C", str(waybill), "cat-file", "-e", f"{sha}:{name}"],  # noqa: S607
-        check=False,
-        capture_output=True,
-    )
     on_branch = f"{name} on the branch {branch} of origin at {sha[:7]}"
-    if shown.returncode != 0:
-        return None, f"{tree}, and {on_branch}"
+    if not _holds(waybill, sha, name):
+        return None, f"{first}, and {on_branch}"
     return _git(waybill, branch, "show", f"{sha}:{name}"), on_branch
 
 
