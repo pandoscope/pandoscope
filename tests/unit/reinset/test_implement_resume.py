@@ -1,0 +1,126 @@
+"""A composer run again lists the fix order's work as the first run (pandoscope#202)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from pandoscope.reinset.compose import Composition, compose
+
+from .conftest import ENV_RUN7_FIRED, SHORTCODES, fire, git, pr_clone
+from .test_compose import _bundles
+
+# A fix order on a pull request of the waybill itself:
+# the clone that holds the order's branch also holds the pull request's branch.
+NAME = "implement_fix_sonnet_wb185_2"
+BRANCH = f"order/{NAME}"
+SUBJECT = "pandoscope/waybill#185"
+PR_BRANCH = "claude/wb184-work"
+ORDER = (
+    f"id: {NAME}\nrole: implementer\npass: fix\nmodel_tier: sonnet\n"
+    f"subject: {SUBJECT}\ntickets: []\n"
+)
+MAP = json.dumps({**SHORTCODES, "wb": "pandoscope/waybill"})
+README = {"dispositions/README.md": "# Disposition files\n"}
+
+
+def disposition(finding: int, status: str = "open") -> str:
+    """A disposition file with one entry that the subject owns."""
+    return (
+        f"entries:\n  - {{finding: {finding}, at: 'a:1', "
+        f"owner: [{SUBJECT}], status: '{status}'}}\n"
+    )
+
+
+def write_and_commit(work: Path, files: dict[str, str], message: str) -> None:
+    """Write ``files`` into ``work`` and commit them."""
+    for name, text in files.items():
+        path = work / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    git(work, "add", "-A")
+    git(work, "commit", "-q", "--allow-empty", "-m", message)
+
+
+def fired_fix(
+    session_root: Path,
+    order_files: dict[str, str],
+    pr_files: dict[str, str],
+) -> None:
+    """
+    Make a session that a fix order on a waybill pull request fired.
+
+    One waybill clone holds the order's branch and the pull request's branch.
+    The clone stands on the order's branch.
+    The order's branch holds the order file, the shortcodes and ``order_files``,
+    the pull request's branch holds ``pr_files``.
+    """
+    pr_clone(session_root, "waybill", 185)
+    origin = session_root.parent / "waybill-origin.git"
+    work = session_root.parent / "waybill-origin-work"
+    git(work, "switch", "-q", "-c", PR_BRANCH, "main")
+    write_and_commit(work, pr_files, "chore: the pull request's work")
+    git(work, "push", "-q", str(origin), PR_BRANCH, f"+{PR_BRANCH}:refs/pull/185/head")
+    git(work, "switch", "-q", "-c", BRANCH, "main")
+    placed = {"shortcodes.json": MAP, f"orders/{NAME}.yml": ORDER, **order_files}
+    write_and_commit(work, placed, f"chore(orders): place {NAME}")
+    git(work, "push", "-q", str(origin), BRANCH)
+    clone = session_root / "waybill"
+    git(clone, "fetch", "-q", "origin")
+    git(clone, "switch", "-q", "--detach", f"origin/{BRANCH}")
+    _bundles(session_root)
+
+
+def check_out_the_pull_requests_branch(session_root: Path) -> None:
+    """The worker checks out the branch of the pull request it fixes."""
+    git(session_root / "waybill", "switch", "-q", PR_BRANCH)
+
+
+def composed(session_root: Path, home: Path, path_dirs: list[Path]) -> Composition:
+    """One composer run of the session that the order fired."""
+    env = {**ENV_RUN7_FIRED, **fire(NAME)}
+    return compose(env, session_root, home, path_dirs)
+
+
+def work_lines(composition: Composition) -> list[str]:
+    """The lines of the task that list the work: each finding and each entry."""
+    return [
+        line
+        for line in composition.render_text.splitlines()
+        if line.startswith(("  - `", "  - finding "))
+    ]
+
+
+# What the pull request's branch holds, by what it says about the entry.
+PR_TREES = {
+    "a folder without the entry": README,
+    "no disposition folder": {},
+    "the entry answered": {
+        **README,
+        "dispositions/review-x.yml": disposition(0, "fixed pandoscope/waybill@abc1234"),
+    },
+    "an entry more": {
+        **README,
+        "dispositions/review-x.yml": disposition(0),
+        "dispositions/review-y.yml": disposition(7),
+    },
+}
+
+
+@pytest.mark.xfail(strict=True)
+@pytest.mark.parametrize("pr_files", PR_TREES.values(), ids=list(PR_TREES))
+def test_a_resume_lists_the_entries_of_the_first_run_whatever_is_checked_out(
+    session_root: Path, home: Path, path_dirs: list[Path], pr_files: dict[str, str]
+) -> None:
+    entries = {**README, "dispositions/review-x.yml": disposition(0)}
+    fired_fix(session_root, entries, pr_files)
+    first = composed(session_root, home, path_dirs)
+    assert first.role == "implementer", first.errors
+    assert work_lines(first) == ["  - `review-x.yml`, finding 0 at `a:1`"]
+    check_out_the_pull_requests_branch(session_root)
+    resumed = composed(session_root, home, path_dirs)
+    assert resumed.errors == []
+    assert resumed.role == "implementer"
+    assert work_lines(resumed) == work_lines(first)
