@@ -17,6 +17,8 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from pandoscope.org.seed import ANSWERS_FILE
+
 from . import syncfake
 from .fakes import TEMPLATE_REFS
 from .metafixture import AGENT_ID, AGENT_KEY
@@ -153,6 +155,8 @@ class FakeForge:
         if cmd[0] == "git" and "push" in cmd:
             name = cmd[-2].removesuffix(".git").rsplit("/", 1)[1]
             self.repos[name].branches = ["main"]
+            if cwd and (cwd / ANSWERS_FILE).is_file():  # main now holds the stamp
+                self.files[self.answers_key(name)] = (cwd / ANSWERS_FILE).read_text()
             return ""
         if cmd[0] == "git" and "commit" in cmd:
             self.commits.append(cmd)
@@ -186,6 +190,15 @@ class FakeForge:
         name = given.get("user.name", "runner")
         email = given.get("user.email", "runner@example.com")
         return f"{name} <{email}>\n{name} <{email}>\n"
+
+    def answers_key(self, name: str) -> str:
+        """The ``files`` key of ``name``'s copier answers file."""
+        return f"{self.owner}/{name}/{ANSWERS_FILE}"
+
+    def hold_stamp(self, name: str, subtemplate: str = "template") -> None:
+        """Let ``name``'s main hold the answers file a stamp of it records."""
+        answers = f"agentic_subtemplate: {subtemplate}\n"
+        self.files[self.answers_key(name)] = answers
 
     def stamp(self) -> str:
         """

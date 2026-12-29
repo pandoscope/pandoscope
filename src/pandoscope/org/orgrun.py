@@ -11,13 +11,14 @@ from typing import Any
 from pandoscope.org.account import Acting
 from pandoscope.org.apply import Show
 from pandoscope.org.approval import Ask
+from pandoscope.org.bootstrap import CONFIG
 from pandoscope.org.configpull import ConfigPull
 from pandoscope.org.forge import Run
 from pandoscope.org.member import ConfigCommit, Member
 from pandoscope.org.orgstatus import OrgConfig
 from pandoscope.org.reconcilers import Reconcilers, org_reconcilers
 from pandoscope.org.records import Record
-from pandoscope.org.reposync import StepReport
+from pandoscope.org.reposync import UNSTAMPED_MAIN, StepReport
 from pandoscope.org.seed import Stamp
 
 # Creates the release bot: org, the app's name, the secrets directory and the
@@ -73,6 +74,20 @@ def member_of(config: OrgConfig, name: str) -> Member:
     repo = next(repo for repo in config.plan if repo.name == name)
     return Member(
         config.org, repo, config.agent, config.meta, config.plan, config.approvers
+    )
+
+
+def config_unstamped(repos: list[RepoPlan]) -> bool:
+    """
+    Whether meta's main, as the plan read it, lacks the stamp its entry declares.
+
+    The bootstrap and its finish commit nothing into such a meta (#53).
+    """
+    return any(
+        report.step == "first commit" and report.state in UNSTAMPED_MAIN
+        for item in repos
+        if item.member.repo.name == CONFIG
+        for report in item.planned
     )
 
 

@@ -60,7 +60,10 @@ A terminal is a standard input that is one; the output may go through a pipe suc
     The **stamp** passes its own hooks first.
     A **stamp** without a hook configuration has no hooks to pass.
     The commit is pushed only when it carries the agent's name and a signature.
-12. It reconciles the repository, narrowed to it ([The reconcilers](../README.md#the-reconcilers)):
+    A `main` that has commits is not **stamped**.
+    The plan says [what its **stamp** lacks](status-repo.md#the-stamp-of-a-main-with-commits).
+12. It reconciles the repository, unless [its **stamp** is missing or another one](status-repo.md#the-stamp-of-a-main-with-commits),
+    narrowed to it ([The reconcilers](../README.md#the-reconcilers)):
     with `pandoscope`'s own reconcilers on what `org.yml` declares, or, for a config without `org_settings`,
     with its own scripts and confs, narrowed with `SYNC_REPOS=only:<name>`.
     Either reads secret material from the config's secrets directory.

@@ -163,6 +163,7 @@ def test_the_snapshot_commit_apply_prints_is_the_agent_s(tmp_path: Path) -> None
 def test_a_refusal_s_snapshot_commit_is_the_agent_s_too(tmp_path: Path) -> None:
     meta, forge = make_meta(tmp_path), FakeForge()
     forge.repos["lean"] = LiveRepo("lean", True, "A trial project.", ["main"])
+    forge.hold_stamp("lean")
 
     run = Run(meta, forge, tmp_path / "w")
 
@@ -182,6 +183,7 @@ def test_a_snapshot_the_agent_cannot_sign_names_the_setup_and_someone_has_to_act
     """
     meta, forge = make_meta(tmp_path), FakeForge()
     forge.repos["lean"] = LiveRepo("lean", True, "A trial project.", ["main"])
+    forge.hold_stamp("lean")
     (meta / ".secrets" / "agent.gitconfig").unlink()
 
     run = Run(meta, forge, tmp_path / "w")

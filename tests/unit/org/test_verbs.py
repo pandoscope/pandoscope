@@ -160,7 +160,9 @@ def test_apply_stamps_at_the_entry_s_template_ref(tmp_path: Path) -> None:
     open_config_pull(meta, fake)
     stamped: list[object] = []
 
-    def recorded(directory: str, data: object = None, **given: object) -> None:
+    def recorded(
+        directory: str, data: dict[str, str] | None = None, **given: object
+    ) -> None:
         stamped.append(given.get("vcs_ref"))
         stamp_answers(directory, data)
 

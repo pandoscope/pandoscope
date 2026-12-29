@@ -47,10 +47,11 @@ from pandoscope.org.orgrun import (
     RepoPlan,
     Source,
     Tools,
+    config_unstamped,
     member_of,
     reconcilers_of,
 )
-from pandoscope.org.orgsnaps import refuse_drift, snapshots
+from pandoscope.org.orgsnaps import refuse_drift, snapshots, withheld
 from pandoscope.org.orgstatus import (
     OrgConfig,
     first_run,
@@ -93,8 +94,6 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
     org_recs.append(membership(org, config.agent, state))
     if config.in_git:
         org_recs.append(check_record(org, run, tool_pin(tools.git)))
-    if source.finishing:
-        org_recs.append(_finish(config, source))
     drift = (
         [] if source.commit is None else org_drift(config, live, tools.git, strict=True)
     )
@@ -110,6 +109,13 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
         _repo_plan(config, repo.name, reconcilers, account, tools, first, missing)
         for repo in config.plan
     ]
+    # DECISION:SCOPE — the ruling on #53 names the bootstrap's commits into meta.
+    # A finish from main pushes the first snapshots there too, so it holds them back.
+    # The run writes the rest of the org, because only meta lacks the stamp.
+    if (source.commit is None or source.finishing) and config_unstamped(repos):
+        org_recs.append(withheld(config, source))
+    elif source.finishing:
+        org_recs.append(_finish(config, source))
     at = tools.now().strftime("%Y-%m-%dT%H:%M:%SZ")
     found = [*drift, *(record for item in repos for record in item.drift)]
     if any(record.state == "DRIFT" for record in found):
@@ -163,7 +169,7 @@ def apply_org(config: OrgConfig, account: Acting, tools: Tools) -> int:
         return exit_code(VERIFIED, shown)
     agent = as_agent(meta, config.agent, run=run, git=tools.git)
     result, steps = write_all(config, account, tools, source, org_recs, repos, refusal)
-    result += snapshots(config, account, tools, source, at, steps, result, agent)
+    result += snapshots(config, account, tools, source, at, steps, result, agent, repos)
     # Finding 6 of the second real run of #96: the result says the plan's
     # limits once, as the plan does, not in every repository's reconcile and check.
     tools.show("result", fold(org, result))

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import json
 from pathlib import Path
 
 import pytest
@@ -26,10 +28,16 @@ NOT_FOUND = (
 )
 VIEW = ("gh", "api", "repos/o/app")
 BRANCHES = ("gh", "api", "repos/o/app/branches")
+ANSWERS = ("gh", "api", f"repos/o/app/contents/{ANSWERS_FILE}")
 USER = ("gh", "api", "user")
 CREATE = ("gh", "repo", "create")
 HELPER = ("-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential")
 
+
+# The contents answer for the answers file of a repository stamped from "template".
+STAMPED = json.dumps(
+    {"content": base64.b64encode(b"agentic_subtemplate: template\n").decode()}
+)
 
 DESCRIBE = {TAG_COMMIT: "v5.0.2", MAIN_COMMIT: "v5.0.2-3-g1b77b88"}
 
@@ -193,14 +201,14 @@ def test_the_template_ref_resolves_as_git_resolves_it(
 
 
 def test_a_second_run_changes_nothing(tmp_path: Path) -> None:
-    fake = FakeRun({VIEW: "app\n", BRANCHES: "main\n"})
+    fake = FakeRun({VIEW: "app\n", BRANCHES: "main\n", ANSWERS: STAMPED})
     stamp = FakeStamp()
     reports = sync(fake, stamp, tmp_path)
 
     assert reports["exists"].state == "exists"
     assert reports["first commit"].state == "present"
     assert stamp.calls == []
-    assert all(cmd[:3] in {VIEW, BRANCHES} for cmd in fake.commands())
+    assert all(cmd[:3] in {VIEW, BRANCHES, ANSWERS} for cmd in fake.commands())
 
 
 def test_an_existing_empty_repo_gets_its_stamp(tmp_path: Path) -> None:
@@ -429,7 +437,7 @@ def test_a_reconcile_that_fails_is_reported_and_nothing_is_checked(
         "o",
         APP,
         tmp_path,
-        run=FakeRun({VIEW: "app\n", BRANCHES: "main\n"}),
+        run=FakeRun({VIEW: "app\n", BRANCHES: "main\n", ANSWERS: STAMPED}),
         stamp=FakeStamp(),
         template_ref="v5.0.2",
         reconcile=reconcile,

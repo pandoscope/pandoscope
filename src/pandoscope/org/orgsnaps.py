@@ -21,7 +21,7 @@ from pandoscope.org.bootstrap import (
     url_of,
 )
 from pandoscope.org.member import ORG_FILE, SECRETS_DIR
-from pandoscope.org.orgrun import RepoPlan, Source, Tools
+from pandoscope.org.orgrun import RepoPlan, Source, Tools, config_unstamped
 from pandoscope.org.orgstatus import (
     OrgConfig,
     org_drift,
@@ -92,6 +92,7 @@ def snapshots(
     done: dict[str, list[StepReport]],
     result: list[Record],
     agent: AsAgent,
+    repos: list[RepoPlan],
 ) -> list[Record]:
     """
     Write the snapshots of what the run acted on; return how they get committed.
@@ -100,8 +101,13 @@ def snapshots(
     agent, signed; later, a record names the commands that commit the org file
     (where the run recorded the release bot or the board in it) and the
     snapshots onto the config pull request's branch.
+    Where the bootstrap, or its finish, would commit into a meta whose main lacks
+    its stamp, nothing is written, into ``meta`` neither: an uncommitted
+    snapshot would have the next run from a clone refused.
     """
     org, run, meta = config.org, account.run, config.meta
+    if (source.commit is None or source.finishing) and config_unstamped(repos):
+        return [withheld(config, source)]
     taken = {"by": "apply", "config": source.sha, "at": at, "login": account.login}
     orgsnapshot.write(meta, org, orgsnapshot.take(org, run), {**taken, "steps": []})
     for repo in config.plan:
@@ -131,6 +137,27 @@ def snapshots(
     path = meta / snapshot.SNAPSHOT_DIR
     records.append(ready_onto(meta, path, message, tools.git, source.pull, agent))
     return records
+
+
+def withheld(config: OrgConfig, source: Source) -> Record:
+    """
+    Say what the bootstrap, or its finish, does not commit into an unstamped meta.
+
+    One line of the plan and of the result: the config and the first snapshots,
+    or, on the finish, which ``source`` tells, the first snapshots.
+    """
+    org = config.org
+    if source.finishing:
+        what, kept = "snapshot", "the first snapshots are"
+    else:
+        what = "config"
+        kept = f"{ORG_FILE}, the snapshot check and the first snapshots are"
+    text = (
+        f"{kept} not committed into {url_of(org)}: its main lacks the stamp its"
+        " entry declares, so apply writes nothing to it; once it holds its stamp,"
+        f" run apply org from {config.meta} again"
+    )
+    return Record(f"{org}/{CONFIG} {what}", "SKIPPED", text)
 
 
 def _bootstrap_snapshots(

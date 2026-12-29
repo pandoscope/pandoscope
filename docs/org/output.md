@@ -20,7 +20,7 @@ A record names what it is about, its state, and who can act on it.
 | `CHANGE` | a change that `apply` would make | the owner |
 | `DELETE` | a deletion that `apply` would make | the owner |
 | `DRIFT` | the forge differs from the snapshot where `apply` writes | the owner |
-| `MISSING` | the check found something missing | the owner |
+| `MISSING` | something that the config needs is missing | the owner |
 | `MANUAL` | a step that only a person can take | the owner |
 | `FAILED` | a step that failed | the owner |
 | `SKIPPED` | a step that did not run | the owner |
