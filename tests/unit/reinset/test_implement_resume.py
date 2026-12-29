@@ -133,7 +133,6 @@ def test_a_resume_lists_the_entries_of_the_first_run_whatever_is_checked_out(
     assert work_lines(resumed) == work_lines(first)
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     "pr_files",
     [README, {**README, f"results/{REVIEW}.json": review_result("Another one.")}],

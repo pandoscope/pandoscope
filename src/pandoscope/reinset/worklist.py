@@ -140,10 +140,11 @@ def work_list(
     ``waybill`` is a checkout of the waybill.
     The entries come from ``<waybill>/dispositions/*.yml``:
     every entry with ``status: open`` whose ``owner`` lists ``subject``.
-    With ``ref``, a ref of that clone, they come from the files as ``ref`` holds
-    them, and the files in the tree do not count.
     The findings come from the result of ``review``, when it is not None,
     as ``review_result`` finds it; a result without ``findings`` holds none.
+    With ``ref``, a ref of that clone, the files in the tree do not count:
+    ``ref`` holds the disposition files,
+    and ``review_result`` looks at ``ref`` for the result.
     Raises WorkListError in any of the following cases:
     - when ``<waybill>/dispositions`` is missing, in the tree or at ``ref``,
     - when git cannot read ``ref``,
@@ -172,7 +173,7 @@ def work_list(
         entries = open_entries_at(waybill, commit, subject)
     if review is None:
         return WorkList(subject, None, False, "", [], folder, entries)
-    text, source = review_result(waybill, review)
+    text, source = review_result(waybill, review, ref)
     findings = [] if text is None else _findings(text, source)
     return WorkList(
         subject, review, text is not None, source, findings, folder, entries
@@ -229,46 +230,55 @@ def _owned_at(waybill: Path, rev: str, subject: str) -> list[tuple[Entry, str]]:
 def _has_folder(waybill: Path, rev: str) -> bool:
     """Whether ``rev`` holds the folder; raise when git cannot read ``rev``."""
     _git(waybill, rev, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}")
+    return _holds(waybill, rev, DISPOSITIONS)
+
+
+def _holds(waybill: Path, rev: str, path: str) -> bool:
+    """Whether the commit ``rev`` of ``waybill`` holds ``path``."""
     found = subprocess.run(  # noqa: S603
-        ["git", "-C", str(waybill), "cat-file", "-e", f"{rev}:{DISPOSITIONS}"],  # noqa: S607
+        ["git", "-C", str(waybill), "cat-file", "-e", f"{rev}:{path}"],  # noqa: S607
         check=False,
         capture_output=True,
     )
     return found.returncode == 0
 
 
-def review_result(waybill: Path, review: str) -> tuple[str | None, str]:
+def review_result(
+    waybill: Path, review: str, ref: str | None = None
+) -> tuple[str | None, str]:
     """
     Return the text of the result of ``review`` and where it was read.
 
     The result is ``results/<review>.json`` on the branch ``order/<review>``.
     The waybill's own tree holds it first: an order branch of a chain stacks
     on the review's branch and carries its result.
+    With ``ref``, ``ref`` holds it first, and the file in the tree does not count.
     Otherwise the branch at ``origin`` holds it, and the lookup fetches the
     branch, so a clone that has not fetched it, as CI's, reads it all the same.
     Returns None for the text, and where it looked,
-    when neither the tree nor the branch holds the file.
+    when neither the first place nor the branch holds the file.
     Raises WorkListError naming the branch when git cannot ask ``origin``
     or fetch from it, as in a waybill that is no git clone.
     """
     name = f"{RESULTS}/{review}.json"
-    tree = waybill / name
-    if tree.is_file():
-        return tree.read_text(), str(tree)
+    own = waybill / name
+    if ref is None:
+        first = str(own)
+        if own.is_file():
+            return own.read_text(), first
+    else:
+        first = f"{own} at {ref}"
+        if _holds(waybill, ref, name):
+            return _git(waybill, ref, "show", f"{ref}:{name}"), first
     branch = f"{ORDER_BRANCH_PREFIX}{review}"
     listed = _git(waybill, branch, "ls-remote", "origin", f"refs/heads/{branch}")
     if not listed:
-        return None, f"{tree}, and the branch {branch} of origin, which does not exist"
+        return None, f"{first}, and the branch {branch} of origin, which does not exist"
     sha = listed.split()[0]
     _git(waybill, branch, "fetch", "--quiet", "origin", f"refs/heads/{branch}")
-    shown = subprocess.run(  # noqa: S603
-        ["git", "-C", str(waybill), "cat-file", "-e", f"{sha}:{name}"],  # noqa: S607
-        check=False,
-        capture_output=True,
-    )
     on_branch = f"{name} on the branch {branch} of origin at {sha[:7]}"
-    if shown.returncode != 0:
-        return None, f"{tree}, and {on_branch}"
+    if not _holds(waybill, sha, name):
+        return None, f"{first}, and {on_branch}"
     return _git(waybill, branch, "show", f"{sha}:{name}"), on_branch
 
 
