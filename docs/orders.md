@@ -62,6 +62,12 @@ The composer renders both sources into the fix task:
 each finding with its index, file, line and text,
 and each open entry with its file, finding, place and note.
 
+The composer reads both sources from origin's order branch in the waybill clone,
+`refs/remotes/origin/order/<name>`, whatever that clone has checked out:
+a fix of a waybill pull request switches the clone to that pull request's branch.
+A review's result that the order's branch lacks comes from the review's branch.
+An entry whose status the worker sets on `main` stays in the task of a later run.
+
 An orchestrator and a probe have no order:
 the [principal](glossary/principal.md) starts an orchestrator, and a probe is started from within a session.
 
