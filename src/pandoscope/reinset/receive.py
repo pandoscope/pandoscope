@@ -80,10 +80,11 @@ def _load(text: str) -> Any:
     try:
         try:
             node = loader.get_single_node()
-        except (ValueError, RecursionError) as error:
-            # DECISION:SCOPE — these two count as no YAML
+        except (ValueError, OverflowError, RecursionError) as error:
+            # DECISION:SCOPE — these count as no YAML
             # only while the text is parsed:
             # an escape past Unicode, brackets nested too deep.
+            # Python 3.12 raises OverflowError for an escape from \U80000000 up.
             # A ValueError from building a value is pandoscope#210.
             raise yaml.YAMLError(str(error)) from error
         return None if node is None else loader.construct_document(node)

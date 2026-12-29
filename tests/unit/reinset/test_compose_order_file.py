@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
+import yaml.scanner
 
-from pandoscope.reinset.compose import compose
+from pandoscope.reinset.compose import Composition, compose
 
 from .conftest import (
     ENV_RUN7_FIRED,
@@ -19,6 +21,20 @@ from .conftest import (
 from .test_compose import write_pass_and_order
 
 NAME = "review_spec-fidelity_sonnet_aet262_1"
+
+
+def assert_no_yaml(result: Composition, said: str) -> None:
+    """``result`` holds no role and one composer error with ``NAME`` and ``said``."""
+    assert result.role is None
+    (error,) = result.errors
+    assert f"{NAME}.yml" in error
+    assert said in error
+    # The quoted reply is one line, so it must hold the parser's whole message.
+    reply = next(
+        line for line in result.render_text.splitlines() if line.startswith("> ")
+    )
+    assert f"{NAME}.yml" in reply
+    assert said in reply
 
 
 @pytest.mark.parametrize(
@@ -41,16 +57,40 @@ def test_an_order_that_is_not_yaml_is_a_composer_error(
     write_waybill_order(session_root, NAME, text)
     env = {**ENV_RUN7_FIRED, **fire(NAME)}
     result = compose(env, session_root, home, path_dirs)
-    assert result.role is None
-    (error,) = result.errors
-    assert f"{NAME}.yml" in error
-    assert said in error
-    # The quoted reply is one line, so it must hold the parser's whole message.
-    reply = next(
-        line for line in result.render_text.splitlines() if line.startswith("> ")
-    )
-    assert f"{NAME}.yml" in reply
-    assert said in reply
+    assert_no_yaml(result, said)
+
+
+def chr_of_python_312(code: int) -> str:
+    """``chr`` of Python 3.12: a code that no C int holds overflows."""
+    if code > 0x7FFFFFFF:
+        msg = "Python int too large to convert to C int"
+        raise OverflowError(msg)
+    return chr(code)
+
+
+@pytest.mark.parametrize(
+    "parser_chr",
+    [
+        pytest.param(chr, id="chr-of-this-python"),
+        pytest.param(chr_of_python_312, id="chr-of-python-3.12"),
+    ],
+)
+def test_an_escape_past_a_c_int_is_a_composer_error(
+    session_root: Path,
+    home: Path,
+    path_dirs: list[Path],
+    monkeypatch: pytest.MonkeyPatch,
+    parser_chr: Callable[[int], str],
+) -> None:
+    write_waybill_order(session_root, NAME, 'id: "\\UFFFFFFFF"\n')
+    # PyYAML reads the escape with chr.
+    # Its scanner takes this one, so a later Python shows the case of 3.12 too.
+    monkeypatch.setattr(yaml.scanner, "chr", parser_chr, raising=False)
+    with pytest.raises((OverflowError, ValueError)) as raised:
+        parser_chr(0xFFFFFFFF)
+    env = {**ENV_RUN7_FIRED, **fire(NAME)}
+    result = compose(env, session_root, home, path_dirs)
+    assert_no_yaml(result, str(raised.value))
 
 
 def test_an_order_that_is_not_utf8_is_a_composer_error(
