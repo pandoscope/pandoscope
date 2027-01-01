@@ -28,7 +28,7 @@ from .metafixture import (
 from .orgfake import ORG_SECTION, OrgForge
 from .synchelp import BEFORE, UPDATED, material
 from .test_apply import stamp_answers
-from .test_status_org import fresh
+from .test_status_org import fresh, status
 
 NOW = datetime(2026, 12, 8, 12, 0, tzinfo=UTC)
 
@@ -177,6 +177,21 @@ def test_the_bootstrap_creates_meta_first_then_commits_the_config_as_the_agent(
     assert lean.variables["BOT_MERGE_ENABLED"] == "true"
     assert "BOT_MERGE_ENABLED" not in waybill.variables
     assert {"LABELS_TOKEN", "RELEASE_BOT_PRIVATE_KEY"} <= set(lean.secrets)
+
+
+@pytest.mark.xfail(strict=True)
+def test_status_and_apply_name_no_project_board_token_for_a_new_org(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """No stamped workflow reads it (#216)."""
+    meta, forge = fresh(tmp_path)
+    ready(meta)
+
+    _, stood = status(meta, forge, capsys)
+    _, applied = apply(meta, forge, capsys)
+
+    assert [line for line in stood + applied if "PROJECT_BOARD_TOKEN" in line] == []
+    assert "PROJECT_BOARD_TOKEN" not in forge.org_secrets
 
 
 def test_a_refusal_s_reason_stands_under_the_first_lines_before_the_plan(
