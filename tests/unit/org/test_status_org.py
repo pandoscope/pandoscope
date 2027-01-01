@@ -82,16 +82,19 @@ def test_each_empty_secret_file_is_listed_once_by_path_and_directory(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     meta, forge = fresh(tmp_path)
-    (meta / ".secrets" / "PUSH_BLOCKLIST").write_text("a|b\n")
 
     _, lines = status(meta, forge, capsys)
 
-    for name in ("LABELS_TOKEN", "PROJECT_BOARD_TOKEN"):
+    for name in ("LABELS_TOKEN", "PUSH_BLOCKLIST"):
         said = [line for line in lines if name in line]
         assert len(said) == 1, said
         assert said[0].startswith(f"MISSING  o secrets {name}: file {name} is empty")
         assert "in the secrets directory .secrets;" in said[0]
         assert f"put its material into .secrets/{name}" in said[0]
+
+    (meta / ".secrets" / "PUSH_BLOCKLIST").write_text("a|b\n")
+    _, lines = status(meta, forge, capsys)
+
     assert "CHANGE   o secrets PUSH_BLOCKLIST: would set from" in "\n".join(lines)
 
 
