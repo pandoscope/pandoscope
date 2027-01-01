@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -30,7 +30,11 @@ ROLE_OF_WORD = {
 _PATTERN_SEPARATOR = re.compile(rf"{SEPARATOR}(?![^<]*>)")
 # The step counts from 1; a repeat run of a step takes b, c and so on.
 STEP = re.compile(r"[1-9][0-9]*[b-z]?")
+# The repeat letters of a step, in their order.
+REPEATS = "bcdefghijklmnopqrstuvwxyz"
 _SUBJECT = re.compile(r"^(?P<repo>[^#]+)#(?P<n>\d+)$")
+# The step's token in every pattern.
+_STEP_TOKEN = "<step>"  # noqa: S105 — a pattern token, not a secret
 
 
 def name_pattern(role: str) -> str:
@@ -120,19 +124,13 @@ def _id_violations(data: Mapping[str, Any], part: str) -> list[str]:
             f"{data['role']!r}"
         ]
     pattern = name_pattern(data["role"])
-    values = {
-        "pass": data["pass"],
-        "model_tier": data["model_tier"],
-        "subject": part,
-    }
     parts = name.split(SEPARATOR)
-    tokens = _PATTERN_SEPARATOR.split(pattern)
-    for at, token in enumerate(tokens):
-        part, text = _part(token, values)
+    expected = _expected_parts(data, part)
+    for at, (field, text) in enumerate(expected):
         # The name from this part on; an extra part, as the old `_r2`
         # (part D case 2), shows in the part it stands in.
         rest = SEPARATOR.join(parts[at:])
-        if part == "role" and parts[0].startswith(f"{text}-"):
+        if field == "role" and parts[0].startswith(f"{text}-"):
             # The old form with a hyphen between all parts: the role word
             # is right and the separator is off.
             return [
@@ -140,8 +138,8 @@ def _id_violations(data: Mapping[str, Any], part: str) -> list[str]:
                 f"order: an underscore separates the parts of the name, "
                 f"and a hyphen follows the role part {text!r}"
             ]
-        if part == "step":
-            if len(parts) == len(tokens) and STEP.fullmatch(rest):
+        if field == "step":
+            if len(parts) == len(expected) and STEP.fullmatch(rest):
                 return []
             value = "a number from 1, with b, c and so on for a repeat run"
         elif at < len(parts) and parts[at] == text:
@@ -150,14 +148,14 @@ def _id_violations(data: Mapping[str, Any], part: str) -> list[str]:
             value = repr(text)
         return [
             f"id: {name!r} is off the pattern {pattern} of a {data['role']} order: "
-            f"the {part} part must be {value}, and the name reads {rest!r} there"
+            f"the {field} part must be {value}, and the name reads {rest!r} there"
         ]
     return []
 
 
 def _part(token: str, values: Mapping[str, Any]) -> tuple[str, str]:
     """Return the field a pattern token stands for, and the text it must read."""
-    if token == "<step>":  # noqa: S105 — a pattern token, not a secret
+    if token == _STEP_TOKEN:
         return "step", ""
     if token == "<code><n>":  # noqa: S105 — a pattern token
         return "subject", str(values["subject"])
@@ -166,3 +164,103 @@ def _part(token: str, values: Mapping[str, Any]) -> tuple[str, str]:
         return field, str(values[field])
     # The literal word that opens the name stands for the role.
     return "role", token
+
+
+def order_name(
+    data: Mapping[str, Any], shortcodes: Mapping[str, str], step: str
+) -> str:
+    """
+    Return the name of an order with ``data``'s fields at ``step``.
+
+    ``data`` holds the role, the pass, the model tier and the subject;
+    its ``id`` is not read.
+    ``shortcodes`` maps a repository to its shortcode.
+    ``step`` is the text of the step part, as ``3`` or ``3b``.
+    The name follows the role's pattern in ``PATTERNS``,
+    part by part as ``name_violations`` reads it.
+    A subject off the form ``owner/repo#n`` stands in the name as written,
+    and a subject whose repository has no shortcode stands as its number alone:
+    the name is then one that ``name_violations`` refuses, and its message
+    names the subject.
+    Raises KeyError when the role has no pattern.
+    """
+    expected = _expected_parts(data, _subject_part(data["subject"], shortcodes))
+    texts = [step if part == "step" else text for part, text in expected]
+    return SEPARATOR.join(texts)
+
+
+def step_of(
+    name: str, data: Mapping[str, Any], shortcodes: Mapping[str, str]
+) -> str | None:
+    """
+    Return the step of the order name ``name``, with its letter, as ``2b``.
+
+    Returns None when ``name`` is not the name of an order
+    with ``data``'s role, pass, model tier and subject at some step.
+    """
+    before, _, after = order_name(data, shortcodes, _STEP_TOKEN).partition(_STEP_TOKEN)
+    if len(name) < len(before) + len(after):
+        return None
+    if not name.startswith(before) or not name.endswith(after):
+        return None
+    step = name[len(before) : len(name) - len(after)]
+    if not STEP.fullmatch(step):
+        return None
+    return step
+
+
+def repeat_step(step: int, taken: Iterable[str]) -> str:
+    """
+    Return the step text of a new order at ``step``, with its repeat letter.
+
+    ``taken`` holds the steps, as ``step_of`` gives them,
+    of the existing orders with the new order's role, pass, tier and subject.
+    With no step of the number ``step`` taken, the text is the number alone.
+    Otherwise it carries the letter after the highest letter taken at ``step``,
+    the number alone ranking as ``a``: ``2`` taken gives ``2b``,
+    and ``2`` and ``2b`` taken give ``2c``.
+    Raises ValueError when ``step`` is below 1,
+    and when the letter ``z`` is taken at ``step``.
+    """
+    if step < 1:
+        msg = f"the step is a whole number from 1, and got {step}"
+        raise ValueError(msg)
+    number = str(step)
+    letters = {text[len(number) :] for text in taken if text.rstrip(REPEATS) == number}
+    if not letters:
+        return number
+    # DECISION: the letter follows the highest letter taken, and fills no gap:
+    # a repeat run comes after every run before it, and a step whose bare
+    # number is gone but whose `2b` stands is still a step that ran.
+    highest = max(letter or "a" for letter in letters)
+    if highest == REPEATS[-1]:
+        msg = f"every repeat letter of step {step} is taken, up to {number}{highest}"
+        raise ValueError(msg)
+    return f"{number}{chr(ord(highest) + 1)}"
+
+
+def _subject_part(subject: str, shortcodes: Mapping[str, str]) -> str:
+    """Return the subject's part of a name, as ``order_name`` describes it."""
+    match = _SUBJECT.match(subject)
+    if match is None:
+        return subject
+    # DECISION: the name stays computable without the shortcode, so that
+    # `order place` reaches the order check and prints its message on the
+    # subject, rather than a message of its own.
+    return f"{shortcodes.get(match['repo'], '')}{match['n']}"
+
+
+def _expected_parts(data: Mapping[str, Any], subject: str) -> list[tuple[str, str]]:
+    """
+    Return the parts of ``data``'s name, by its role's pattern.
+
+    Each part is the field it stands for and the text it must read;
+    ``subject`` is the subject's part, and the step's text is empty.
+    """
+    values = {
+        "pass": data["pass"],
+        "model_tier": data["model_tier"],
+        "subject": subject,
+    }
+    tokens = _PATTERN_SEPARATOR.split(name_pattern(data["role"]))
+    return [_part(token, values) for token in tokens]
