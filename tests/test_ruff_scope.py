@@ -10,8 +10,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
 # Stamped by the agentic template, so their findings are fixed there.
 VENDORED = ROOT / "scripts" / "ci"
@@ -98,7 +96,6 @@ def test_ruff_format_check_skips_the_vendored_skills_and_reads_the_repo_s_own(
     assert str(vendored) not in done.stdout, report
 
 
-@pytest.mark.xfail(strict=True)
 def test_ruff_check_holds_the_stamped_glossary_check_to_every_rule(
     tmp_path: Path,
 ) -> None:
