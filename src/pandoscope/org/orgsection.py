@@ -85,10 +85,6 @@ DEFAULT_SECRETS = (
         "the leak denylist the ci-ok leaks job scans every pull request against:"
         " one line of |-separated entries",
     ),
-    (
-        "PROJECT_BOARD_TOKEN",
-        "a token with organization Projects: write, for the add-to-project workflow",
-    ),
 )
 
 

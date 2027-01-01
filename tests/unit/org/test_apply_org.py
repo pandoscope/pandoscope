@@ -179,7 +179,6 @@ def test_the_bootstrap_creates_meta_first_then_commits_the_config_as_the_agent(
     assert {"LABELS_TOKEN", "RELEASE_BOT_PRIVATE_KEY"} <= set(lean.secrets)
 
 
-@pytest.mark.xfail(strict=True)
 def test_status_and_apply_name_no_project_board_token_for_a_new_org(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

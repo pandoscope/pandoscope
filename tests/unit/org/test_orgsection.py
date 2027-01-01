@@ -200,7 +200,6 @@ def test_an_org_file_without_a_section_has_none(tmp_path: Path) -> None:
     assert read_section(path) is None
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_new_org_scopes_the_merge_bot_over_repos_without_direct_pushes() -> None:
     found = default_section(
         "o", PLAN, forge_plan="free", protection=MERGE_BOT, bot_name="o-release-bot"

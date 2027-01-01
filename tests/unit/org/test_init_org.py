@@ -39,7 +39,6 @@ def parsed(meta: Path, *flags: str) -> argparse.Namespace:
     return build_parser().parse_args(["init", "org", "o", "--meta", str(meta), *flags])
 
 
-@pytest.mark.xfail(strict=True)
 def test_init_org_writes_the_org_file_and_one_empty_file_per_secret(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
