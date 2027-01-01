@@ -206,7 +206,6 @@ def test_a_fix_whose_commit_was_on_the_base_before_the_branch_ends_failed(
     assert f"the commit {before} of finding 0" in result["error"]
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize(
     "branch", [f"order/{ENTRIES_FIX}", "main"], ids=["order-branch", "main"]
 )

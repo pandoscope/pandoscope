@@ -196,7 +196,7 @@ def open_entries_at(waybill: Path, rev: str, subject: str) -> list[Entry]:
     Returns no entry when ``rev`` holds no ``dispositions`` folder.
     Raises WorkListError naming ``rev`` when git cannot read it,
     and as ``work_list`` does for a file it cannot take,
-    naming the file at ``rev``.
+    naming the file and the commit of ``rev``.
     """
     return [
         entry for entry, status in _owned_at(waybill, rev, subject) if status == OPEN
@@ -224,12 +224,14 @@ def _owned_at(waybill: Path, rev: str, subject: str) -> list[tuple[Entry, str]]:
     """The entries that ``subject`` owns at ``rev``, each with its status."""
     if not _has_folder(waybill, rev):
         return []
-    folder = f"{rev}:{DISPOSITIONS}"
+    # `rev` may name a ref, whose first seven characters name nothing.
+    commit = _git(waybill, rev, "rev-parse", f"{rev}^{{commit}}")
+    folder = f"{commit}:{DISPOSITIONS}"
     listed = _git(waybill, rev, "ls-tree", "--name-only", folder).splitlines()
     owned = []
     for name in sorted(name for name in listed if name.endswith(".yml")):
-        text = _git(waybill, rev, "show", f"{rev}:{DISPOSITIONS}/{name}")
-        owned += _owned(name, f"{name} at {rev[:7]}", text, subject)
+        text = _git(waybill, rev, "show", f"{commit}:{DISPOSITIONS}/{name}")
+        owned += _owned(name, f"{name} at {commit[:7]}", text, subject)
     return owned
 
 

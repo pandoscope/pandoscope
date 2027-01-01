@@ -100,7 +100,6 @@ def test_a_commit_git_cannot_read_is_an_error(tmp_path: Path) -> None:
         open_entries_at(repo, "f" * 40, SUBJECT)
 
 
-@pytest.mark.xfail(strict=True)
 @pytest.mark.parametrize("read", [open_entries_at, owned_statuses_at])
 def test_a_broken_file_read_at_a_ref_is_named_with_the_refs_commit(
     tmp_path: Path, read: Callable[[Path, str, str], object]
