@@ -8,7 +8,12 @@ import pytest
 
 from pandoscope.reinset.compose import Composition, compose
 
-from .conftest import ENV_RUN7_FIRED, fire, write_waybill_order
+from .conftest import (
+    ENV_RUN7_FIRED,
+    fire,
+    place_on_order_branch,
+    write_waybill_order,
+)
 
 NAME = "review_spec-fidelity_sonnet_aet262_1"
 
@@ -47,3 +52,16 @@ def test_an_order_value_that_the_loader_cannot_build_is_a_composer_error(
     env = {**ENV_RUN7_FIRED, **fire(NAME)}
     result = compose(env, session_root, home, path_dirs)
     assert_composer_error(result, order, said)
+
+
+@pytest.mark.xfail(strict=True, reason="red: pandoscope#210")
+def test_a_shortcode_map_that_is_not_utf8_is_a_composer_error(
+    session_root: Path, home: Path, path_dirs: list[Path]
+) -> None:
+    write_waybill_order(session_root, NAME, "id: a\n")
+    shortcodes = session_root / "waybill" / "shortcodes.json"
+    shortcodes.write_bytes(b'{"aet": "pandoscope/\xe9"}')
+    place_on_order_branch(session_root, NAME)
+    env = {**ENV_RUN7_FIRED, **fire(NAME)}
+    result = compose(env, session_root, home, path_dirs)
+    assert_composer_error(result, shortcodes, "can't decode byte 0xe9")
