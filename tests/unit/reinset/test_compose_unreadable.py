@@ -27,7 +27,6 @@ def assert_composer_error(result: Composition, path: Path, said: str) -> None:
     assert said in reply
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#210")
 @pytest.mark.parametrize(
     ("text", "said"),
     [

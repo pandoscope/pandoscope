@@ -73,8 +73,8 @@ def _load(text: str) -> Any:
 
     Raises yaml.YAMLError when ``text`` does not parse,
     whatever the parser raised,
-    and when the loader refuses a value of it.
-    A value that the loader fails to build raises the loader's own error.
+    and when the loader cannot build a value of it,
+    whatever the loader raised; the message then names that exception.
     """
     loader = yaml.SafeLoader(text)
     try:
@@ -85,9 +85,20 @@ def _load(text: str) -> Any:
             # only while the text is parsed:
             # an escape past Unicode, brackets nested too deep.
             # Python 3.12 raises OverflowError for an escape from \U80000000 up.
-            # A ValueError from building a value is pandoscope#210.
             raise yaml.YAMLError(str(error)) from error
-        return None if node is None else loader.construct_document(node)
+        if node is None:
+            return None
+        try:
+            return loader.construct_document(node)
+        except yaml.YAMLError:
+            raise
+        except Exception as error:
+            # DECISION:SCOPE — every exception counts,
+            # not only those that pandoscope#210 names.
+            # The loader reads nothing but the parsed nodes here,
+            # so what it raises comes from the text.
+            msg = f"the loader cannot build a value: {type(error).__name__}: {error}"
+            raise yaml.YAMLError(msg) from error
     finally:
         loader.dispose()
 
@@ -120,8 +131,9 @@ def find_order(env: Mapping[str, str], session_root: Path) -> Order | None:
     or does not supply the order file,
     and when its ``shortcodes.json`` is missing or broken,
     or a second map stands beside it.
-    Raises OrderError when the file is no YAML;
-    the error names the file and holds the parser's message.
+    Raises OrderError when the file is no YAML
+    or holds a value that the loader cannot build;
+    the error names the file and holds the loader's message.
     Raises OrderError when the
     file departs from the order schema or its name pattern; the error
     names every violated field.
