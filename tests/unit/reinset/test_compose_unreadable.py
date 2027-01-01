@@ -54,7 +54,6 @@ def test_an_order_value_that_the_loader_cannot_build_is_a_composer_error(
     assert_composer_error(result, order, said)
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#210")
 def test_a_shortcode_map_that_is_not_utf8_is_a_composer_error(
     session_root: Path, home: Path, path_dirs: list[Path]
 ) -> None:
