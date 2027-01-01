@@ -61,8 +61,6 @@ extend-exclude = [ "scripts/ci", ".agents/skills" ]
 lint.select = [ "B", "C4", "D", "E", "F", "I", "RUF", "S", "UP", "W" ]
 lint.ignore = [ "D100", "D104", "D107", "D203", "D212", "D401" ]
 lint.per-file-ignores."tests/**/*" = [ "D100", "D101", "D102", "D103", "D104", "S101" ]
-# The agentic template stamps this file, so its findings are fixed there.
-lint.per-file-ignores."scripts/check_shared_glossary.py" = [ "ALL" ]
 
 [tool.mypy]
 python_version = "3.12"
