@@ -128,20 +128,15 @@ def assert_complete(session_root: Path, head: str) -> None:
     assert git(clone, "branch", "--show-current") == before
 
 
-def reads_the_tree(check_out: Callable[[Path], None]) -> object:
-    """The case of ``check_out``, which fails while the end reads the clone's tree."""
-    return pytest.param(check_out, marks=pytest.mark.xfail(strict=True))
-
-
 @pytest.mark.parametrize(
     "check_out",
     [
         check_out_order_branch,
-        reads_the_tree(check_out_pull_request),
-        reads_the_tree(check_out_default_branch),
-        reads_the_tree(check_out_without_dispositions),
-        reads_the_tree(check_out_broken_dispositions),
-        reads_the_tree(check_out_another_review_result),
+        check_out_pull_request,
+        check_out_default_branch,
+        check_out_without_dispositions,
+        check_out_broken_dispositions,
+        check_out_another_review_result,
     ],
 )
 def test_a_fix_of_a_waybill_pull_request_ends_complete_whatever_is_checked_out(
@@ -153,7 +148,6 @@ def test_a_fix_of_a_waybill_pull_request_ends_complete_whatever_is_checked_out(
     assert_complete(session_root, head)
 
 
-@pytest.mark.xfail(strict=True)
 def test_a_review_result_the_order_branch_lacks_comes_from_the_reviews_branch(
     session_root: Path,
 ) -> None:
