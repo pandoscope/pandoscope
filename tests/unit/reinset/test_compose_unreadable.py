@@ -66,7 +66,6 @@ def test_a_shortcode_map_that_is_not_utf8_is_a_composer_error(
     assert_composer_error(result, shortcodes, "can't decode byte 0xe9")
 
 
-@pytest.mark.xfail(strict=True, reason="red: pandoscope#210")
 @pytest.mark.parametrize(
     ("content", "said"),
     [
