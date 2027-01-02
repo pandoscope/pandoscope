@@ -155,7 +155,7 @@ def test_each_reconcile_counts_the_lines_it_shows_for_a_person_to_do(
         assert count == sum(line.startswith(shown) for line in result), full
 
 
-EMPTY = "credentials: MANUAL  lean secret PROJECT_BOARD_TOKEN: missing, and no file"
+EMPTY = "credentials: MANUAL  lean secret PUSH_BLOCKLIST: missing, and no file"
 APP = "credentials: MANUAL  app o-release-bot: not installed on the org at all"
 FIXED = "settings: FIXED   lean has_wiki: true, declared false"
 
@@ -166,11 +166,11 @@ def test_a_reconcile_whose_lines_about_empty_secrets_are_left_out_counts_the_res
     """Finding 2 of #137: the count matches what is shown."""
     report = StepReport("reconcile", "MANUAL", [FIXED, EMPTY, APP])
     records = [
-        Record("o secrets PROJECT_BOARD_TOKEN", "MISSING", "file is empty"),
+        Record("o secrets PUSH_BLOCKLIST", "MISSING", "file is empty"),
         *from_steps("o/lean", [report], planned=False),
     ]
 
-    kept = said_once("o", records, ["PROJECT_BOARD_TOKEN"])
+    kept = said_once("o", records, ["PUSH_BLOCKLIST"])
 
     assert [r.text for r in kept] == [
         "file is empty",
@@ -187,7 +187,7 @@ def test_a_reconcile_whose_only_lines_are_about_empty_secrets_points_at_the_org(
     report = StepReport("reconcile", "MANUAL", [EMPTY])
     records = from_steps("o/lean", [report], planned=False)
 
-    kept = said_once("o", records, ["PROJECT_BOARD_TOKEN"])
+    kept = said_once("o", records, ["PUSH_BLOCKLIST"])
 
     assert [(r.state, r.text) for r in kept] == [
         ("MANUAL", "its empty secret files are said once, on the o secrets lines")

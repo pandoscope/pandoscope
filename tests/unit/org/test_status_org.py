@@ -82,16 +82,19 @@ def test_each_empty_secret_file_is_listed_once_by_path_and_directory(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     meta, forge = fresh(tmp_path)
-    (meta / ".secrets" / "PUSH_BLOCKLIST").write_text("a|b\n")
 
     _, lines = status(meta, forge, capsys)
 
-    for name in ("LABELS_TOKEN", "PROJECT_BOARD_TOKEN"):
+    for name in ("LABELS_TOKEN", "PUSH_BLOCKLIST"):
         said = [line for line in lines if name in line]
         assert len(said) == 1, said
         assert said[0].startswith(f"MISSING  o secrets {name}: file {name} is empty")
         assert "in the secrets directory .secrets;" in said[0]
         assert f"put its material into .secrets/{name}" in said[0]
+
+    (meta / ".secrets" / "PUSH_BLOCKLIST").write_text("a|b\n")
+    _, lines = status(meta, forge, capsys)
+
     assert "CHANGE   o secrets PUSH_BLOCKLIST: would set from" in "\n".join(lines)
 
 
@@ -128,9 +131,11 @@ def test_a_plan_other_than_the_recorded_one_asks_to_check_the_choice(
     assert "record plan team in org.yml" in said
 
 
-def config_checkout(tmp_path: Path, forge: OrgForge) -> Path:
+def config_checkout(
+    tmp_path: Path, forge: OrgForge, section: str = ORG_SECTION
+) -> Path:
     """A committed config of org o, with the org section, and lean on the forge."""
-    meta = make_meta(tmp_path, ORG_YML.replace("repos:\n", ORG_SECTION + "repos:\n"))
+    meta = make_meta(tmp_path, ORG_YML.replace("repos:\n", section + "repos:\n"))
     forge.repos["lean"] = LiveRepo("lean", private=True, description="A trial project.")
     forge.repos["lean"].branches = ["main"]
     forge.hold_stamp("lean")
@@ -431,3 +436,36 @@ def test_a_directory_without_an_org_file_of_no_bootstrap_points_at_init_org(
 ) -> None:
     with pytest.raises(ValueError, match="init org ORG"):
         run_status_org(parsed(tmp_path / "elsewhere"), run=OrgForge(), git=local_git)
+
+
+# ORG_SECTION's LABELS_TOKEN declared once more, under another name.
+BOARD_TWIN = """\
+    - name: PROJECT_BOARD_TOKEN
+      scope: all
+      purpose: a token with the repo scope, for the labels sync workflow
+"""
+
+
+@pytest.mark.parametrize(
+    ("material", "on_forge"),
+    [("", False), ("t\n", False), ("t\n", True)],
+    ids=["empty-file", "file-only", "on-the-forge"],
+)
+def test_a_declared_project_board_token_stands_as_any_other_secret(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], material: str, on_forge: bool
+) -> None:
+    """An org may still declare it; only its name sets its lines apart (#216)."""
+    forge = OrgForge()
+    meta = config_checkout(tmp_path, forge, ORG_SECTION + BOARD_TWIN)
+    for name in ("LABELS_TOKEN", "PROJECT_BOARD_TOKEN"):
+        (meta / ".secrets" / name).write_text(material)
+        if on_forge:
+            forge.org_secrets[name] = "2099-01-01T00:00:00Z"
+
+    _, lines = status(meta, forge, capsys)
+
+    def said(name: str) -> list[str]:
+        return [line.replace(name, "<name>") for line in lines if name in line]
+
+    assert said("PROJECT_BOARD_TOKEN")
+    assert said("PROJECT_BOARD_TOKEN") == said("LABELS_TOKEN")

@@ -217,7 +217,6 @@ def test_a_new_org_scopes_the_merge_bot_over_repos_without_direct_pushes() -> No
     assert [item.name for item in found.secrets] == [
         "LABELS_TOKEN",
         "PUSH_BLOCKLIST",
-        "PROJECT_BOARD_TOKEN",
     ]
     unprotected = default_section(
         "o", PLAN, forge_plan="free", protection="none", bot_name="o-release-bot"

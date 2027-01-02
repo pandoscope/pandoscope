@@ -69,7 +69,13 @@ def test_init_org_writes_the_org_file_and_one_empty_file_per_secret(
     assert section.release_bot.slug is None
     secrets = meta / ".secrets"
     assert stat.S_IMODE(os.stat(secrets).st_mode) == 0o700
-    for name in ("LABELS_TOKEN", "PUSH_BLOCKLIST", "PROJECT_BOARD_TOKEN"):
+    assert sorted(path.name for path in secrets.iterdir()) == [
+        "LABELS_TOKEN",
+        "PUSH_BLOCKLIST",
+        "agent.gitconfig",
+    ]
+    assert "PROJECT_BOARD_TOKEN" not in org_file.read_text() + out
+    for name in ("LABELS_TOKEN", "PUSH_BLOCKLIST"):
         path = secrets / name
         assert path.read_bytes() == b""
         assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
