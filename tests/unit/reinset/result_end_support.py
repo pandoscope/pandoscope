@@ -73,6 +73,8 @@ def waybill(
     *,
     role: str = "implementer",
     review: dict[str, Any] | None = None,
+    review_id: str = REVIEW,
+    shortcodes: dict[str, str] = SHORTCODES,
     entry: bool = True,
 ) -> Path:
     """
@@ -80,8 +82,8 @@ def waybill(
 
     ``main`` holds the shortcodes and, with ``entry``, an open disposition
     entry that pull request 262 owns.
-    The order's branch adds the order file, the review's result when given,
-    and the start record, as the driver pushes it.
+    The order's branch adds the order file, the result of ``review_id``
+    when ``review`` is given, and the start record, as the driver pushes it.
     The clone stands on the order's branch, as the trigger checks it out.
     """
     work = session_root.parent / "waybill-work"
@@ -89,7 +91,7 @@ def waybill(
     git(work, "init", "-q", "-b", "main")
     git(work, "config", "user.email", "test@example.test")
     git(work, "config", "user.name", "test")
-    (work / "shortcodes.json").write_text(json.dumps(SHORTCODES))
+    (work / "shortcodes.json").write_text(json.dumps(shortcodes))
     (work / "dispositions").mkdir()
     (work / "dispositions" / "README.md").write_text("# Disposition files\n")
     entries = OPEN_ENTRY if entry else "order: review-x\nentries: []\n"
@@ -101,7 +103,7 @@ def waybill(
     (work / "orders" / f"{name}.yml").write_text(order)
     (work / "results").mkdir()
     if review is not None:
-        (work / "results" / f"{REVIEW}.json").write_text(json.dumps(review))
+        (work / "results" / f"{review_id}.json").write_text(json.dumps(review))
     git(work, "add", "-A")
     git(work, "commit", "-q", "-m", f"chore(orders): place {name}")
     rel = f"results/{name}.json"

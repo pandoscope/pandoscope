@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from pandoscope.reinset.implement import WORKS_ON_A_PULL_REQUEST, build_branch
+from pandoscope.reinset.order_ref import tracking_ref
 from pandoscope.reinset.receive import (
     ORDER_BRANCH_PREFIX,
     WAYBILL,
@@ -337,6 +338,8 @@ def _fix_work(
     """
     The pull request's head, the entries of a fix, and what it did not do.
 
+    The work list and the entries are read at origin's order branch,
+    as the composer reads them, whatever the waybill clone has checked out.
     ``dispositions`` is empty when the worker wrote none;
     the worker's own dispositions are its key, not a field of the end.
 
@@ -359,7 +362,13 @@ def _fix_work(
         ref,
         f"+refs/heads/{base}:refs/remotes/origin/{base}",
     )
-    work = work_list(session_root / WAYBILL, order.subject, order.data.get("answers"))
+    waybill = session_root / WAYBILL
+    # A fix of a waybill pull request switches the clone to that pull request's
+    # branch, so the tree may lack the review's result (pandoscope#219).
+    branch = f"{ORDER_BRANCH_PREFIX}{order.data['id']}"
+    placed = tracking_ref(branch)
+    _git(waybill, "fetch", "-q", "origin", f"+refs/heads/{branch}:{placed}")
+    work = work_list(waybill, order.subject, order.data.get("answers"), placed)
     dispositions = worker.get("dispositions", [])
     fields: dict[str, Any] = {"pr": order.subject, "head": head}
     if "dispositions" not in worker:
@@ -374,7 +383,7 @@ def _fix_work(
         {f.index for f in work.findings},
         dispositions,
     )
-    entries, entry_problems = _entries(session_root / WAYBILL, order)
+    entries, entry_problems = _entries(waybill, order, placed)
     if entries:
         fields["entries"] = entries
     return fields, problems + entry_problems
@@ -446,27 +455,28 @@ def _is_ancestor(clone: Path, commit: str, tip: str) -> bool:
     return run.returncode == 0
 
 
-def _entries(waybill: Path, order: Order) -> tuple[list[dict[str, str]], list[str]]:
+def _entries(
+    waybill: Path, order: Order, placed: str
+) -> tuple[list[dict[str, str]], list[str]]:
     """
     Each disposition entry the fix was given, with its status on the default branch.
 
-    The entries given are those open at the tip of origin's order branch,
+    The entries given are those open at ``placed``,
+    the tracking ref of origin's order branch,
     as the order was placed: an entry the worker changed in the clone alone
     counts as given and as open.
     The status is read from the default branch of origin,
     where the worker pushes it.
     """
-    branch = f"{ORDER_BRANCH_PREFIX}{order.data['id']}"
     main = _default_branch(waybill)
     _git(
         waybill,
         "fetch",
         "-q",
         "origin",
-        f"+refs/heads/{branch}:refs/remotes/origin/{branch}",
         f"+refs/heads/{main}:refs/remotes/origin/{main}",
     )
-    given = open_entries_at(waybill, f"refs/remotes/origin/{branch}", order.subject)
+    given = open_entries_at(waybill, placed, order.subject)
     if not given:
         return [], []
     statuses = owned_statuses_at(waybill, f"refs/remotes/origin/{main}", order.subject)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ from .result_end_support import (
     env_of,
     make_fix,
     on_origin,
+    origin_of,
     set_status_on_main,
     start_record,
     waybill,
@@ -202,3 +204,26 @@ def test_a_fix_whose_commit_was_on_the_base_before_the_branch_ends_failed(
     result = on_origin(session_root, FIX)
     assert result["state"] == "failed"
     assert f"the commit {before} of finding 0" in result["error"]
+
+
+@pytest.mark.parametrize(
+    "branch", [f"order/{ENTRIES_FIX}", "main"], ids=["order-branch", "main"]
+)
+def test_a_broken_disposition_file_read_at_a_ref_is_named_with_its_commit(
+    session_root: Path, branch: str
+) -> None:
+    clone = entries_fix(session_root)
+    work = session_root.parent / "waybill-work"
+    git(work, "switch", "-q", branch)
+    (work / "dispositions" / "review-x.yml").write_text("order: review-x\n")
+    git(work, "commit", "-q", "-am", "chore(dispositions): break the file")
+    git(work, "push", "-q", str(origin_of(session_root)), branch)
+    broken = git(work, "rev-parse", "HEAD")
+    # The clone's tree holds a file that parses, so the end reads it at a ref.
+    git(clone, "switch", "-q", "main")
+    (clone / "results").mkdir(exist_ok=True)
+    result = {**start_record(ENTRIES_FIX), **WORKER}
+    (clone / "results" / f"{ENTRIES_FIX}.json").write_text(json.dumps(result))
+    end_result(session_root, env_of(ENTRIES_FIX))
+    error = on_origin(session_root, ENTRIES_FIX)["error"]
+    assert f"review-x.yml at {broken[:7]} holds no list of `entries`" in error

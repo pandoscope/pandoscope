@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -97,3 +98,17 @@ def test_a_commit_git_cannot_read_is_an_error(tmp_path: Path) -> None:
     repo, _, _, _ = waybill(tmp_path)
     with pytest.raises(WorkListError, match="f" * 40):
         open_entries_at(repo, "f" * 40, SUBJECT)
+
+
+@pytest.mark.parametrize("read", [open_entries_at, owned_statuses_at])
+def test_a_broken_file_read_at_a_ref_is_named_with_the_refs_commit(
+    tmp_path: Path, read: Callable[[Path, str, str], object]
+) -> None:
+    repo, _, _, _ = waybill(tmp_path)
+    (repo / "dispositions" / "review-x.yml").write_text("order: review-x\n")
+    git(repo, "commit", "-q", "-am", "chore: broken")
+    git(repo, "update-ref", "refs/remotes/origin/order/x", "HEAD")
+    head = git(repo, "rev-parse", "HEAD")
+    named = f"review-x.yml at {head[:7]} holds no list of `entries`"
+    with pytest.raises(WorkListError, match=named):
+        read(repo, "refs/remotes/origin/order/x", SUBJECT)
