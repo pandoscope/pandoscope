@@ -14,7 +14,7 @@ from pandoscope.reinset.hooks import render_hooks
 from pandoscope.reinset.implement import ImplementError, implementer_task
 from pandoscope.reinset.install import find_skill, install_bundle, remove_bundle
 from pandoscope.reinset.principal import UNKNOWN
-from pandoscope.reinset.profiles import Profile, load_profile
+from pandoscope.reinset.profiles import Profile, ProfileError, load_profile
 from pandoscope.reinset.receive import Order, OrderError, find_order, order_name
 from pandoscope.reinset.render import render, write_render
 from pandoscope.reinset.review import ReviewError, hydrate
@@ -98,6 +98,8 @@ def compose(
     deletes the hooks file and renders the no-role reply.
     A composer error leaves the session without a role.
     The errors are an order that is no YAML or off the schema,
+    a shortcodes file that the composer cannot read or that breaks its schema,
+    a role profile that is no YAML,
     a profile whose stores are off the schema,
     a required store of the role without a clone (meta#209),
     a review or implementer error from composing the task,
@@ -152,13 +154,13 @@ def compose(
     hooks: dict[str, Any] = {}
     profile: Profile | None = None
     if role is not None:
-        profile = load_profile(role, session_root)
         # meta#209: a role whose required store has no clone is refused,
         # before anything is installed.
         try:
+            profile = load_profile(role, session_root)
             errors += missing_required(profile, env, session_root)
             subagents = role_subagents(profile)
-        except (StoreError, SubagentError) as error:
+        except (ProfileError, StoreError, SubagentError) as error:
             errors.append(str(error))
     if profile is not None and not errors:
         installed, subagents, hooks = _install(

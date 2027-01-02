@@ -36,7 +36,10 @@ The order file names the role, the pass, the model tier, the subject and the tic
 [orders.md](orders.md) describes it.
 The composer reads the file and sets the role.
 When the order file is no YAML,
-the composer reports an error that names the file and holds the parser's message.
+or holds a value that the YAML loader cannot build,
+the composer reports an error that names the file and holds the loader's message.
+When `shortcodes.json` is not UTF-8,
+the composer reports an error that names the file.
 When the order does not fit its schema,
 the composer reports an error that names every violated field.
 
@@ -50,6 +53,7 @@ the composer installs nothing, deletes the hooks file and renders the `# No role
 The composer renders `~/.claude/CLAUDE.md` from the role's profile.
 The package ships the profiles under `src/pandoscope/reinset/profiles/`.
 A file of the same name under `meta/reinset/profiles/` in the session root replaces the shipped one whole.
+A profile that is no YAML is a composer error that names the file.
 
 For a reviewer and an implementer, the composer appends the task of the order's pass to `CLAUDE.md`.
 

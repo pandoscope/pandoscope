@@ -95,6 +95,7 @@ def find_shortcodes(waybill: Path, ref: str | None = None) -> Path | FileAtRef:
     Without ``ref`` the file is the one in the waybill's tree.
     With ``ref`` it is the one that ``ref`` holds, whatever the tree holds.
     Raises ShortcodeError when that file is missing,
+    when the file that ``ref`` holds is not UTF-8,
     and when the waybill holds a second map (see ``guard_one_map``):
     in its tree, or with ``ref`` among the files of ``ref``.
     """
@@ -107,7 +108,12 @@ def find_shortcodes(waybill: Path, ref: str | None = None) -> Path | FileAtRef:
         return source
     try:
         files = files_at(waybill, ref)
-        text = read_at(waybill, ref, SHORTCODES)
+        try:
+            text = read_at(waybill, ref, SHORTCODES)
+        except UnicodeDecodeError as error:
+            # git's output is decoded as it is read.
+            msg = f"the shortcodes file {source} on {ref} is not UTF-8: {error}"
+            raise ShortcodeError(msg) from error
     except OrderRefError as error:
         msg = f"the waybill has no shortcodes file at {source} on {ref}: {error}"
         raise ShortcodeError(msg) from error

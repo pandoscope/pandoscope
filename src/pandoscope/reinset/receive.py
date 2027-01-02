@@ -22,6 +22,7 @@ from pandoscope.reinset.order_ref import (
     read_at,
     tracking_ref,
 )
+from pandoscope.reinset.yaml_load import load_yaml
 
 # When the Routine fires on waybill (waybill#1),
 # the harness sets the trigger in the environment.
@@ -67,31 +68,6 @@ class OrderError(Exception):
     """The trigger names an order that the clone cannot supply."""
 
 
-def _load(text: str) -> Any:
-    """
-    Return the value that ``text`` holds, as ``yaml.safe_load`` does.
-
-    Raises yaml.YAMLError when ``text`` does not parse,
-    whatever the parser raised,
-    and when the loader refuses a value of it.
-    A value that the loader fails to build raises the loader's own error.
-    """
-    loader = yaml.SafeLoader(text)
-    try:
-        try:
-            node = loader.get_single_node()
-        except (ValueError, OverflowError, RecursionError) as error:
-            # DECISION:SCOPE — these count as no YAML
-            # only while the text is parsed:
-            # an escape past Unicode, brackets nested too deep.
-            # Python 3.12 raises OverflowError for an escape from \U80000000 up.
-            # A ValueError from building a value is pandoscope#210.
-            raise yaml.YAMLError(str(error)) from error
-        return None if node is None else loader.construct_document(node)
-    finally:
-        loader.dispose()
-
-
 def order_name(env: Mapping[str, str]) -> str | None:
     """
     Return the name of the order that the Routine fired from, or None.
@@ -120,8 +96,9 @@ def find_order(env: Mapping[str, str], session_root: Path) -> Order | None:
     or does not supply the order file,
     and when its ``shortcodes.json`` is missing or broken,
     or a second map stands beside it.
-    Raises OrderError when the file is no YAML;
-    the error names the file and holds the parser's message.
+    Raises OrderError when the file is no YAML
+    or holds a value that the loader cannot build;
+    the error names the file and holds the loader's message.
     Raises OrderError when the
     file departs from the order schema or its name pattern; the error
     names every violated field.
@@ -161,7 +138,7 @@ def find_order(env: Mapping[str, str], session_root: Path) -> Order | None:
     except ShortcodeError as error:
         raise OrderError(str(error)) from error
     try:
-        data = _load(text)
+        data = load_yaml(text)
     except yaml.YAMLError as error:
         # The render quotes the reason in a reply of one line,
         # and the parser's message has several.
